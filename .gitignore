@@ -61,7 +61,8 @@ cover/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
-
+# User-uploaded media files
+media/
 # Flask stuff:
 instance/
 .webassets-cache
