@@ -31,3 +31,17 @@ These rules are implemented in the Django models and covered by backend tests wh
 ## Change control
 
 Any change to these decisions must be discussed in the relevant GitHub Issue and reflected in this document before changing the related models, migrations, or tests.
+
+
+
+## Decision 3: Order.delivery_address
+
+- **Status:** Approved by the team
+- **Field:** `Order.delivery_address`
+- **Selected type:** `JSONField`
+
+### Reason
+
+`Order.delivery_address` stores an organized historical snapshot of the delivery address at the time the order is created. The value must not change if the user's current address changes later.
+
+The backend will validate the address structure and will not trust a total or delivery data sent from React without validation.
