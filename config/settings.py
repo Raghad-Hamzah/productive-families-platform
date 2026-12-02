@@ -63,6 +63,13 @@ INSTALLED_APPS = [
     "catalog",
     "promotions",
     "interactions",
+
+
+    "orders",
+    "messaging",
+    "subscriptions",
+    "coordinator",
+    "notifications",
 ]
 
 MIDDLEWARE = [
