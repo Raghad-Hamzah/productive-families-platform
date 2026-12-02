@@ -1,7 +1,4 @@
-﻿import type {
-  ISODateTimeString,
-  PaginatedResponse,
-} from './common';
+﻿import type { ISODateTimeString } from './common';
 
 export type Governorate = {
   id: number;
@@ -19,7 +16,3 @@ export type District = {
   created_at: ISODateTimeString;
   updated_at: ISODateTimeString;
 };
-
-export type GovernorateListResponse = PaginatedResponse<Governorate>;
-
-export type DistrictListResponse = PaginatedResponse<District>;

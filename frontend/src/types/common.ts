@@ -4,17 +4,18 @@ export type ISODateTimeString = string;
 
 export type DecimalString = string;
 
-export type PaginationMeta = {
-  count: number;
-  next: string | null;
-  previous: string | null;
-};
+export type JsonPrimitive = string | number | boolean | null;
+
+export type JsonValue =
+  | JsonPrimitive
+  | JsonValue[]
+  | { [key: string]: JsonValue };
 
 export type PaginatedResponse<T> = {
-  results: T[];
   count: number;
   next: string | null;
   previous: string | null;
+  results: T[];
 };
 
 export type ApiErrorDetail = {

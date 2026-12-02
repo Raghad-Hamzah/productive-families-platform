@@ -17,14 +17,47 @@ export const nonNegativePriceSchema = z
 
 export const safeHexColorSchema = z
   .string()
-  .regex(/^#[0-9A-Fa-f]{6}$/, 'يجب أن يكون اللون بصيغة Hex آمنة مثل #FFFFFF');
+  .regex(
+    /^#[0-9A-Fa-f]{6}$/,
+    'يجب أن يكون اللون بصيغة Hex آمنة مثل #FFFFFF',
+  );
+
+export const verificationDocumentTypeSchema = z.enum([
+  'identity',
+  'license',
+  'other',
+]);
+
+export const twoFactorChallengePurposeSchema = z.literal('admin_panel');
+
+export const deliveryAddressSnapshotSchema = z.object({
+  address_line: z.string().min(1),
+  district_id: z.number().int().nonnegative(),
+  district_name: z.string().min(1),
+  governorate_id: z.number().int().nonnegative(),
+  governorate_name: z.string().min(1),
+  additional_details: z.string().optional(),
+});
+
+const supportedImageMimeTypes = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+
+const isSupportedImageFile = (value: unknown): value is File => {
+  return (
+    typeof File !== 'undefined' &&
+    value instanceof File &&
+    supportedImageMimeTypes.includes(
+      value.type as (typeof supportedImageMimeTypes)[number],
+    )
+  );
+};
 
 export const productImageFileSchema = z
-  .custom<File>((val) => typeof window !== 'undefined' && val instanceof File, {
-    message: 'يجب اختيار ملف صحيح',
-  })
-  .refine(
-    (file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type),
+  .custom<File>(
+    (value) => isSupportedImageFile(value),
     'الصيغة المسموحة: JPG أو PNG أو WebP',
   )
   .refine(
