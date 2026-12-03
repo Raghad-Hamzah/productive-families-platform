@@ -1,9 +1,14 @@
-﻿function App() {
+﻿import { BrowserRouter } from 'react-router-dom';
+import { AuthProvider } from './app/auth';
+import { AppRoutes } from './routes/AppRoutes';
+
+function App() {
   return (
-    <main>
-      <h1>منصة الأسر المنتجة</h1>
-      <p>الواجهة الأمامية قيد التجهيز.</p>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

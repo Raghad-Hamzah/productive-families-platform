@@ -1,8 +1,8 @@
 ﻿:root {
-  font-family:
-    Tahoma, Arial, sans-serif;
+  font-family: Arial, sans-serif;
   color: #1f2937;
   background: #f8fafc;
+  direction: rtl;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -11,25 +11,65 @@
   box-sizing: border-box;
 }
 
-html {
-  direction: rtl;
-}
-
 body {
+  margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  margin: 0;
-  direction: rtl;
-  background: #f8fafc;
 }
 
 button,
-input,
-textarea,
-select {
+a {
   font: inherit;
+}
+
+a {
+  color: #166534;
+  text-decoration: none;
 }
 
 button {
   cursor: pointer;
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 2rem;
+  background: #166534;
+  color: #fff;
+}
+
+.app-header a,
+.app-header button {
+  color: #fff;
+}
+
+.app-header nav {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.brand {
+  font-weight: 700;
+}
+
+.app-content {
+  width: min(1100px, 100% - 2rem);
+  margin: 0 auto;
+  padding: 2rem 0;
+}
+
+.page-placeholder {
+  padding: 2rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 5%);
 }
