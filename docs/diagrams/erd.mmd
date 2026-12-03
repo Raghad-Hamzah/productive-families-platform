@@ -1,0 +1,400 @@
+erDiagram
+    Governorate {
+        BigAutoField id PK
+        CharField name UK
+        BooleanField is_active
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    District {
+        BigAutoField id PK
+        BigAutoField governorate_id FK
+        CharField name
+        BooleanField is_active
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    User {
+        BigAutoField id PK
+        EmailField email UK
+        CharField full_name
+        BigAutoField district_id FK
+        BooleanField is_active
+        BooleanField is_verified
+        DateTimeField last_login
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    TwoFactorAuth {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        Choice method
+        String secret
+        BooleanField is_enabled
+        DateTimeField verified_at
+    }
+
+    TwoFactorChallenge {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        Choice purpose
+        String code_hash
+        DateTimeField expires_at
+        IntegerField attempts
+        DateTimeField verified_at
+        DateTimeField created_at
+    }
+
+    SupervisorPermission {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        String permission_code
+        BigAutoField granted_by_id FK
+        BooleanField is_active
+        DateTimeField created_at
+    }
+
+    AuditLog {
+        BigAutoField id PK
+        BigAutoField actor_id FK
+        String action
+        String target_type
+        BigIntegerField target_id
+        JSONField metadata
+        String ip_address
+        String user_agent
+        DateTimeField created_at
+    }
+
+    Store {
+        BigAutoField id PK
+        BigAutoField owner_id FK
+        CharField name
+        TextField description
+        ImageField logo
+        ImageField cover_image
+        BigAutoField district_id FK
+        TextField address
+        Choice status
+        BooleanField is_active
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    VerificationDocument {
+        BigAutoField id PK
+        BigAutoField store_id FK
+        Choice document_type
+        FileField file
+        Choice status
+        BigAutoField reviewed_by_id FK
+        TextField review_note
+        DateTimeField created_at
+        DateTimeField reviewed_at
+    }
+
+    StoreEmployee {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        BigAutoField store_id FK
+        Choice employment_status
+        JSONField permissions
+        BigAutoField invited_by_id FK
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    Category {
+        BigAutoField id PK
+        CharField name UK
+        TextField description
+        BooleanField is_active
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    Product {
+        BigAutoField id PK
+        BigAutoField store_id FK
+        BigAutoField category_id FK
+        CharField name
+        TextField description
+        DecimalField price
+        Choice currency
+        PositiveIntegerField quantity
+        Choice availability_status
+        BooleanField is_active
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    ProductImage {
+        BigAutoField id PK
+        BigAutoField product_id FK
+        ImageField image
+        ImageField thumbnail
+        BooleanField is_primary
+        CharField alt_text
+        PositiveIntegerField display_order
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    Offer {
+        BigAutoField id PK
+        BigAutoField product_id FK
+        CharField title
+        TextField description
+        DecimalField original_price
+        DecimalField discount_price
+        Choice currency
+        DateTimeField starts_at
+        DateTimeField ends_at
+        Choice status
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    SeasonalCampaign {
+        BigAutoField id PK
+        CharField name
+        ImageField home_banner_image
+        ImageField page_banner_image
+        TextField description
+        CharField primary_color
+        CharField secondary_color
+        CharField card_color
+        CharField text_color
+        DateTimeField starts_at
+        DateTimeField ends_at
+        Choice status
+        BigAutoField created_by_id FK
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    CampaignProduct {
+        BigAutoField id PK
+        BigAutoField campaign_id FK
+        BigAutoField product_id FK
+        BigAutoField added_by_id FK
+        DateTimeField created_at
+    }
+
+    StoreFollow {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        BigAutoField store_id FK
+        DateTimeField created_at
+    }
+
+    ProductLike {
+        BigAutoField id PK
+        BigAutoField product_id FK
+        BigAutoField user_id FK
+        DateTimeField created_at
+    }
+
+    ProductComment {
+        BigAutoField id PK
+        BigAutoField product_id FK
+        BigAutoField user_id FK
+        TextField comment
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    ProductReport {
+        BigAutoField id PK
+        BigAutoField product_id FK
+        BigAutoField comment_id FK
+        BigAutoField reported_by_id FK
+        Choice reason
+        TextField description
+        Choice status
+        BigAutoField reviewed_by_id FK
+        TextField review_note
+        DateTimeField created_at
+        DateTimeField reviewed_at
+    }
+
+    Order {
+        BigAutoField id PK
+        CharField order_number UK
+        BigAutoField customer_id FK
+        BigAutoField store_id FK
+        Choice status
+        DecimalField total_amount
+        Choice currency
+        TextField delivery_address
+        TextField customer_note
+        TextField merchant_note
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    OrderItem {
+        BigAutoField id PK
+        BigAutoField order_id FK
+        BigAutoField product_id FK
+        BigAutoField offer_id FK
+        CharField product_name_snapshot
+        DecimalField unit_price
+        Choice currency
+        PositiveIntegerField quantity
+        DecimalField subtotal
+        DateTimeField created_at
+    }
+
+    Conversation {
+        BigAutoField id PK
+        BigAutoField customer_id FK
+        BigAutoField store_id FK
+        BigAutoField order_id FK
+        Choice status
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    ConversationMessage {
+        BigAutoField id PK
+        BigAutoField conversation_id FK
+        BigAutoField sender_id FK
+        Choice sender_type
+        TextField message
+        Choice message_type
+        BooleanField is_read
+        DateTimeField created_at
+    }
+
+    Notification {
+        BigAutoField id PK
+        BigAutoField recipient_id FK
+        Choice notification_type
+        CharField title
+        TextField body
+        String related_object_type
+        BigIntegerField related_object_id
+        BooleanField is_read
+        DateTimeField read_at
+        DateTimeField created_at
+    }
+
+    SubscriptionPackage {
+        BigAutoField id PK
+        CharField name
+        TextField description
+        DecimalField price
+        Choice currency
+        PositiveIntegerField duration_days
+        BooleanField is_active
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    CustomerSubscription {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        BigAutoField package_id FK
+        Choice status
+        DateTimeField starts_at
+        DateTimeField ends_at
+        DecimalField price_paid
+        Choice currency
+        BigAutoField reviewed_by_id FK
+        TextField review_note
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    PaymentProof {
+        BigAutoField id PK
+        BigAutoField subscription_id FK
+        FileField file
+        Choice status
+        BigAutoField reviewed_by_id FK
+        TextField review_note
+        DateTimeField created_at
+        DateTimeField reviewed_at
+    }
+
+    CoordinatorSession {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        BigAutoField subscription_id FK
+        CharField title
+        JSONField context
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    CoordinatorMessage {
+        BigAutoField id PK
+        BigAutoField session_id FK
+        Choice sender_type
+        TextField message
+        Choice message_type
+        JSONField metadata
+        DateTimeField created_at
+    }
+
+    Governorate ||--o{ District : contains
+    District ||--o{ User : belongs_to
+    District ||--o{ Store : located_in
+
+    User ||--o{ Store : owns
+    User ||--o| TwoFactorAuth : has
+    User ||--o{ TwoFactorChallenge : receives
+    User ||--o{ SupervisorPermission : granted
+    User ||--o{ AuditLog : performs
+
+    Store ||--o{ VerificationDocument : has
+    User ||--o{ StoreEmployee : works
+    Store ||--o{ StoreEmployee : employs
+
+    Category ||--o{ Product : contains
+    Store ||--o{ Product : offers
+    Product ||--o{ ProductImage : has
+    Product ||--o{ Offer : has
+
+    SeasonalCampaign ||--o{ CampaignProduct : includes
+    Product ||--o{ CampaignProduct : participates
+
+    User ||--o{ StoreFollow : follows
+    Store ||--o{ StoreFollow : followed_by
+
+    User ||--o{ ProductLike : creates
+    Product ||--o{ ProductLike : receives
+
+    User ||--o{ ProductComment : writes
+    Product ||--o{ ProductComment : has
+
+    Product ||--o{ ProductReport : receives
+    ProductComment o|--o{ ProductReport : reported
+    User ||--o{ ProductReport : submits
+
+    User ||--o{ Order : places
+    Store ||--o{ Order : receives
+    Order ||--o{ OrderItem : contains
+    Product o|--o{ OrderItem : included
+    Offer o|--o{ OrderItem : applied
+
+    User ||--o{ Conversation : starts
+    Store ||--o{ Conversation : receives
+    Order o|--o{ Conversation : relates
+    Conversation ||--o{ ConversationMessage : contains
+    User ||--o{ ConversationMessage : sends
+
+    User ||--o{ Notification : receives
+
+    User ||--o{ CustomerSubscription : owns
+    SubscriptionPackage ||--o{ CustomerSubscription : used_by
+    CustomerSubscription ||--o{ PaymentProof : has
+
+    User ||--o{ CoordinatorSession : owns
+    CustomerSubscription ||--o{ CoordinatorSession : authorizes
+    CoordinatorSession ||--o{ CoordinatorMessage : contains
+    User ||--o{ Notification : notified
