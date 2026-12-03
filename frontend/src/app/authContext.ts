@@ -1,19 +1,27 @@
 ﻿import { createContext } from 'react';
+import type { AdminPermissionCode } from '../types/auth';
 
-export type UserRole = 'customer' | 'store' | 'admin';
+export type EmployeeStoreAccess = {
+  storeId: number;
+  permissions: string[];
+};
 
-export interface SessionUser {
-  id: string;
+export type SessionUser = {
+  id: number;
   name: string;
-  role: UserRole;
-}
+  isSuperuser: boolean;
+  adminPermissions: AdminPermissionCode[];
+  ownedStoreIds: number[];
+  employeeStores: EmployeeStoreAccess[];
+  adminTwoFactorVerified: boolean;
+};
 
-export interface AuthContextValue {
+export type AuthContextValue = {
   user: SessionUser | null;
   isAuthenticated: boolean;
   signIn: (user: SessionUser) => void;
   signOut: () => void;
-}
+};
 
 export const AuthContext = createContext<AuthContextValue | undefined>(
   undefined,
