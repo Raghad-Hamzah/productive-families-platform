@@ -83,13 +83,16 @@ class ProductTests(CatalogTestMixin, TestCase):
         self.assertEqual(product.currency, Product.Currency.SAR)
         self.assertEqual(product.price, Decimal("100.00"))
 
-    def test_product_rejects_negative_price_at_database_level(self):
-        product = self.create_product()
-        product.price = Decimal("-1.00")
-
-        with self.assertRaises(IntegrityError):
-            product.save(force_insert=True)
-
+        def test_product_rejects_negative_price_at_database_level(self):
+         with self.assertRaises(IntegrityError):
+            Product.objects.create(
+                store=self.store,
+                category=self.category,
+                name="Negative Price Product",
+                price=Decimal("-1.00"),
+                currency=Product.Currency.SAR,
+                quantity=5,
+            )
 
 class ProductImageTests(CatalogTestMixin, TestCase):
     def test_only_one_primary_image_is_allowed_per_product(self):
