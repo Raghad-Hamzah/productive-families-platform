@@ -6,6 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.utils import timezone
 
+from django.db import IntegrityError
 from accounts.models import User
 from locations.models import District, Governorate
 from subscriptions.models import (
@@ -185,3 +186,23 @@ class SubscriptionModelTests(TestCase):
 
         self.assertEqual(proof.reviewed_by, self.reviewer)
         self.assertEqual(proof.status, PaymentProof.Status.APPROVED)
+
+    def test_only_one_approved_payment_proof_is_allowed_per_subscription(self):
+        subscription = self.create_subscription()
+
+        PaymentProof.objects.create(
+            subscription=subscription,
+            file=self.create_payment_file(),
+            status=PaymentProof.Status.APPROVED,
+            reviewed_by=self.reviewer,
+            reviewed_at=timezone.now(),
+        )
+
+        with self.assertRaises(IntegrityError):
+            PaymentProof.objects.create(
+                subscription=subscription,
+                file=self.create_payment_file(),
+                status=PaymentProof.Status.APPROVED,
+                reviewed_by=self.reviewer,
+                reviewed_at=timezone.now(),
+            )
