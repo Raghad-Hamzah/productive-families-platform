@@ -135,6 +135,11 @@ class SeasonalCampaign(models.Model):
                 condition=Q(starts_at__lt=F("ends_at")),
                 name="campaign_starts_before_ends",
             ),
+            models.UniqueConstraint(
+                fields=["status"],
+                condition=Q(status="active"),
+                name="one_active_seasonal_campaign",
+            ),
         ]
         verbose_name = "Seasonal campaign"
         verbose_name_plural = "Seasonal campaigns"
