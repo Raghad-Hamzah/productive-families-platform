@@ -10,7 +10,11 @@ import {
   StorePage,
 } from '../pages/pages';
 import { NotFoundPage } from '../pages/NotFoundPage';
-import { RequireAuth, RequireRole } from './guards';
+import {
+  RequireAdminGate,
+  RequireAuth,
+  RequireStoreAccess,
+} from './guards';
 
 export function AppRoutes() {
   return (
@@ -22,13 +26,13 @@ export function AppRoutes() {
       </Route>
 
       <Route element={<RequireAuth />}>
-        <Route element={<RequireRole allowedRoles={['store']} />}>
+        <Route element={<RequireStoreAccess />}>
           <Route path="/store" element={<StoreLayout />}>
             <Route index element={<StoreDashboardPage />} />
           </Route>
         </Route>
 
-        <Route element={<RequireRole allowedRoles={['admin']} />}>
+        <Route element={<RequireAdminGate />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboardPage />} />
           </Route>

@@ -22,6 +22,24 @@ describe('formatPrice', () => {
     expect(result).toMatch(/125[.,]50 SAR/);
   });
 
+  it('يرفض النص الذي يحتوي أحرفًا بعد الرقم', () => {
+    expect(() => formatPrice('125abc', 'SAR')).toThrow(
+      'قيمة السعر غير صالحة',
+    );
+  });
+
+  it('يرفض السعر السالب', () => {
+    expect(() => formatPrice('-10', 'SAR')).toThrow(
+      'قيمة السعر غير صالحة',
+    );
+  });
+
+  it('يرفض أكثر من منزلتين عشريتين', () => {
+    expect(() => formatPrice('10.999', 'SAR')).toThrow(
+      'قيمة السعر غير صالحة',
+    );
+  });
+
   it('يرفض السعر غير الصالح', () => {
     expect(() => formatPrice('invalid', 'SAR')).toThrow(
       'قيمة السعر غير صالحة',

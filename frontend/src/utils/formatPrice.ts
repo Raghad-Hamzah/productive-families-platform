@@ -1,11 +1,19 @@
 ﻿import type { Currency } from '../types/common';
 
+const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
+
 export function formatPrice(
   amount: string | number,
   currency: Currency,
 ): string {
-  const numericAmount =
-    typeof amount === 'number' ? amount : Number.parseFloat(amount);
+  const amountText =
+    typeof amount === 'number' ? amount.toString() : amount.trim();
+
+  if (!PRICE_PATTERN.test(amountText)) {
+    throw new Error('قيمة السعر غير صالحة');
+  }
+
+  const numericAmount = Number(amountText);
 
   if (!Number.isFinite(numericAmount)) {
     throw new Error('قيمة السعر غير صالحة');
