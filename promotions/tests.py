@@ -94,6 +94,39 @@ class SeasonalCampaignTests(PromotionsTestMixin, TestCase):
                 created_by=user,
             )
 
+    def test_only_one_active_campaign_is_allowed(self):
+        user, _ = self.create_product()
+        now = timezone.now()
+
+        SeasonalCampaign.objects.create(
+            name="First active campaign",
+            home_banner_image=image_file("first-home.png"),
+            page_banner_image=image_file("first-page.png"),
+            primary_color="#FFFFFF",
+            secondary_color="#000000",
+            card_color="#FFFFFF",
+            text_color="#000000",
+            starts_at=now,
+            ends_at=now + timedelta(days=1),
+            status=SeasonalCampaign.Status.ACTIVE,
+            created_by=user,
+        )
+
+        with self.assertRaises(IntegrityError):
+            SeasonalCampaign.objects.create(
+                name="Second active campaign",
+                home_banner_image=image_file("second-home.png"),
+                page_banner_image=image_file("second-page.png"),
+                primary_color="#FFFFFF",
+                secondary_color="#000000",
+                card_color="#FFFFFF",
+                text_color="#000000",
+                starts_at=now,
+                ends_at=now + timedelta(days=1),
+                status=SeasonalCampaign.Status.ACTIVE,
+                created_by=user,
+            )
+
 
 class CampaignProductTests(PromotionsTestMixin, TestCase):
     def test_same_product_cannot_be_added_to_campaign_twice(self):
