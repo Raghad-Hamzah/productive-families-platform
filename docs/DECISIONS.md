@@ -45,3 +45,28 @@ Any change to these decisions must be discussed in the relevant GitHub Issue and
 `Order.delivery_address` stores an organized historical snapshot of the delivery address at the time the order is created. The value must not change if the user's current address changes later.
 
 The backend will validate the address structure and will not trust a total or delivery data sent from React without validation.
+
+
+### Approved structure
+
+The address snapshot must use the following structure:
+
+```json
+{
+  "address_line": "...",
+  "district_id": 0,
+  "district_name": "...",
+  "governorate_id": 0,
+  "governorate_name": "...",
+  "additional_details": "..."
+}
+```
+
+### Rules
+
+- `address_line` stores the main address text.
+- `district_id` and `governorate_id` store the location identifiers at order creation time.
+- `district_name` and `governorate_name` preserve the historical names displayed to the user.
+- `additional_details` stores optional delivery instructions.
+- The snapshot must not change when the user's current address changes.
+- The JSON snapshot is historical data and is not a replacement for geographic relationships.
