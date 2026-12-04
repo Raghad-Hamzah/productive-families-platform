@@ -157,7 +157,6 @@ class OrderItem(models.Model):
             )
 
         if self.subtotal is not None and self.unit_price is not None:
-         if self.subtotal is not None and self.unit_price is not None:
             expected_subtotal = self.unit_price * self.quantity
             if self.subtotal != expected_subtotal:
                 errors["subtotal"] = (
