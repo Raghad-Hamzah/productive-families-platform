@@ -2,7 +2,7 @@
 
 يوثق هذا الملف العقود المرجعية الأولية لخدمات الذكاء الاصطناعي الخاصة بمنصة سوق الأسر المنتجة.
 
-هذه العقود مخططة في الإصدار `v0.1`، ولا يعني توثيقها أن الخدمات منفذة أو مختبرة حاليًا. مستودع خدمات الذكاء الاصطناعي يحتوي حاليًا على الوصف العام للمشروع، لذلك يجب تحديث هذا الملف عند تنفيذ المسارات الفعلية وتثبيتها بالاختبارات.
+توثق هذه الوثيقة العقود المرجعية للإصدار `v0.1` وفق الهيكلة والمسارات التأسيسية المعتمدة والمنفذة في مستودع خدمات الذكاء الاصطناعي (`productive-families-ai-services`، المدمج في `main` عبر PR `#5`).
 
 ## بنية الاتصال
 
@@ -144,11 +144,12 @@ GET /api/v1/image-search/health
 - جاهزية نموذج التضمين عند اعتماده.
 
 مثال حالة جاهزة:
-
 ```json
 {
   "healthy": true,
-  "service": "image-search-service"
+  "qdrant": true,
+  "embedding_model": "EfficientNet-B0",
+  "embedding_dimension": 1280
 }
 ```
 
@@ -235,7 +236,8 @@ GET /api/v1/analytics/health
 ```json
 {
   "healthy": true,
-  "service": "analytics-service"
+  "summary_engine": "deterministic-rules",
+  "llm_model": null
 }
 ```
 
@@ -310,9 +312,20 @@ max_coordinator_messages
 
 ```json
 {
+  "reply": "...",
   "needs_clarification": true,
-  "product_ids": [],
-  "metadata": {}
+  "clarification_question": "...",
+  "entities": {
+    "occasion": null,
+    "product_type": null,
+    "budget": null,
+    "governorate": null,
+    "district": null,
+    "preferences": [],
+    "recipient": null
+  },
+  "products": [],
+  "source": "fallback"
 }
 ```
 
@@ -396,10 +409,9 @@ max_coordinator_messages
 
 ```text
 Implemented
+```
 
-الا بعد :
-:
-
+إلا بعد:
 1. تنفيذ الخدمة.
 2. تثبيت المسارات والمخططات.
 3. كتابة الاختبارات ونجاحها.
@@ -448,7 +460,7 @@ Implemented
 
 ```text
 React → Django Backend / AI Gateway → AI Service
-ا تتصل React مباشرة بخدمات الذكاء الاصطناعي أو Qdrant.
+لا تتصل React مباشرة بخدمات الذكاء الاصطناعي أو Qdrant.
 Backend هو مصدر الحقيقة
 يبقى Django Backend المصدر النهائي للحقيقة بالنسبة إلى:
 المنتجات.
