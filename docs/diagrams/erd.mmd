@@ -35,6 +35,8 @@ erDiagram
         String secret
         BooleanField is_enabled
         DateTimeField verified_at
+        DateTimeField created_at
+        DateTimeField updated_at
     }
 
     TwoFactorChallenge {
@@ -55,6 +57,7 @@ erDiagram
         BigAutoField granted_by_id FK
         BooleanField is_active
         DateTimeField created_at
+        DateTimeField updated_at
     }
 
     AuditLog {
@@ -229,7 +232,7 @@ erDiagram
         Choice status
         DecimalField total_amount
         Choice currency
-        TextField delivery_address
+        JSONField delivery_address
         TextField customer_note
         TextField merchant_note
         DateTimeField created_at
@@ -263,8 +266,7 @@ erDiagram
         BigAutoField id PK
         BigAutoField conversation_id FK
         BigAutoField sender_id FK
-        Choice sender_type
-        TextField message
+        TextField body
         Choice message_type
         BooleanField is_read
         DateTimeField created_at
@@ -397,4 +399,3 @@ erDiagram
     User ||--o{ CoordinatorSession : owns
     CustomerSubscription ||--o{ CoordinatorSession : authorizes
     CoordinatorSession ||--o{ CoordinatorMessage : contains
-    User ||--o{ Notification : notified
