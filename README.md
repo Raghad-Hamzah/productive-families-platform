@@ -1,4 +1,4 @@
-# productive-families-platform
+﻿# productive-families-platform
 
 Backend لمنصة سوق الأسر المنتجة والمشاريع المنزلية.
 
@@ -13,10 +13,11 @@ Backend لمنصة سوق الأسر المنتجة والمشاريع المن�
 
 ## التشغيل على Windows
 
-من داخل مجلد المشروع:
+من داخل مجلد المستودع الرئيسي:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
+cd backend
 pip install -r requirements.txt
 
 ```
@@ -48,6 +49,7 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 ## تشغيل قاعدة البيانات
 
 بعد إعداد PostgreSQL وملف `.env`:
+
 
 ```powershell
 python manage.py migrate
