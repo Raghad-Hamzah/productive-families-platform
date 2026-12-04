@@ -24,13 +24,13 @@ pip install -r requirements.txt
 
 ## إعداد البيئة
 
-انسخي ملف المثال إلى ملف البيئة المحلي:
+نسخ ملف المثال إلى ملف البيئة المحلي:
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-افتحي ملف `.env` وضعي القيم المحلية الحقيقية، ومنها:
+فتح ملف `.env` ووضع القيم المحلية الحقيقية، ومنها:
 
 - `DJANGO_SECRET_KEY`
 - `TOTP_ENCRYPTION_KEY`
@@ -43,8 +43,6 @@ Copy-Item .env.example .env
 ```powershell
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
-
-لا ترفعي ملف `.env` إلى GitHub.
 
 ## تشغيل قاعدة البيانات
 
