@@ -95,7 +95,8 @@ React + Vite + TypeScript + React Router + TanStack Query + Zod + Vitest + React
   - `AuthProvider`
   - `useAuth`
   - `RequireAuth`
-  - `RequireRole`
+  - `RequireStoreAccess`
+   - `RequireAdminGate`
 - حماية المسارات المحمية.
 - تحويل المستخدم غير المسجل إلى `/login`.
 - منع المستخدم من الوصول إلى المسارات غير المسموح بها.
@@ -131,12 +132,23 @@ React + Vite + TypeScript + React Router + TanStack Query + Zod + Vitest + React
 - اختبار حماية مسار المتجر.
 - اختبار صفحة المسار غير الموجود.
 
+
+
+## ملاحظات المراجعة الأخيرة
+
+- استبدال `UserRole` و`RequireRole` بنموذج صلاحيات قائم على قدرات المستخدم.
+- إضافة `RequireStoreAccess` للوصول إلى المتاجر حسب الملكية أو علاقة الموظف بالمتجر.
+- إضافة `RequireAdminGate` للتحقق من صلاحيات الإدارة ومرور التحقق الثنائي.
+- تشديد التحقق من الأسعار ورفض القيم غير الرقمية أو غير الصالحة.
+- دعم `FormData` والتوكن ورسائل أخطاء Backend واستجابة `204` في `apiClient`.
+- حذف ملفات Vite الافتراضية غير المستخدمة.
+
 ## نتائج الفحوص
 
 ```text
 npm test
 4 Test Files passed
-16 Tests passed
+24 Tests passed
 
 npx tsc --noEmit
 ناجح
@@ -146,3 +158,4 @@ npm run lint
 
 npm run build
 ناجح
+
