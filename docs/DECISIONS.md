@@ -71,7 +71,7 @@
 
 - `messages_used`
 - `max_coordinator_messages`
-- ## القرار 6: عنوان التسليم في الطلب
+## القرار 6: عنوان التسليم في الطلب
 
 تم اعتماد استخدام `JSONField` للحقل `Order.delivery_address`.
 
