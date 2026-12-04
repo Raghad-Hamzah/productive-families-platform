@@ -46,6 +46,7 @@ Any change to these decisions must be discussed in the relevant GitHub Issue and
 
 The backend will validate the address structure and will not trust a total or delivery data sent from React without validation.
 
+
 ### Approved structure
 
 The address snapshot must use the following structure:
@@ -59,3 +60,13 @@ The address snapshot must use the following structure:
   "governorate_name": "...",
   "additional_details": "..."
 }
+```
+
+### Rules
+
+- `address_line` stores the main address text.
+- `district_id` and `governorate_id` store the location identifiers at order creation time.
+- `district_name` and `governorate_name` preserve the historical names displayed to the user.
+- `additional_details` stores optional delivery instructions.
+- The snapshot must not change when the user's current address changes.
+- The JSON snapshot is historical data and is not a replacement for geographic relationships.

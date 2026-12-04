@@ -1,29 +1,20 @@
 # productive-families-platform
 
-منصة رقمية لسوق الأسر المنتجة والمشاريع المنزلية. تتيح المنصة إنشاء المتاجر، إدارة المنتجات والعروض والحملات، استقبال الطلبات، المحادثات، الاشتراكات، والإشعارات.
+Backend لمنصة سوق الأسر المنتجة والمشاريع المنزلية.
 
-## Backend
-
-تم بناء Backend باستخدام:
+## التقنيات
 
 - Python 3.14+
 - Django 5.2
 - Django REST Framework
 - PostgreSQL
-- drf-spectacular لتوثيق API وSwagger
-- cryptography لتشفير أسرار TOTP الخاصة بالمصادقة الثنائية
+- drf-spectacular
+- cryptography لتشفير أسرار TOTP
 
-## المتطلبات
+## التشغيل على Windows
 
-قبل التشغيل، تأكدي من تثبيت:
-
-- Python
-- PostgreSQL
-- Git
-
-## إعداد المشروع
-
-افتحي PowerShell داخل مجلد المشروع:
+من داخل مجلد المشروع:
 
 ```powershell
-cd F:\SeniorProject\productive-families-platform
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
