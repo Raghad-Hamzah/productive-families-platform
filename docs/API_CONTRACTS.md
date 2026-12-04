@@ -94,17 +94,14 @@ Content-Type: multipart/form-data
 }
 ```
 
-في القوائم تستخدم Pagination:
+في القوائم يُستخدم Pagination القياسي في Django REST Framework (المتطابق مع `PaginatedResponse<T>` في Frontend):
 
 ```json
 {
-  "data": [],
-  "meta": {
-    "page": 1,
-    "page_size": 20,
-    "total": 0,
-    "total_pages": 0
-  }
+  "count": 0,
+  "next": null,
+  "previous": null,
+  "results": []
 }
 ```
 
