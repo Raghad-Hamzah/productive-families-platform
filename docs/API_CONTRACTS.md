@@ -505,3 +505,368 @@ POST /api/v1/admin/2fa/verify
 3. تُراجع مع Frontend مقابل `SessionUser` وZod Schemas.
 4. تُختبر عبر Swagger أو Postman.
 5. تُسجل أي اختلافات في Issue من نوع `contract:`.
+
+---
+
+## عقود v0.2 الفعلية: الهوية والمواقع
+
+تم توثيق هذه الصيغ بناءً على التنفيذ المرفوع من Backend في فرع `backend`، وعلى الأمثلة المعتمدة في Issue `#27`. يجب مطابقة الصيغ مع Swagger والاختبارات قبل اعتمادها نهائيًا بعد الدمج في `main`.
+
+### البادئة والمصادقة
+
+البادئة الموحدة لجميع المسارات هي:
+
+```text
+/api/v1/
+```
+
+تم ضبط CORS للواجهة على:
+
+```text
+http://localhost:5173
+http://127.0.0.1:5173
+```
+
+لا يقبل التسجيل أو تحديث الملف الشخصي حقول الأدوار الممنوعة مثل:
+
+```text
+role
+is_merchant
+```
+
+### تسجيل مستخدم جديد
+
+المسار:
+
+```text
+POST /api/v1/auth/register
+```
+
+الصلاحية:
+
+```text
+AllowAny
+```
+
+بيانات الطلب:
+
+```json
+{
+  "email": "user@example.com",
+  "full_name": "أبرار مطيع",
+  "password": "كلمة-المرور",
+  "district_id": 1
+}
+```
+
+يمكن إرسال `governorate_id` اختياريًا للتحقق من أن المديرية تتبع المحافظة المحددة.
+
+لا يُقبل إرسال:
+
+```text
+role
+is_merchant
+```
+
+الاستجابة الناجحة:
+
+```text
+201 Created
+```
+
+بنية الاستجابة:
+
+```json
+{
+  "access": "<jwt-access-token>",
+  "refresh": "<jwt-refresh-token>",
+  "user": {
+    "id": 1,
+    "email": "user@example.com",
+    "full_name": "أبرار مطيع",
+    "district_id": 1,
+    "district_name": "الظهار",
+    "governorate_id": 1,
+    "governorate_name": "إب",
+    "is_active": true,
+    "is_verified": false,
+    "is_superuser": false,
+    "admin_permissions": [],
+    "owned_store_ids": [],
+    "owned_stores": [],
+    "employee_stores": [],
+    "has_two_factor_enabled": false,
+    "admin_two_factor_verified": false,
+    "last_login": "2026-12-05T15:50:00+03:00",
+    "created_at": "2026-12-05T15:50:00+03:00",
+    "updated_at": "2026-12-05T15:50:00+03:00"
+  }
+}
+```
+
+يعيد التسجيل التوكن وبيانات المستخدم مباشرة لتسجيل الدخول التلقائي.
+
+### تسجيل الدخول
+
+المسار:
+
+```text
+POST /api/v1/auth/login
+```
+
+الصلاحية:
+
+```text
+AllowAny
+```
+
+بيانات الطلب:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "كلمة-المرور"
+}
+```
+
+الاستجابة الناجحة:
+
+```text
+200 OK
+```
+
+وتستخدم البنية نفسها لاستجابة التسجيل:
+
+```json
+{
+  "access": "<jwt-access-token>",
+  "refresh": "<jwt-refresh-token>",
+  "user": {
+    "id": 1,
+    "email": "user@example.com",
+    "full_name": "أبرار مطيع",
+    "district_id": 1,
+    "district_name": "الظهار",
+    "governorate_id": 1,
+    "governorate_name": "إب",
+    "is_active": true,
+    "is_verified": false,
+    "is_superuser": false,
+    "admin_permissions": [],
+    "owned_store_ids": [],
+    "owned_stores": [],
+    "employee_stores": [],
+    "has_two_factor_enabled": false,
+    "admin_two_factor_verified": false,
+    "last_login": "2026-12-05T15:50:00+03:00",
+    "created_at": "2026-12-05T15:50:00+03:00",
+    "updated_at": "2026-12-05T15:50:00+03:00"
+  }
+}
+```
+
+يرفض النظام المستخدم الذي تكون قيمة `is_active` لديه `false`.
+
+### تجديد التوكن
+
+المسار:
+
+```text
+POST /api/v1/auth/refresh
+```
+
+يستخدم `refresh` لتجديد `access` حسب إعدادات المصادقة المعتمدة في Backend.
+
+### بيانات المستخدم الحالي
+
+المسار:
+
+```text
+GET /api/v1/auth/me
+```
+
+يتطلب مستخدمًا مسجلًا وترويسة المصادقة:
+
+```text
+Authorization: Bearer <access-token>
+```
+
+الاستجابة الناجحة تعيد كائن المستخدم نفسه بصيغة `SessionUser`:
+
+```json
+{
+  "id": 1,
+  "email": "user@example.com",
+  "full_name": "أبرار مطيع",
+  "district_id": 1,
+  "district_name": "الظهار",
+  "governorate_id": 1,
+  "governorate_name": "إب",
+  "is_active": true,
+  "is_verified": false,
+  "is_superuser": false,
+  "admin_permissions": [],
+  "owned_store_ids": [],
+  "owned_stores": [],
+  "employee_stores": [],
+  "has_two_factor_enabled": false,
+  "admin_two_factor_verified": false,
+  "last_login": "2026-12-05T15:50:00+03:00",
+  "created_at": "2026-12-05T15:50:00+03:00",
+  "updated_at": "2026-12-05T15:50:00+03:00"
+}
+```
+
+لا يحتوي الكائن على:
+
+```text
+role
+is_merchant
+is_visitor
+```
+
+تُستخرج `governorate_id` و`governorate_name` من `district.governorate` للعرض فقط، ولا يوجد عمود `governorate_id` داخل `User`.
+
+تعرض `employee_stores` العلاقات الفعالة فقط عندما تكون:
+
+```text
+employment_status = active
+```
+
+### تعديل بيانات المستخدم الحالي
+
+المسار:
+
+```text
+PATCH /api/v1/auth/me
+```
+
+الحقول المسموح بتعديلها:
+
+```json
+{
+  "full_name": "الاسم الجديد",
+  "district_id": 2
+}
+```
+
+يمكن إرسال `governorate_id` اختياريًا للتحقق من تبعية المديرية.
+
+تعيد الاستجابة كائن `user` نفسه بعد التحديث.
+
+### قائمة المحافظات
+
+المسار:
+
+```text
+GET /api/v1/governorates
+```
+
+تعيد الواجهة السجلات الفعالة فقط:
+
+```text
+is_active = true
+```
+
+بنية الاستجابة هي `PaginatedResponse` بحجم صفحة 20:
+
+```json
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 1,
+      "name": "إب",
+      "is_active": true,
+      "created_at": "2026-12-05T10:00:00+03:00",
+      "updated_at": "2026-12-05T10:00:00+03:00"
+    }
+  ]
+}
+```
+
+### قائمة مديريات المحافظة
+
+المسار:
+
+```text
+GET /api/v1/governorates/{governorate_id}/districts
+```
+
+تعيد الواجهة المديريات الفعالة التابعة للمحافظة فقط.
+
+بنية الاستجابة:
+
+```json
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [
+    {
+      "id": 1,
+      "governorate_id": 1,
+      "name": "الظهار",
+      "is_active": true,
+      "created_at": "2026-12-05T10:00:00+03:00",
+      "updated_at": "2026-12-05T10:00:00+03:00"
+    }
+  ]
+}
+```
+
+يعيد المسار `404 not_found` إذا كانت المحافظة غير موجودة أو غير فعالة.
+
+### بنية أخطاء v0.2
+
+تلتزم أخطاء API بالبنية الموحدة التالية:
+
+```json
+{
+  "code": "validation_error",
+  "message": "رسالة الخطأ",
+  "details": {}
+}
+```
+
+وتستخدم البنية نفسها لأخطاء مثل:
+
+```text
+400 validation_error
+401 authentication_required
+403 permission_denied
+404 not_found
+409 conflict
+```
+
+### مصادر التحقق
+
+تم التحقق من مسارات الهوية والمواقع من خلال:
+
+```text
+backend/config/urls.py
+backend/accounts/urls.py
+backend/locations/urls.py
+```
+
+كما أكد Backend توفر توثيق Swagger عبر:
+
+```text
+/api/docs/
+```
+
+وذكر نجاح:
+
+```text
+python manage.py test
+```
+
+بعدد:
+
+```text
+93 اختبارًا ناجحًا
+```
+
+تبقى هذه الصيغ بحاجة إلى التأكد من دمج فرع Backend في `main` قبل اعتبارها جزءًا نهائيًا من الإصدار.
