@@ -18,6 +18,9 @@ body {
 }
 
 button,
+input,
+select,
+textarea,
 a {
   font: inherit;
 }
@@ -37,6 +40,7 @@ button {
 
 .app-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -52,8 +56,16 @@ button {
 
 .app-header nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
+}
+
+.nav-button {
+  padding: 0.35rem 0.75rem;
+  background: rgb(255 255 255 / 14%);
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 0.4rem;
 }
 
 .brand {
@@ -66,10 +78,104 @@ button {
   padding: 2rem 0;
 }
 
-.page-placeholder {
+.page-placeholder,
+.form-card {
   padding: 2rem;
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 0.75rem;
   box-shadow: 0 4px 12px rgb(0 0 0 / 5%);
+}
+
+.form-card {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.form-card h1 {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+.form-subtitle {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+  color: #4b5563;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.form-field label {
+  font-weight: 600;
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #111827;
+}
+
+.form-field input:disabled,
+.form-field select:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.field-error {
+  margin: 0;
+  font-size: 0.875rem;
+  color: #b91c1c;
+}
+
+.form-banner-error {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  color: #991b1b;
+}
+
+.form-banner-success {
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 0.5rem;
+  color: #166534;
+}
+
+.btn-primary {
+  padding: 0.7rem 1.25rem;
+  background: #166534;
+  color: #fff;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.form-footer-links {
+  margin-top: 1.25rem;
+  font-size: 0.95rem;
+  color: #4b5563;
 }

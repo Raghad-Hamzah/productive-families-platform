@@ -1,6 +1,7 @@
-﻿import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AuthProvider } from '../app/auth';
 import { AppRoutes } from './AppRoutes';
 
@@ -9,12 +10,20 @@ afterEach(() => {
 });
 
 function renderRoutes(initialEntry: string) {
+  const testQueryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={testQueryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -39,8 +48,27 @@ describe('App routes', () => {
     ).toBeTruthy();
   });
 
-  it('يحمي مسار المتجر من المستخدم غير المسجل', () => {
+  it('يعرض صفحة إنشاء الحساب للمسار العام', () => {
+    renderRoutes('/register');
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'إنشاء حساب جديد',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('يحمي مسار المتجر والملف الشخصي من المستخدم غير المسجل', () => {
     renderRoutes('/store');
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'تسجيل الدخول',
+      }),
+    ).toBeTruthy();
+
+    cleanup();
+    renderRoutes('/profile');
 
     expect(
       screen.getByRole('heading', {

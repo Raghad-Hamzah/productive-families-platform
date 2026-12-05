@@ -2,14 +2,17 @@
 import { AdminLayout } from '../layouts/AdminLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { StoreLayout } from '../layouts/StoreLayout';
+import { LoginPage } from '../pages/LoginPage';
+import { NotFoundPage } from '../pages/NotFoundPage';
 import {
   AdminDashboardPage,
+  AdminTwoFactorPage,
   HomePage,
-  LoginPage,
   StoreDashboardPage,
   StorePage,
 } from '../pages/pages';
-import { NotFoundPage } from '../pages/NotFoundPage';
+import { ProfilePage } from '../pages/ProfilePage';
+import { RegisterPage } from '../pages/RegisterPage';
 import {
   RequireAdminGate,
   RequireAuth,
@@ -22,10 +25,16 @@ export function AppRoutes() {
       <Route element={<PublicLayout />}>
         <Route index element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="/stores/:storeId" element={<StorePage />} />
       </Route>
 
       <Route element={<RequireAuth />}>
+        <Route element={<PublicLayout />}>
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/admin/2fa" element={<AdminTwoFactorPage />} />
+        </Route>
+
         <Route element={<RequireStoreAccess />}>
           <Route path="/store" element={<StoreLayout />}>
             <Route index element={<StoreDashboardPage />} />

@@ -9,15 +9,6 @@ export function HomePage() {
   );
 }
 
-export function LoginPage() {
-  return (
-    <PlaceholderPage
-      title="تسجيل الدخول"
-      description="سيتم تنفيذ نموذج تسجيل الدخول في مهمة لاحقة."
-    />
-  );
-}
-
 export function StorePage() {
   return (
     <PlaceholderPage
@@ -32,6 +23,15 @@ export function StoreDashboardPage() {
     <PlaceholderPage
       title="لوحة تحكم المتجر"
       description="هذه الصفحة مخصصة لإدارة متجر الأسرة المنتجة."
+    />
+  );
+}
+
+export function AdminTwoFactorPage() {
+  return (
+    <PlaceholderPage
+      title="التحقق الثنائي للإدارة"
+      description="سيتم ربط شاشة التحقق الثنائي للإدارة في اليوم الخامس."
     />
   );
 }
