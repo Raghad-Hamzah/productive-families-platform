@@ -1,10 +1,15 @@
 ﻿import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
-import type { AdminPermissionCode } from '../types/auth';
 import { useAuth } from '../app/useAuth';
+import { LoadingState } from '../components/LoadingState';
+import type { AdminPermissionCode } from '../types/auth';
 
 export function RequireAuth() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isInitializing } = useAuth();
   const location = useLocation();
+
+  if (isInitializing) {
+    return <LoadingState label="جارٍ التحقق من الجلسة..." />;
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -14,8 +19,12 @@ export function RequireAuth() {
 }
 
 export function RequireStoreAccess() {
-  const { user } = useAuth();
+  const { user, isInitializing } = useAuth();
   const { storeId } = useParams();
+
+  if (isInitializing) {
+    return <LoadingState label="جارٍ التحقق من الجلسة..." />;
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -50,7 +59,11 @@ type RequireAdminGateProps = {
 export function RequireAdminGate({
   requiredPermission,
 }: RequireAdminGateProps = {}) {
-  const { user } = useAuth();
+  const { user, isInitializing } = useAuth();
+
+  if (isInitializing) {
+    return <LoadingState label="جارٍ التحقق من الجلسة..." />;
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />;

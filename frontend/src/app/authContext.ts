@@ -1,4 +1,5 @@
 ﻿import { createContext } from 'react';
+import type { AuthMeProfile } from '../services/authService';
 import type { AdminPermissionCode } from '../types/auth';
 
 export type EmployeeStoreAccess = {
@@ -18,8 +19,13 @@ export type SessionUser = {
 
 export type AuthContextValue = {
   user: SessionUser | null;
+  profile: AuthMeProfile | null;
   isAuthenticated: boolean;
-  signIn: (user: SessionUser) => void;
+  isInitializing: boolean;
+  signIn: (user: SessionUser, profile?: AuthMeProfile | null) => void;
+  setSessionProfile: (profile: AuthMeProfile) => void;
+  refreshSession: () => Promise<AuthMeProfile | null>;
+  markAdminTwoFactorVerified: () => void;
   signOut: () => void;
 };
 

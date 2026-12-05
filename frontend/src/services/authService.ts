@@ -1,0 +1,427 @@
+import { apiClient } from '../api/apiClient';
+import { tokenStorage } from '../api/tokenStorage';
+import type { EmployeeStoreAccess, SessionUser } from '../app/authContext';
+import type { AdminPermissionCode } from '../types/auth';
+import type { StoreEmployeePermission, StoreStatus } from '../types/stores';
+
+const VALID_ADMIN_PERMISSIONS: readonly AdminPermissionCode[] = [
+  'manage_users',
+  'manage_stores',
+  'manage_verification_documents',
+  'manage_products',
+  'manage_comments',
+  'manage_reports',
+  'manage_subscriptions',
+  'manage_campaigns',
+  'view_platform_analytics',
+];
+
+const VALID_STORE_EMPLOYEE_PERMISSIONS: readonly StoreEmployeePermission[] = [
+  'manage_products',
+  'manage_orders',
+  'reply_to_conversations',
+  'view_notifications',
+  'view_analytics',
+  'manage_campaign_products',
+];
+
+export type RegisterRequest = {
+  email: string;
+  full_name: string;
+  password: string;
+  district_id: number;
+};
+
+export type LoginRequest = {
+  email: string;
+  password: string;
+};
+
+export type UpdateMeRequest = {
+  full_name?: string;
+  district_id?: number;
+};
+
+export type OwnedStoreSummary = {
+  id: number;
+  name?: string;
+  status?: StoreStatus;
+};
+
+export type AuthMeProfile = {
+  id: number;
+  email: string;
+  fullName: string;
+  districtId: number;
+  districtName?: string;
+  governorateId?: number;
+  governorateName?: string;
+  isActive: boolean;
+  isVerified: boolean;
+  hasTwoFactorEnabled: boolean;
+  ownedStores: OwnedStoreSummary[];
+  sessionUser: SessionUser;
+};
+
+export type AuthResult = {
+  accessToken: string | null;
+  refreshToken: string | null;
+  me: AuthMeProfile | null;
+};
+
+type RawEmployeeStore = {
+  store_id?: unknown;
+  storeId?: unknown;
+  permissions?: unknown;
+  employment_status?: unknown;
+};
+
+type RawOwnedStore = {
+  id?: unknown;
+  name?: unknown;
+  status?: unknown;
+};
+
+type RawAuthMe = {
+  id?: unknown;
+  email?: unknown;
+  full_name?: unknown;
+  fullName?: unknown;
+  name?: unknown;
+  district_id?: unknown;
+  districtId?: unknown;
+  district_name?: unknown;
+  governorate_id?: unknown;
+  governorate_name?: unknown;
+  district?: {
+    id?: unknown;
+    name?: unknown;
+    governorate_id?: unknown;
+    governorate_name?: unknown;
+    governorate?: {
+      id?: unknown;
+      name?: unknown;
+    };
+  };
+  is_active?: unknown;
+  is_verified?: unknown;
+  is_superuser?: unknown;
+  isSuperuser?: unknown;
+  admin_permissions?: unknown;
+  adminPermissions?: unknown;
+  owned_store_ids?: unknown;
+  ownedStoreIds?: unknown;
+  owned_stores?: unknown;
+  employee_stores?: unknown;
+  employeeStores?: unknown;
+  admin_two_factor_verified?: unknown;
+  adminTwoFactorVerified?: unknown;
+  has_two_factor_enabled?: unknown;
+  hasTwoFactorEnabled?: unknown;
+};
+
+type RawAuthTokenResponse = {
+  access?: unknown;
+  access_token?: unknown;
+  refresh?: unknown;
+  refresh_token?: unknown;
+  user?: RawAuthMe;
+};
+
+function unwrapDataPayload<T>(payload: unknown): T {
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'data' in payload &&
+    typeof (payload as { data?: unknown }).data === 'object' &&
+    (payload as { data?: unknown }).data !== null
+  ) {
+    return (payload as { data: T }).data;
+  }
+
+  return payload as T;
+}
+
+function toNumberArray(value: unknown): number[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter(
+    (item): item is number => typeof item === 'number' && Number.isInteger(item),
+  );
+}
+
+function isAdminPermissionCode(value: unknown): value is AdminPermissionCode {
+  return (
+    typeof value === 'string' &&
+    (VALID_ADMIN_PERMISSIONS as readonly string[]).includes(value)
+  );
+}
+
+function isStoreEmployeePermission(
+  value: unknown,
+): value is StoreEmployeePermission {
+  return (
+    typeof value === 'string' &&
+    (VALID_STORE_EMPLOYEE_PERMISSIONS as readonly string[]).includes(value)
+  );
+}
+
+function normalizeEmployeeStores(value: unknown): EmployeeStoreAccess[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const stores: EmployeeStoreAccess[] = [];
+
+  for (const item of value) {
+    if (typeof item !== 'object' || item === null) {
+      continue;
+    }
+
+    const raw = item as RawEmployeeStore;
+    if (
+      typeof raw.employment_status === 'string' &&
+      raw.employment_status !== 'active'
+    ) {
+      continue;
+    }
+
+    const storeId =
+      typeof raw.store_id === 'number'
+        ? raw.store_id
+        : typeof raw.storeId === 'number'
+          ? raw.storeId
+          : null;
+
+    if (storeId === null || !Number.isInteger(storeId)) {
+      continue;
+    }
+
+    const permissions = Array.isArray(raw.permissions)
+      ? raw.permissions.filter(isStoreEmployeePermission)
+      : [];
+
+    stores.push({ storeId, permissions });
+  }
+
+  return stores;
+}
+
+function normalizeOwnedStores(raw: RawAuthMe): OwnedStoreSummary[] {
+  if (Array.isArray(raw.owned_stores)) {
+    const parsed: OwnedStoreSummary[] = [];
+    for (const item of raw.owned_stores) {
+      if (typeof item !== 'object' || item === null) {
+        continue;
+      }
+      const store = item as RawOwnedStore;
+      if (typeof store.id !== 'number' || !Number.isInteger(store.id)) {
+        continue;
+      }
+      parsed.push({
+        id: store.id,
+        name: typeof store.name === 'string' ? store.name : undefined,
+        status:
+          typeof store.status === 'string'
+            ? (store.status as StoreStatus)
+            : undefined,
+      });
+    }
+    return parsed;
+  }
+
+  const ids = toNumberArray(raw.owned_store_ids ?? raw.ownedStoreIds);
+  return ids.map((id) => ({ id }));
+}
+
+export function mapAuthMeToProfile(payload: unknown): AuthMeProfile {
+  const raw = unwrapDataPayload<RawAuthMe>(payload);
+
+  if (typeof raw?.id !== 'number') {
+    throw new Error('استجابة بيانات المستخدم غير صالحة');
+  }
+
+  const fullName =
+    typeof raw.full_name === 'string'
+      ? raw.full_name
+      : typeof raw.fullName === 'string'
+        ? raw.fullName
+        : typeof raw.name === 'string'
+          ? raw.name
+          : '';
+
+  const districtId =
+    typeof raw.district_id === 'number'
+      ? raw.district_id
+      : typeof raw.districtId === 'number'
+        ? raw.districtId
+        : typeof raw.district?.id === 'number'
+          ? raw.district.id
+          : 0;
+
+  const districtName =
+    typeof raw.district_name === 'string'
+      ? raw.district_name
+      : typeof raw.district?.name === 'string'
+        ? raw.district.name
+        : undefined;
+
+  const governorateId =
+    typeof raw.governorate_id === 'number'
+      ? raw.governorate_id
+      : typeof raw.district?.governorate_id === 'number'
+        ? raw.district.governorate_id
+        : typeof raw.district?.governorate?.id === 'number'
+          ? raw.district.governorate.id
+          : undefined;
+
+  const governorateName =
+    typeof raw.governorate_name === 'string'
+      ? raw.governorate_name
+      : typeof raw.district?.governorate_name === 'string'
+        ? raw.district.governorate_name
+        : typeof raw.district?.governorate?.name === 'string'
+          ? raw.district.governorate.name
+          : undefined;
+
+  const rawAdminPermissions = raw.admin_permissions ?? raw.adminPermissions;
+  const adminPermissions = Array.isArray(rawAdminPermissions)
+    ? rawAdminPermissions.filter(isAdminPermissionCode)
+    : [];
+
+  const ownedStores = normalizeOwnedStores(raw);
+  const ownedStoreIds = ownedStores.map((store) => store.id);
+  const employeeStores = normalizeEmployeeStores(
+    raw.employee_stores ?? raw.employeeStores,
+  );
+
+  const isSuperuser = Boolean(raw.is_superuser ?? raw.isSuperuser);
+  const adminTwoFactorVerified = Boolean(
+    raw.admin_two_factor_verified ?? raw.adminTwoFactorVerified,
+  );
+  const hasTwoFactorEnabled = Boolean(
+    raw.has_two_factor_enabled ?? raw.hasTwoFactorEnabled,
+  );
+
+  const sessionUser: SessionUser = {
+    id: raw.id,
+    name: fullName,
+    isSuperuser,
+    adminPermissions,
+    ownedStoreIds,
+    employeeStores,
+    adminTwoFactorVerified,
+  };
+
+  return {
+    id: raw.id,
+    email: typeof raw.email === 'string' ? raw.email : '',
+    fullName,
+    districtId,
+    districtName,
+    governorateId,
+    governorateName,
+    isActive: raw.is_active === undefined ? true : Boolean(raw.is_active),
+    isVerified: Boolean(raw.is_verified),
+    hasTwoFactorEnabled,
+    ownedStores,
+    sessionUser,
+  };
+}
+
+function normalizeAuthResult(payload: unknown): AuthResult {
+  const raw = unwrapDataPayload<RawAuthTokenResponse>(payload);
+
+  const accessToken =
+    typeof raw?.access === 'string'
+      ? raw.access
+      : typeof raw?.access_token === 'string'
+        ? raw.access_token
+        : null;
+
+  const refreshToken =
+    typeof raw?.refresh === 'string'
+      ? raw.refresh
+      : typeof raw?.refresh_token === 'string'
+        ? raw.refresh_token
+        : null;
+
+  if (accessToken) {
+    tokenStorage.setAccess(accessToken);
+  }
+
+  if (refreshToken) {
+    tokenStorage.setRefresh(refreshToken);
+  }
+
+  const me =
+    raw?.user && typeof raw.user.id === 'number'
+      ? mapAuthMeToProfile(raw.user)
+      : 'id' in (raw ?? {}) && typeof (raw as RawAuthMe).id === 'number'
+        ? mapAuthMeToProfile(raw)
+        : null;
+
+  return {
+    accessToken,
+    refreshToken,
+    me,
+  };
+}
+
+export async function register(payload: RegisterRequest): Promise<AuthResult> {
+  const response = await apiClient<unknown>('/api/v1/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: payload.email.trim().toLowerCase(),
+      full_name: payload.full_name.trim(),
+      password: payload.password,
+      district_id: payload.district_id,
+    }),
+  });
+
+  return normalizeAuthResult(response);
+}
+
+export async function login(payload: LoginRequest): Promise<AuthResult> {
+  const response = await apiClient<unknown>('/api/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: payload.email.trim().toLowerCase(),
+      password: payload.password,
+    }),
+  });
+
+  return normalizeAuthResult(response);
+}
+
+export async function getMe(): Promise<AuthMeProfile> {
+  const response = await apiClient<unknown>('/api/v1/auth/me');
+  return mapAuthMeToProfile(response);
+}
+
+export async function updateMe(
+  payload: UpdateMeRequest,
+): Promise<AuthMeProfile> {
+  const body: UpdateMeRequest = {};
+
+  if (payload.full_name !== undefined) {
+    body.full_name = payload.full_name.trim();
+  }
+
+  if (payload.district_id !== undefined) {
+    body.district_id = payload.district_id;
+  }
+
+  const response = await apiClient<unknown>('/api/v1/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+
+  return mapAuthMeToProfile(response);
+}
+
+export function logout(): void {
+  tokenStorage.clear();
+}

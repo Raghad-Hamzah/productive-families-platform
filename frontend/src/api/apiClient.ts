@@ -1,22 +1,33 @@
-﻿const API_BASE_URL =
+﻿import { tokenStorage } from './tokenStorage';
+
+const RAW_API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 
-const ACCESS_TOKEN_KEY = 'access_token';
+const API_BASE_URL = RAW_API_BASE_URL.replace(/\/+$/, '').replace(
+  /\/api\/v1$/,
+  '',
+);
 
 export class ApiClientError extends Error {
   status: number;
   details: unknown;
+  code?: string;
+  fieldErrors?: Record<string, string[]>;
 
-  constructor(status: number, message: string, details?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    details?: unknown,
+    code?: string,
+    fieldErrors?: Record<string, string[]>,
+  ) {
     super(message);
     this.name = 'ApiClientError';
     this.status = status;
     this.details = details;
+    this.code = code;
+    this.fieldErrors = fieldErrors;
   }
-}
-
-function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
 async function readResponseBody(response: Response): Promise<unknown> {
@@ -25,13 +36,73 @@ async function readResponseBody(response: Response): Promise<unknown> {
   }
 
   const contentType = response.headers.get('content-type') ?? '';
+  const text = await response.text();
 
-  if (contentType.includes('application/json')) {
-    return response.json();
+  if (!text) {
+    return undefined;
   }
 
-  const text = await response.text();
-  return text || undefined;
+  if (contentType.includes('application/json')) {
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      return text;
+    }
+  }
+
+  return text;
+}
+
+function extractFieldErrors(
+  body: unknown,
+): Record<string, string[]> | undefined {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return undefined;
+  }
+
+  const record = body as Record<string, unknown>;
+  const source =
+    typeof record.errors === 'object' &&
+    record.errors !== null &&
+    !Array.isArray(record.errors)
+      ? (record.errors as Record<string, unknown>)
+      : typeof record.details === 'object' &&
+          record.details !== null &&
+          !Array.isArray(record.details)
+        ? (record.details as Record<string, unknown>)
+        : record;
+
+  const fieldErrors: Record<string, string[]> = {};
+
+  for (const [key, value] of Object.entries(source)) {
+    if (key === 'code' || key === 'message' || key === 'detail') {
+      continue;
+    }
+
+    if (Array.isArray(value)) {
+      const messages = value.filter(
+        (item): item is string => typeof item === 'string' && item.length > 0,
+      );
+      if (messages.length > 0) {
+        fieldErrors[key] = messages;
+      }
+    } else if (typeof value === 'string' && value.length > 0) {
+      fieldErrors[key] = [value];
+    }
+  }
+
+  return Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined;
+}
+
+function getErrorCode(body: unknown): string | undefined {
+  if (typeof body === 'object' && body !== null) {
+    const data = body as { code?: unknown };
+    if (typeof data.code === 'string' && data.code.length > 0) {
+      return data.code;
+    }
+  }
+
+  return undefined;
 }
 
 function getErrorMessage(body: unknown, status: number): string {
@@ -75,7 +146,7 @@ export async function apiClient<T>(
 ): Promise<T> {
   const headers = new Headers(options.headers);
   const isFormData = options.body instanceof FormData;
-  const accessToken = getAccessToken();
+  const accessToken = tokenStorage.getAccess();
 
   if (!isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -85,7 +156,9 @@ export async function apiClient<T>(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+
+  const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
     ...options,
     headers,
   });
@@ -97,6 +170,8 @@ export async function apiClient<T>(
       response.status,
       getErrorMessage(body, response.status),
       body,
+      getErrorCode(body),
+      extractFieldErrors(body),
     );
   }
 
