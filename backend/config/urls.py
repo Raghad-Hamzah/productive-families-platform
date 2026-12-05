@@ -16,6 +16,7 @@ urlpatterns = [
         name="swagger-ui",
     ),
     path("api/v1/", include("locations.urls")),
+    path("api/v1/", include("accounts.urls")),
 ]
 
 if settings.DEBUG:
