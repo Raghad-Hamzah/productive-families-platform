@@ -2,6 +2,7 @@
 import { AdminLayout } from '../layouts/AdminLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { StoreLayout } from '../layouts/StoreLayout';
+import { CreateStorePage } from '../pages/CreateStorePage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import {
@@ -9,10 +10,12 @@ import {
   AdminTwoFactorPage,
   HomePage,
   StoreDashboardPage,
-  StorePage,
 } from '../pages/pages';
+import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { StoreDetailsPage } from '../pages/StoreDetailsPage';
+import { StoresListPage } from '../pages/StoresListPage';
 import {
   RequireAdminGate,
   RequireAuth,
@@ -26,12 +29,23 @@ export function AppRoutes() {
         <Route index element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/stores/:storeId" element={<StorePage />} />
+        <Route path="/stores" element={<StoresListPage />} />
+        <Route path="/stores/:storeId" element={<StoreDetailsPage />} />
+        <Route
+          path="/offers"
+          element={
+            <PlaceholderPage
+              title="العروض الموسمية والخصومات"
+              description="سيتم إطلاق قسم العروض في الإصدار v0.4."
+            />
+          }
+        />
       </Route>
 
       <Route element={<RequireAuth />}>
         <Route element={<PublicLayout />}>
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/stores/new" element={<CreateStorePage />} />
           <Route path="/admin/2fa" element={<AdminTwoFactorPage />} />
         </Route>
 

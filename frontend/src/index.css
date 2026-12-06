@@ -722,3 +722,220 @@ button {
   flex-wrap: wrap;
   gap: 0.65rem;
 }
+/* ===== Stores Discovery, Details & Creation (Pages 5, 6, 10) ===== */
+.stores-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip-btn {
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-pill);
+  color: var(--text-main);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.chip-btn.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #fff;
+}
+
+.stores-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 1rem;
+}
+
+.store-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding: 1rem 1.15rem;
+  background: var(--surface-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.35rem;
+  box-shadow: 0 4px 14px rgb(45 53 45 / 5%);
+}
+
+.store-card-main {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.store-avatar {
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 999px;
+  background: var(--accent-primary-soft);
+  border: 1.5px solid var(--border-soft);
+  color: var(--accent-primary-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.store-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.store-meta {
+  min-width: 0;
+}
+
+.store-meta h2,
+.store-meta h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--accent-primary-dark);
+}
+
+.store-meta p {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--surface-pill);
+  color: var(--text-main);
+}
+
+.status-badge.approved {
+  background: var(--success-bg);
+  color: var(--accent-primary-dark);
+}
+
+.status-badge.pending {
+  background: #fef6e4;
+  color: #92600a;
+}
+
+.status-badge.rejected,
+.status-badge.suspended {
+  background: var(--danger-bg);
+  color: var(--danger-color);
+}
+
+.store-hero-profile {
+  background: var(--surface-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.65rem;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgb(45 53 45 / 6%);
+}
+
+.store-cover-banner {
+  height: 150px;
+  background: linear-gradient(135deg, #dce3d6, #efe7d8);
+}
+
+.store-cover-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.store-profile-body {
+  padding: 0 1.5rem 1.5rem;
+  text-align: center;
+}
+
+.store-profile-avatar {
+  width: 5.25rem;
+  height: 5.25rem;
+  margin: -2.6rem auto 0.65rem;
+  border-radius: 999px;
+  border: 3px solid var(--surface-card);
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.65rem;
+  font-weight: 800;
+  overflow: hidden;
+}
+
+.store-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tabs-bar {
+  display: flex;
+  justify-content: center;
+  gap: 1.5rem;
+  border-bottom: 1px solid var(--border-soft);
+  margin-top: 1.25rem;
+}
+
+.tab-btn {
+  padding: 0.65rem 0.5rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.tab-btn.active {
+  color: var(--accent-primary);
+  border-bottom-color: var(--accent-primary);
+}
+
+.pagination-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.upload-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 1.1rem;
+  border: 1.5px dashed var(--border-soft);
+  border-radius: 1.25rem;
+  background: var(--surface-soft);
+  text-align: center;
+  cursor: pointer;
+}
+
+.upload-box input[type='file'] {
+  width: auto;
+  border: none;
+  background: transparent;
+  padding: 0;
+}

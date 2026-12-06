@@ -17,13 +17,13 @@ const QUICK_SUGGESTIONS = [
   },
   {
     title: 'أريد منسق قريب مني لحفلة الخطوبة',
-    image: '/images/suggestion-flowers.jpg',
+    image: '/images/suggestion-flowers.png',
     fallbackImage: '/images/suggestion-flowers.svg',
     to: '/stores',
   },
   {
     title: 'ابحث عن ورق عنب لذيذ',
-    image: '/images/suggestion-food.jpg',
+    image: '/images/suggestion-food.png',
     fallbackImage: '/images/suggestion-food.svg',
     to: '/stores',
   },

@@ -245,7 +245,17 @@ export async function listStores(
     results: rawResults.map((item) => normalizeStore(item)),
   };
 }
+export async function getMyStores(): Promise<StoreDetails[]> {
+  const response = await apiClient<unknown>('/api/v1/stores/my');
 
+  if (Array.isArray(response)) {
+    return response.map((item) => normalizeStore(item));
+  }
+
+  const paginated = unwrapObjectPayload<PaginatedResponse<unknown>>(response);
+  const rawResults = Array.isArray(paginated?.results) ? paginated.results : [];
+  return rawResults.map((item) => normalizeStore(item));
+}
 export async function getStoreById(storeId: number): Promise<StoreDetails> {
   if (!Number.isInteger(storeId) || storeId <= 0) {
     throw new Error('معرّف المتجر غير صالح');
