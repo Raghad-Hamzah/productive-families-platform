@@ -17,6 +17,7 @@ urlpatterns = [
     ),
     path("api/v1/", include("locations.urls")),
     path("api/v1/", include("accounts.urls")),
+    path("api/v1/", include("stores.urls")),
 ]
 
 if settings.DEBUG:
