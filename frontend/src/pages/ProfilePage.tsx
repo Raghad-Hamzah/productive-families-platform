@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import { LammaLogo, StoreIcon, UserIcon } from '../components/AppIcons';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFields } from '../components/LocationFields';
@@ -30,6 +32,21 @@ function ProfileForm({ activeProfile, onUpdated }: ProfileFormProps) {
   const updateMutation = useMutation({
     mutationFn: updateMe,
   });
+
+  const { sessionUser } = activeProfile;
+  const ownsStore = sessionUser.ownedStoreIds.length > 0;
+  const worksAtStore = sessionUser.employeeStores.length > 0;
+  const hasAdminAccess =
+    sessionUser.isSuperuser || sessionUser.adminPermissions.length > 0;
+  const adminTargetPath = sessionUser.adminTwoFactorVerified
+    ? '/admin'
+    : '/admin/2fa';
+
+  const accountBadgeLabel = ownsStore
+    ? 'تاجر'
+    : worksAtStore
+      ? 'موظف متجر'
+      : 'عميل';
 
   const currentLocationHint = activeProfile.districtName
     ? `الموقع المحفوظ حاليًا: ${activeProfile.governorateName ? `${activeProfile.governorateName} - ` : ''}${activeProfile.districtName}`
@@ -74,78 +91,149 @@ function ProfileForm({ activeProfile, onUpdated }: ProfileFormProps) {
     }
   }
 
+  const avatarInitial = activeProfile.fullName.trim().charAt(0) || 'م';
+
   return (
-    <section className="form-card">
-      <h1>الملف الشخصي</h1>
-      <p className="form-subtitle">
-        يمكنك تحديث اسمك الكامل وموقعك الجغرافي من هنا.
-      </p>
-
-      {successMessage ? (
-        <div className="form-banner-success" role="status">
-          {successMessage}
-        </div>
-      ) : null}
-
-      {submitError ? (
-        <div className="form-banner-error" role="alert">
-          {submitError}
-        </div>
-      ) : null}
-
-      <form className="form-stack" onSubmit={(e) => void handleSubmit(e)} noValidate>
-        <div className="form-field">
-          <label htmlFor="profile_email">البريد الإلكتروني</label>
-          <input
-            id="profile_email"
-            type="email"
-            dir="ltr"
-            value={activeProfile.email}
-            disabled
-            readOnly
-          />
+    <div className="profile-shell">
+      <section className="profile-header-card">
+        <div style={{ textAlign: 'center' }}>
+          <LammaLogo compact />
         </div>
 
-        <div className="form-field">
-          <label htmlFor="profile_full_name">الاسم الكامل</label>
-          <input
-            id="profile_full_name"
-            name="full_name"
-            type="text"
-            value={fullName}
-            disabled={updateMutation.isPending}
-            onChange={(event) => setFullName(event.target.value)}
-          />
-          {fieldErrors.full_name ? (
-            <p className="field-error" role="alert">
-              {fieldErrors.full_name}
-            </p>
+        <div className="profile-identity-row">
+          <div className="profile-avatar" aria-hidden="true">
+            {avatarInitial}
+          </div>
+          <div>
+            <h1 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--accent-primary-dark)' }}>
+              {activeProfile.fullName}
+            </h1>
+            <div style={{ marginTop: '0.4rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className="role-pill">
+                <StoreIcon size={15} />
+                <span>{accountBadgeLabel}</span>
+              </span>
+              {activeProfile.districtName ? (
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                  {activeProfile.governorateName
+                    ? `${activeProfile.governorateName} — `
+                    : ''}
+                  {activeProfile.districtName}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="profile-actions-row">
+          {ownsStore ? (
+            <Link to="/store" className="btn-secondary">
+              <StoreIcon size={16} />
+              <span>المتجر</span>
+            </Link>
+          ) : (
+            <Link to="/stores/new" className="btn-secondary">
+              <StoreIcon size={16} />
+              <span>فتح متجر</span>
+            </Link>
+          )}
+
+          {worksAtStore ? (
+            <Link to="/store" className="btn-secondary">
+              <StoreIcon size={16} />
+              <span>متاجر عملي</span>
+            </Link>
+          ) : null}
+
+          {hasAdminAccess ? (
+            <Link to={adminTargetPath} className="btn-secondary">
+              <span>لوحة الإدارة</span>
+            </Link>
           ) : null}
         </div>
+      </section>
 
-        <LocationFields
-          governorateId={governorateId}
-          districtId={districtId}
-          governorateError={fieldErrors.governorate_id}
-          districtError={fieldErrors.district_id}
-          currentLocationHint={currentLocationHint}
-          disabled={updateMutation.isPending}
-          onGovernorateChange={(nextGovernorateId) => {
-            setGovernorateId(nextGovernorateId);
-            setDistrictId(0);
-          }}
-          onDistrictChange={setDistrictId}
-        />
+      <section className="form-card" style={{ maxWidth: '100%', width: '100%' }}>
+        <h2>الملف الشخصي وتعديل البيانات</h2>
+        <p className="form-subtitle">
+          يمكنك تحديث اسمك الكامل وموقعك الجغرافي من هنا.
+        </p>
 
-        <button
-          type="submit"
-          className="btn-primary"
-          disabled={updateMutation.isPending}
+        {successMessage ? (
+          <div className="form-banner-success" role="status">
+            {successMessage}
+          </div>
+        ) : null}
+
+        {submitError ? (
+          <div className="form-banner-error" role="alert">
+            {submitError}
+          </div>
+        ) : null}
+
+        <form
+          className="form-stack"
+          onSubmit={(e) => void handleSubmit(e)}
+          noValidate
         >
-          {updateMutation.isPending ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
-        </button>
-      </form>
-    </section>
+          <div className="form-field">
+            <label htmlFor="profile_email">البريد الإلكتروني</label>
+            <input
+              id="profile_email"
+              type="email"
+              dir="ltr"
+              value={activeProfile.email}
+              disabled
+              readOnly
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="profile_full_name">الاسم الكامل</label>
+            <div className="pill-input-wrap">
+              <span className="pill-input-icon">
+                <UserIcon size={18} />
+              </span>
+              <input
+                id="profile_full_name"
+                name="full_name"
+                type="text"
+                value={fullName}
+                disabled={updateMutation.isPending}
+                onChange={(event) => setFullName(event.target.value)}
+              />
+            </div>
+            {fieldErrors.full_name ? (
+              <p className="field-error" role="alert">
+                {fieldErrors.full_name}
+              </p>
+            ) : null}
+          </div>
+
+          <LocationFields
+            governorateId={governorateId}
+            districtId={districtId}
+            governorateError={fieldErrors.governorate_id}
+            districtError={fieldErrors.district_id}
+            currentLocationHint={currentLocationHint}
+            disabled={updateMutation.isPending}
+            onGovernorateChange={(nextGovernorateId) => {
+              setGovernorateId(nextGovernorateId);
+              setDistrictId(0);
+            }}
+            onDistrictChange={setDistrictId}
+          />
+
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={updateMutation.isPending}
+          >
+            {updateMutation.isPending ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
+          </button>
+        </form>
+      </section>
+    </div>
   );
 }
 

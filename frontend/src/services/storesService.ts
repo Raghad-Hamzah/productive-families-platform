@@ -1,0 +1,283 @@
+import { apiClient } from '../api/apiClient';
+import type { PaginatedResponse } from '../types/common';
+import type { Store, StoreStatus } from '../types/stores';
+
+export type StoreDetails = Store & {
+  district_name?: string;
+  governorate_id?: number;
+  governorate_name?: string;
+  owner_name?: string;
+};
+
+export type ListStoresParams = {
+  page?: number;
+  search?: string;
+  district_id?: number;
+  governorate_id?: number;
+};
+
+export type CreateStorePayload = {
+  name: string;
+  description?: string;
+  district_id: number;
+  address?: string;
+  logo?: File | null;
+  cover_image?: File | null;
+};
+
+export type UpdateStorePayload = Partial<CreateStorePayload>;
+
+type RawStoreRecord = {
+  id?: unknown;
+  owner_id?: unknown;
+  owner?: unknown;
+  owner_name?: unknown;
+  name?: unknown;
+  description?: unknown;
+  logo?: unknown;
+  cover_image?: unknown;
+  district_id?: unknown;
+  district_name?: unknown;
+  governorate_id?: unknown;
+  governorate_name?: unknown;
+  district?: {
+    id?: unknown;
+    name?: unknown;
+    governorate_id?: unknown;
+    governorate_name?: unknown;
+    governorate?: {
+      id?: unknown;
+      name?: unknown;
+    };
+  };
+  address?: unknown;
+  status?: unknown;
+  is_active?: unknown;
+  created_at?: unknown;
+  updated_at?: unknown;
+};
+
+const STORE_STATUSES: readonly StoreStatus[] = [
+  'pending',
+  'approved',
+  'rejected',
+  'suspended',
+];
+
+function unwrapObjectPayload<T>(payload: unknown): T {
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'data' in payload &&
+    typeof (payload as { data?: unknown }).data === 'object' &&
+    (payload as { data?: unknown }).data !== null &&
+    !Array.isArray((payload as { data?: unknown }).data)
+  ) {
+    return (payload as { data: T }).data;
+  }
+
+  return payload as T;
+}
+
+function normalizeStore(rawInput: unknown): StoreDetails {
+  const raw = unwrapObjectPayload<RawStoreRecord>(rawInput);
+
+  if (typeof raw?.id !== 'number') {
+    throw new Error('استجابة بيانات المتجر غير صالحة');
+  }
+
+  const ownerId =
+    typeof raw.owner_id === 'number'
+      ? raw.owner_id
+      : typeof raw.owner === 'number'
+        ? raw.owner
+        : 0;
+
+  const districtId =
+    typeof raw.district_id === 'number'
+      ? raw.district_id
+      : typeof raw.district?.id === 'number'
+        ? raw.district.id
+        : 0;
+
+  const districtName =
+    typeof raw.district_name === 'string'
+      ? raw.district_name
+      : typeof raw.district?.name === 'string'
+        ? raw.district.name
+        : undefined;
+
+  const governorateId =
+    typeof raw.governorate_id === 'number'
+      ? raw.governorate_id
+      : typeof raw.district?.governorate_id === 'number'
+        ? raw.district.governorate_id
+        : typeof raw.district?.governorate?.id === 'number'
+          ? raw.district.governorate.id
+          : undefined;
+
+  const governorateName =
+    typeof raw.governorate_name === 'string'
+      ? raw.governorate_name
+      : typeof raw.district?.governorate_name === 'string'
+        ? raw.district.governorate_name
+        : typeof raw.district?.governorate?.name === 'string'
+          ? raw.district.governorate.name
+          : undefined;
+
+  const statusValue =
+    typeof raw.status === 'string' &&
+    (STORE_STATUSES as readonly string[]).includes(raw.status)
+      ? (raw.status as StoreStatus)
+      : 'pending';
+
+  return {
+    id: raw.id,
+    owner_id: ownerId,
+    owner_name: typeof raw.owner_name === 'string' ? raw.owner_name : undefined,
+    name: typeof raw.name === 'string' ? raw.name : '',
+    description: typeof raw.description === 'string' ? raw.description : null,
+    logo: typeof raw.logo === 'string' && raw.logo ? raw.logo : null,
+    cover_image:
+      typeof raw.cover_image === 'string' && raw.cover_image
+        ? raw.cover_image
+        : null,
+    district_id: districtId,
+    district_name: districtName,
+    governorate_id: governorateId,
+    governorate_name: governorateName,
+    address: typeof raw.address === 'string' ? raw.address : null,
+    status: statusValue,
+    is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : '',
+  };
+}
+
+function buildStoreRequestBody(payload: UpdateStorePayload): BodyInit {
+  const hasFiles = Boolean(payload.logo || payload.cover_image);
+
+  if (hasFiles) {
+    const formData = new FormData();
+
+    if (payload.name !== undefined) {
+      formData.append('name', payload.name.trim());
+    }
+    if (payload.description !== undefined) {
+      formData.append('description', payload.description.trim());
+    }
+    if (payload.district_id !== undefined) {
+      formData.append('district_id', String(payload.district_id));
+    }
+    if (payload.address !== undefined) {
+      formData.append('address', payload.address.trim());
+    }
+    if (payload.logo) {
+      formData.append('logo', payload.logo);
+    }
+    if (payload.cover_image) {
+      formData.append('cover_image', payload.cover_image);
+    }
+
+    return formData;
+  }
+
+  const jsonBody: Record<string, unknown> = {};
+  if (payload.name !== undefined) {
+    jsonBody.name = payload.name.trim();
+  }
+  if (payload.description !== undefined) {
+    jsonBody.description = payload.description.trim();
+  }
+  if (payload.district_id !== undefined) {
+    jsonBody.district_id = payload.district_id;
+  }
+  if (payload.address !== undefined) {
+    jsonBody.address = payload.address.trim();
+  }
+
+  return JSON.stringify(jsonBody);
+}
+
+export async function listStores(
+  params: ListStoresParams = {},
+): Promise<PaginatedResponse<StoreDetails>> {
+  const searchParams = new URLSearchParams();
+
+  if (params.page && params.page > 0) {
+    searchParams.set('page', String(params.page));
+  }
+  if (params.search && params.search.trim()) {
+    searchParams.set('search', params.search.trim());
+  }
+  if (params.district_id && params.district_id > 0) {
+    searchParams.set('district_id', String(params.district_id));
+  }
+  if (params.governorate_id && params.governorate_id > 0) {
+    searchParams.set('governorate_id', String(params.governorate_id));
+  }
+
+  const query = searchParams.toString();
+  const path = query ? `/api/v1/stores?${query}` : '/api/v1/stores';
+  const response = await apiClient<unknown>(path);
+
+  if (Array.isArray(response)) {
+    const results = response.map((item) => normalizeStore(item));
+    return {
+      count: results.length,
+      next: null,
+      previous: null,
+      results,
+    };
+  }
+
+  const paginated = unwrapObjectPayload<PaginatedResponse<unknown>>(response);
+  const rawResults = Array.isArray(paginated?.results) ? paginated.results : [];
+
+  return {
+    count:
+      typeof paginated?.count === 'number'
+        ? paginated.count
+        : rawResults.length,
+    next: typeof paginated?.next === 'string' ? paginated.next : null,
+    previous:
+      typeof paginated?.previous === 'string' ? paginated.previous : null,
+    results: rawResults.map((item) => normalizeStore(item)),
+  };
+}
+
+export async function getStoreById(storeId: number): Promise<StoreDetails> {
+  if (!Number.isInteger(storeId) || storeId <= 0) {
+    throw new Error('معرّف المتجر غير صالح');
+  }
+
+  const response = await apiClient<unknown>(`/api/v1/stores/${storeId}`);
+  return normalizeStore(response);
+}
+
+export async function createStore(
+  payload: CreateStorePayload,
+): Promise<StoreDetails> {
+  const response = await apiClient<unknown>('/api/v1/stores', {
+    method: 'POST',
+    body: buildStoreRequestBody(payload),
+  });
+
+  return normalizeStore(response);
+}
+
+export async function updateStore(
+  storeId: number,
+  payload: UpdateStorePayload,
+): Promise<StoreDetails> {
+  if (!Number.isInteger(storeId) || storeId <= 0) {
+    throw new Error('معرّف المتجر غير صالح');
+  }
+
+  const response = await apiClient<unknown>(`/api/v1/stores/${storeId}`, {
+    method: 'PATCH',
+    body: buildStoreRequestBody(payload),
+  });
+
+  return normalizeStore(response);
+}

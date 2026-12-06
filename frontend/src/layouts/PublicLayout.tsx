@@ -1,5 +1,13 @@
-﻿import { Link, Outlet } from 'react-router-dom';
+﻿import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import {
+  DiscoverGridIcon,
+  HomeIcon,
+  LammaLogo,
+  StoreIcon,
+  TagIcon,
+  UserIcon,
+} from '../components/AppIcons';
 
 export function PublicLayout() {
   const { user, isAuthenticated, signOut } = useAuth();
@@ -17,16 +25,17 @@ export function PublicLayout() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <Link to="/" className="brand">
-          سوق الأسر المنتجة
+        <Link to="/" className="brand" aria-label="لمّة — الرئيسية">
+          <LammaLogo compact showTagline={false} />
         </Link>
 
-        <nav aria-label="التنقل الرئيسي">
+        <nav className="desktop-nav-links" aria-label="التنقل الرئيسي">
           <Link to="/">الرئيسية</Link>
+          <Link to="/stores">المتاجر</Link>
 
           {isAuthenticated ? (
             <>
-              <Link to="/profile">الملف الشخصي</Link>
+              <Link to="/profile">حسابي</Link>
               {hasStoreAccess ? <Link to="/store">لوحة المتجر</Link> : null}
               {hasAdminAccess ? (
                 <Link to={adminTargetPath}>لوحة الإدارة</Link>
@@ -46,11 +55,71 @@ export function PublicLayout() {
             </>
           )}
         </nav>
+
+        <div className="header-actions">
+          {isAuthenticated ? (
+            <Link to="/profile" className="icon-circle-btn" aria-label="حسابي">
+              <UserIcon size={18} />
+            </Link>
+          ) : (
+            <Link to="/login" className="nav-button">
+              دخول
+            </Link>
+          )}
+        </div>
       </header>
 
       <main className="app-content">
         <Outlet />
       </main>
+
+      <nav className="bottom-nav" aria-label="التنقل السفلي">
+        <NavLink
+          to="/"
+          end
+          className={({ isActive }) =>
+            `bottom-nav-item${isActive ? ' active' : ''}`
+          }
+        >
+          <HomeIcon size={20} />
+          <span>الرئيسية</span>
+        </NavLink>
+
+        <NavLink
+          to="/stores"
+          className={({ isActive }) =>
+            `bottom-nav-item${isActive ? ' active' : ''}`
+          }
+        >
+          <StoreIcon size={20} />
+          <span>المتاجر</span>
+        </NavLink>
+
+        <Link to="/stores" className="bottom-nav-discover">
+          <DiscoverGridIcon size={20} />
+          <span>اكتشف</span>
+        </Link>
+
+        <NavLink
+          to="/offers"
+          className={({ isActive }) =>
+            `bottom-nav-item${isActive ? ' active' : ''}`
+          }
+        >
+          <TagIcon size={20} />
+          <span>العروض</span>
+        </NavLink>
+
+        <NavLink
+          to={isAuthenticated ? '/profile' : '/login'}
+          className={({ isActive }) =>
+            `bottom-nav-item${isActive ? ' active' : ''}`
+          }
+        >
+          <UserIcon size={20} />
+          <span>حسابي</span>
+        </NavLink>
+      </nav>
     </div>
   );
 }
