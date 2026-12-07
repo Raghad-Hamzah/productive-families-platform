@@ -870,3 +870,263 @@ python manage.py test
 ```
 
 تبقى هذه الصيغ بحاجة إلى التأكد من دمج فرع Backend في `main` قبل اعتبارها جزءًا نهائيًا من الإصدار.
+---
+
+## عقود v0.2 الفعلية: المتاجر ووثائق التحقق والموظفون
+
+تم توثيق هذا القسم بناءً على:
+- Issue #36 الخاصة بمسارات المتاجر ووثائق التحقق والموظفين ومراجعة الإدارة.
+- ملفات Frontend الفعلية `storesService.ts` و`storeManagementService.ts`.
+- أنواع Frontend في `frontend/src/types/stores.ts`.
+- الصلاحيات وقيم الوثائق المعتمدة في عقود v0.2.
+
+لا تُعتبر هذه المسارات مدمجة نهائيًا في `main` إلا بعد نجاح الاختبارات ودمج فرع Backend وفق قاعدة حالة الوثيقة في هذا الملف.
+
+### المتاجر
+
+#### قائمة المتاجر العامة
+
+المسار:
+
+```text
+GET /api/v1/stores
+الوصول:
+زائر أو مستخدم مسجل
+تُعرض المتاجر المعتمدة والفعالة للعامة.
+تدعم القائمة معاملات الاستعلام التالية عند الحاجة:
+page
+search
+district_id
+governorate_id
+الاستجابة الناجحة تستخدم PaginatedResponse:
+{
+  "count": "<number>",
+  "next": "<url-or-null>",
+  "previous": "<url-or-null>",
+  "results": [
+    {
+      "id": "<number>",
+      "owner_id": "<number>",
+      "name": "<string>",
+      "description": "<string-or-null>",
+      "logo": "<url-or-null>",
+      "cover_image": "<url-or-null>",
+      "district_id": "<number>",
+      "district_name": "<string-or-optional>",
+      "governorate_id": "<number-or-optional>",
+      "governorate_name": "<string-or-optional>",
+      "address": "<string-or-null>",
+      "status": "pending | approved | rejected | suspended",
+      "is_active": "<boolean>",
+      "created_at": "<ISO-8601-datetime>",
+      "updated_at": "<ISO-8601-datetime>"
+    }
+  ]
+}
+إنشاء متجر
+المسار:
+POST /api/v1/stores
+الوصول:
+مستخدم مسجل
+ينشأ المتجر بحالة pending حسب عقد Backend.
+بيانات الطلب:
+name: string
+description: string اختياري
+district_id: number
+address: string اختياري
+logo: ملف اختياري
+cover_image: ملف اختياري
+يُستخدم multipart/form-data عند إرسال logo أو cover_image. ويمكن استخدام JSON عندما لا توجد ملفات.
+الاستجابة الناجحة تعيد بيانات المتجر وفق بنية المتجر الموثقة في قسم قائمة المتاجر.
+الأخطاء المتوقعة:
+400 validation_error
+401 authentication_required
+403 permission_denied
+متاجر المستخدم
+المسار:
+GET /api/v1/stores/my
+الوصول:
+مستخدم مسجل
+تعيد المسارات متاجر المستخدم، وتستخدم عناصر المتجر نفسها الموثقة في StoreDetails.
+قراءة متجر محدد
+المسار:
+GET /api/v1/stores/{id}
+الوصول:
+زائر أو مستخدم مسجل حسب حالة المتجر
+تعديل متجر
+المسار:
+PATCH /api/v1/stores/{id}
+الوصول:
+مالك المتجر فقط
+يمكن تعديل الحقول التالية:
+name
+description
+district_id
+address
+logo
+cover_image
+لا يغيّر التعديل حالة المتجر تلقائيًا.
+يُستخدم multipart/form-data عند إرسال ملف، وapplication/json عند عدم إرسال ملفات.
+الأخطاء المتوقعة:
+400 validation_error
+401 authentication_required
+403 permission_denied
+404 not_found
+وثائق التحقق
+إضافة وثيقة تحقق
+المسار:
+POST /api/v1/stores/{id}/verification-documents
+الوصول:
+مالك المتجر
+نوع المحتوى:
+multipart/form-data
+بيانات الطلب:
+document_type: identity | license | other
+file: ملف الوثيقة
+القيم المسموحة لـ document_type هي فقط:
+identity
+license
+other
+الاستجابة الناجحة تعيد وثيقة تحتوي على:
+id
+store_id
+document_type
+file
+status
+reviewed_by_id
+review_note
+created_at
+reviewed_at
+الحالة الأولية للوثيقة تكون pending حسب دورة المراجعة المعتمدة.
+الأخطاء المتوقعة:
+400 validation_error
+401 authentication_required
+403 permission_denied
+404 not_found
+عرض وثائق متجر
+المسار:
+GET /api/v1/stores/{id}/verification-documents
+الوصول:
+مالك المتجر أو مشرف مخول حسب الصلاحية
+تحميل ملف وثيقة محمية
+المسار:
+GET /api/v1/verification-documents/{id}/file
+الوصول:
+صاحب الصلاحية فقط
+يجب ألا تكون ملفات وثائق التحقق متاحة بروابط عامة، ولا يجوز كشفها للزوار أو لمتجر آخر.
+موظفو المتجر
+دعوة موظف
+المسار:
+POST /api/v1/stores/{id}/employees
+الوصول:
+مالك المتجر فقط
+بيانات الطلب:
+{
+  "email": "<email>",
+  "permissions": [
+    "manage_products",
+    "manage_orders"
+  ]
+}
+تُرسل الدعوة عبر email، ولا يُستخدم user_id بدلًا منه في طلب الدعوة.
+الصلاحيات المسموحة هي فقط:
+manage_products
+manage_orders
+reply_to_conversations
+view_notifications
+view_analytics
+manage_campaign_products
+لا يُسمح بإرسال:
+manage_employees
+عرض موظفي المتجر
+المسار:
+GET /api/v1/stores/{id}/employees
+الوصول:
+مالك المتجر فقط
+تعديل موظف
+المسار:
+PATCH /api/v1/stores/{id}/employees/{employee_id}
+الوصول:
+
+مالك المتجر فقط
+الحقول القابلة للتعديل:
+permissions
+employment_status
+القيم المسموحة لـ employment_status في التعديل هي:
+
+active
+suspended
+ended
+دعوات الموظف
+عرض الدعوات:
+
+GET /api/v1/employee-invitations
+قبول أو رفض الدعوة:
+
+POST /api/v1/employee-invitations/{employee_id}/respond
+بيانات الطلب:
+
+{
+  "action": "accept | reject"
+}
+بعد قبول الدعوة تصبح العلاقة فعالة حسب قواعد Backend والصلاحيات المعتمدة.
+مراجعة الإدارة
+مراجعة المتاجر
+عرض المتاجر التي تحتاج مراجعة:
+
+GET /api/v1/admin/stores
+تنفيذ مراجعة متجر:
+
+POST /api/v1/admin/stores/{id}/review
+بيانات الطلب:
+
+{
+  "status": "approved | rejected | suspended",
+  "review_note": "<string>"
+}
+مراجعة وثائق التحقق
+عرض الوثائق التي تحتاج مراجعة:
+
+GET /api/v1/admin/verification-documents
+تنفيذ مراجعة وثيقة:
+
+POST /api/v1/admin/verification-documents/{id}/review
+بيانات الطلب:
+
+{
+  "status": "approved | rejected",
+  "review_note": "<string>"
+}
+تكون review_note إلزامية عند استخدام الحالة:
+rejected
+يجب تسجيل كل مراجعة متجر أو وثيقة في AuditLog حسب قواعد Backend.
+الأخطاء المتوقعة لمسارات المراجعة:
+
+400 validation_error
+401 authentication_required
+403 permission_denied
+404 not_found
+حالات الاختبار السلبية المطلوبة في Postman
+يجب أن تتضمن مجموعة Postman الحالات التالية:
+إرسال وثيقة بحالة rejected دون review_note، ويجب رفض الطلب بخطأ 400 validation_error.
+إرسال صلاحية موظف غير معتمدة مثل manage_employees، ويجب رفض الطلب بخطأ 400 validation_error.
+محاولة تعديل متجر من مستخدم ليس مالكه، ويجب رفض الطلب بخطأ 403 permission_denied.
+محاولة تحميل ملف وثيقة دون الصلاحية المناسبة، ويجب رفض الطلب دون كشف الملف.
+إرسال district_id أو store_id غير صالح، ويجب إعادة خطأ موحد يتبع البنية:
+{
+  "code": "<error-code>",
+  "message": "<error-message>",
+  "details": {}
+}
+قاعدة اعتماد عقود المتاجر
+لا تُعتبر أمثلة المتاجر والوثائق والموظفين ومراجعة الإدارة مكتملة نهائيًا إلا بعد:
+مطابقتها مع تنفيذ Backend الفعلي.
+مراجعتها مقابل DATA_DICTIONARY.md.
+مطابقتها مع خدمات وأنواع Frontend.
+تجربتها عبر Swagger أو Postman.
+نجاح الاختبارات المرتبطة بها.
+توثيق أي اختلاف لاحق في Issue من نوع contract: أو fix:.
+
+
+
+
