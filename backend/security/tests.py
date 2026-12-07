@@ -1,6 +1,8 @@
 from datetime import timedelta
 
+import pyotp
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
 from django.test import TestCase
 from django.utils import timezone
@@ -11,6 +13,13 @@ from .models import (
     SupervisorPermission,
     TwoFactorAuth,
     TwoFactorChallenge,
+)
+from .services import (
+    MAX_CHALLENGE_ATTEMPTS,
+    create_two_factor_challenge,
+    enable_two_factor_for_user,
+    setup_two_factor_for_user,
+    verify_two_factor_challenge,
 )
 
 
@@ -116,3 +125,67 @@ class TwoFactorChallengeTests(SecurityTestMixin, TestCase):
         )
         self.assertEqual(challenge.attempts, 0)
         self.assertIsNone(challenge.verified_at)
+
+
+class TwoFactorServiceTests(SecurityTestMixin, TestCase):
+    def test_setup_and_enable_two_factor_flow(self):
+        user = self.create_user("totp-setup@example.com")
+
+        two_factor, uri, raw_secret = setup_two_factor_for_user(user)
+        self.assertFalse(two_factor.is_enabled)
+        self.assertIn("otpauth://totp/", uri)
+        self.assertEqual(two_factor.secret, raw_secret)
+
+        with self.assertRaises(ValidationError):
+            enable_two_factor_for_user(user, "000000")
+
+        user.two_factor_auth.refresh_from_db()
+        self.assertFalse(user.two_factor_auth.is_enabled)
+
+        valid_code = pyotp.TOTP(raw_secret).now()
+        enabled_2fa = enable_two_factor_for_user(user, valid_code)
+        self.assertTrue(enabled_2fa.is_enabled)
+        self.assertIsNotNone(enabled_2fa.verified_at)
+
+        with self.assertRaises(ValidationError):
+            setup_two_factor_for_user(user)
+
+    def test_challenge_create_verify_expiry_and_attempts(self):
+        user = self.create_user("totp-challenge@example.com")
+
+        with self.assertRaises(ValidationError):
+            create_two_factor_challenge(user)
+
+        _, _, raw_secret = setup_two_factor_for_user(user)
+        enable_two_factor_for_user(user, pyotp.TOTP(raw_secret).now())
+
+        challenge = create_two_factor_challenge(user)
+        self.assertEqual(challenge.attempts, 0)
+        self.assertGreater(challenge.expires_at, timezone.now())
+
+        for attempt in range(1, MAX_CHALLENGE_ATTEMPTS + 1):
+            with self.assertRaises(ValidationError):
+                verify_two_factor_challenge(user, challenge.id, "000000")
+            challenge.refresh_from_db()
+            self.assertEqual(challenge.attempts, attempt)
+
+        # بعد استنفاد المحاولات يُرفض حتى الرمز الصحيح
+        valid_code = pyotp.TOTP(raw_secret).now()
+        with self.assertRaises(ValidationError):
+            verify_two_factor_challenge(user, challenge.id, valid_code)
+
+        # التحدي المنتهي يُرفض
+        expired_challenge = create_two_factor_challenge(user)
+        expired_challenge.expires_at = timezone.now() - timedelta(seconds=1)
+        expired_challenge.save(update_fields=["expires_at"])
+        with self.assertRaises(ValidationError):
+            verify_two_factor_challenge(user, expired_challenge.id, valid_code)
+
+        # التحدي الصحيح ينجح ولا يُعاد استخدامه
+        fresh_challenge = create_two_factor_challenge(user)
+        verified = verify_two_factor_challenge(user, fresh_challenge.id, valid_code)
+        self.assertIsNotNone(verified.verified_at)
+        self.assertNotEqual(verified.code_hash, valid_code)
+
+        with self.assertRaises(ValidationError):
+            verify_two_factor_challenge(user, fresh_challenge.id, valid_code)
