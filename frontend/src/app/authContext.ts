@@ -4,6 +4,7 @@ import type { AdminPermissionCode } from '../types/auth';
 
 export type EmployeeStoreAccess = {
   storeId: number;
+  storeName?: string;
   permissions: string[];
 };
 

@@ -1,0 +1,310 @@
+import { ApiClientError, apiClient } from '../api/apiClient';
+import { tokenStorage } from '../api/tokenStorage';
+import type { PaginatedResponse } from '../types/common';
+import type {
+  StoreEmployee,
+  StoreEmployeePermission,
+  StoreEmployeeStatus,
+  VerificationDocument,
+  VerificationDocumentStatus,
+  VerificationDocumentType,
+} from '../types/stores';
+
+const RAW_API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
+const API_BASE_URL = RAW_API_BASE_URL.replace(/\/+$/, '').replace(
+  /\/api\/v1$/,
+  '',
+);
+
+const VALID_DOC_TYPES: readonly VerificationDocumentType[] = [
+  'identity',
+  'license',
+  'other',
+];
+const VALID_DOC_STATUSES: readonly VerificationDocumentStatus[] = [
+  'pending',
+  'approved',
+  'rejected',
+];
+const VALID_EMPLOYEE_STATUSES: readonly StoreEmployeeStatus[] = [
+  'pending',
+  'active',
+  'suspended',
+  'ended',
+  'rejected',
+];
+const VALID_EMPLOYEE_PERMISSIONS: readonly StoreEmployeePermission[] = [
+  'manage_products',
+  'manage_orders',
+  'reply_to_conversations',
+  'view_notifications',
+  'view_analytics',
+  'manage_campaign_products',
+];
+
+export type VerificationDocumentItem = VerificationDocument & {
+  store_name?: string;
+};
+
+export type StoreEmployeeItem = StoreEmployee & {
+  user_email?: string;
+  user_name?: string;
+  store_name?: string;
+  owner_name?: string;
+};
+
+export type UploadVerificationDocumentPayload = {
+  document_type: VerificationDocumentType;
+  file: File;
+};
+
+export type InviteEmployeePayload = {
+  email: string;
+  permissions: StoreEmployeePermission[];
+};
+
+export type UpdateEmployeePayload = {
+  permissions?: StoreEmployeePermission[];
+  employment_status?: 'active' | 'suspended' | 'ended';
+};
+
+type RawRecord = Record<string, unknown>;
+
+function unwrapList<T>(payload: unknown): T[] {
+  if (Array.isArray(payload)) {
+    return payload as T[];
+  }
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'results' in payload &&
+    Array.isArray((payload as PaginatedResponse<T>).results)
+  ) {
+    return (payload as PaginatedResponse<T>).results;
+  }
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'data' in payload &&
+    Array.isArray((payload as { data?: unknown }).data)
+  ) {
+    return (payload as { data: T[] }).data;
+  }
+  return [];
+}
+
+function unwrapObject(payload: unknown): RawRecord {
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'data' in payload &&
+    typeof (payload as { data?: unknown }).data === 'object' &&
+    (payload as { data?: unknown }).data !== null &&
+    !Array.isArray((payload as { data?: unknown }).data)
+  ) {
+    return (payload as { data: RawRecord }).data;
+  }
+  return (typeof payload === 'object' && payload !== null ? payload : {}) as RawRecord;
+}
+
+function normalizeVerificationDocument(
+  input: unknown,
+): VerificationDocumentItem {
+  const raw = unwrapObject(input);
+  const docType =
+    typeof raw.document_type === 'string' &&
+    (VALID_DOC_TYPES as readonly string[]).includes(raw.document_type)
+      ? (raw.document_type as VerificationDocumentType)
+      : 'other';
+  const status =
+    typeof raw.status === 'string' &&
+    (VALID_DOC_STATUSES as readonly string[]).includes(raw.status)
+      ? (raw.status as VerificationDocumentStatus)
+      : 'pending';
+
+  return {
+    id: typeof raw.id === 'number' ? raw.id : 0,
+    store_id:
+      typeof raw.store_id === 'number'
+        ? raw.store_id
+        : typeof raw.store === 'number'
+          ? raw.store
+          : 0,
+    store_name: typeof raw.store_name === 'string' ? raw.store_name : undefined,
+    document_type: docType,
+    file: typeof raw.file === 'string' ? raw.file : '',
+    status,
+    reviewed_by_id:
+      typeof raw.reviewed_by_id === 'number' ? raw.reviewed_by_id : null,
+    review_note: typeof raw.review_note === 'string' ? raw.review_note : null,
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    reviewed_at: typeof raw.reviewed_at === 'string' ? raw.reviewed_at : null,
+  };
+}
+
+function normalizeStoreEmployee(input: unknown): StoreEmployeeItem {
+  const raw = unwrapObject(input);
+  const status =
+    typeof raw.employment_status === 'string' &&
+    (VALID_EMPLOYEE_STATUSES as readonly string[]).includes(
+      raw.employment_status,
+    )
+      ? (raw.employment_status as StoreEmployeeStatus)
+      : 'pending';
+
+  const permissions = Array.isArray(raw.permissions)
+    ? raw.permissions.filter(
+        (item): item is StoreEmployeePermission =>
+          typeof item === 'string' &&
+          (VALID_EMPLOYEE_PERMISSIONS as readonly string[]).includes(item),
+      )
+    : [];
+
+  return {
+    id: typeof raw.id === 'number' ? raw.id : 0,
+    user_id:
+      typeof raw.user_id === 'number'
+        ? raw.user_id
+        : typeof raw.user === 'number'
+          ? raw.user
+          : 0,
+    store_id:
+      typeof raw.store_id === 'number'
+        ? raw.store_id
+        : typeof raw.store === 'number'
+          ? raw.store
+          : 0,
+    user_email:
+      typeof raw.user_email === 'string'
+        ? raw.user_email
+        : typeof raw.email === 'string'
+          ? raw.email
+          : undefined,
+    user_name:
+      typeof raw.user_name === 'string'
+        ? raw.user_name
+        : typeof raw.full_name === 'string'
+          ? raw.full_name
+          : undefined,
+    store_name: typeof raw.store_name === 'string' ? raw.store_name : undefined,
+    owner_name: typeof raw.owner_name === 'string' ? raw.owner_name : undefined,
+    employment_status: status,
+    permissions,
+    invited_by_id:
+      typeof raw.invited_by_id === 'number' ? raw.invited_by_id : null,
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : '',
+  };
+}
+
+export async function listVerificationDocuments(
+  storeId: number,
+): Promise<VerificationDocumentItem[]> {
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/verification-documents`,
+  );
+  return unwrapList<unknown>(response).map(normalizeVerificationDocument);
+}
+
+export async function uploadVerificationDocument(
+  storeId: number,
+  payload: UploadVerificationDocumentPayload,
+): Promise<VerificationDocumentItem> {
+  const formData = new FormData();
+  formData.append('document_type', payload.document_type);
+  formData.append('file', payload.file);
+
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/verification-documents`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+  );
+  return normalizeVerificationDocument(response);
+}
+
+export async function fetchProtectedDocumentBlob(
+  documentId: number,
+): Promise<Blob> {
+  const headers = new Headers();
+  const token = tokenStorage.getAccess();
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/v1/verification-documents/${documentId}/file`,
+    { headers },
+  );
+
+  if (!response.ok) {
+    throw new ApiClientError(
+      response.status,
+      'تعذر تحميل ملف الوثيقة المحمي.',
+    );
+  }
+
+  return response.blob();
+}
+
+export async function listStoreEmployees(
+  storeId: number,
+): Promise<StoreEmployeeItem[]> {
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/employees`,
+  );
+  return unwrapList<unknown>(response).map(normalizeStoreEmployee);
+}
+
+export async function inviteStoreEmployee(
+  storeId: number,
+  payload: InviteEmployeePayload,
+): Promise<StoreEmployeeItem> {
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/employees`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        email: payload.email.trim().toLowerCase(),
+        permissions: payload.permissions,
+      }),
+    },
+  );
+  return normalizeStoreEmployee(response);
+}
+
+export async function updateStoreEmployee(
+  storeId: number,
+  employeeId: number,
+  payload: UpdateEmployeePayload,
+): Promise<StoreEmployeeItem> {
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/employees/${employeeId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+  return normalizeStoreEmployee(response);
+}
+
+export async function listEmployeeInvitations(): Promise<StoreEmployeeItem[]> {
+  const response = await apiClient<unknown>('/api/v1/employee-invitations');
+  return unwrapList<unknown>(response).map(normalizeStoreEmployee);
+}
+
+export async function respondToEmployeeInvitation(
+  employeeId: number,
+  action: 'accept' | 'reject',
+): Promise<StoreEmployeeItem> {
+  const response = await apiClient<unknown>(
+    `/api/v1/employee-invitations/${employeeId}/respond`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    },
+  );
+  return normalizeStoreEmployee(response);
+}

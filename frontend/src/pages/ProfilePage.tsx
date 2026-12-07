@@ -145,6 +145,10 @@ function ProfileForm({ activeProfile, onUpdated }: ProfileFormProps) {
             </Link>
           ) : null}
 
+          <Link to="/store/invitations" className="btn-secondary">
+            <span>دعوات العمل</span>
+          </Link>
+
           {hasAdminAccess ? (
             <Link to={adminTargetPath} className="btn-secondary">
               <span>لوحة الإدارة</span>
