@@ -1,8 +1,8 @@
 {
   "info": {
-    "_postman_id": "v02-platform-auth-locations",
-    "name": "Productive Families Platform v0.2 - Auth and Locations",
-    "description": "مجموعة مبدئية لاختبار مسارات الهوية والمواقع في الإصدار v0.2. يجب تشغيل Backend على localhost:8000 قبل الاستخدام.",
+    "_postman_id": "v02-platform-auth-locations-stores",
+    "name": "Productive Families Platform v0.2 - Auth, Locations, Stores and Employees",
+    "description": "مجموعة Postman لتجربة مسارات الهوية والمواقع والمتاجر ووثائق التحقق والموظفين ومراجعة الإدارة في الإصدار v0.2. يجب تشغيل Backend على localhost:8000 قبل الاستخدام.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -25,6 +25,31 @@
       "key": "governorate_id",
       "value": "1",
       "type": "string"
+    },
+    {
+      "key": "district_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "store_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "employee_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "document_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "non_owner_token",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -37,15 +62,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/governorates",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "governorates"
-              ]
+              "raw": "{{base_url}}/api/v1/governorates"
             }
           }
         },
@@ -55,17 +72,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/v1/governorates/{{governorate_id}}/districts",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "governorates",
-                "{{governorate_id}}",
-                "districts"
-              ]
+              "raw": "{{base_url}}/api/v1/governorates/{{governorate_id}}/districts"
             }
           }
         }
@@ -86,7 +93,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\",\n  \"full_name\": \"أبرار مطيع\",\n  \"password\": \"ضع-كلمة-مرور-اختبارية-هنا\",\n  \"district_id\": 1\n}",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"full_name\": \"أبرار مطيع\",\n  \"password\": \"ضع-كلمة-مرور-اختبارية-هنا\",\n  \"district_id\": {{district_id}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -94,16 +101,7 @@
               }
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/register",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "register"
-              ]
+              "raw": "{{base_url}}/api/v1/auth/register"
             }
           }
         },
@@ -127,16 +125,7 @@
               }
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/login",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "login"
-              ]
+              "raw": "{{base_url}}/api/v1/auth/login"
             }
           }
         },
@@ -160,16 +149,7 @@
               }
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/refresh",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "refresh"
-              ]
+              "raw": "{{base_url}}/api/v1/auth/refresh"
             }
           }
         },
@@ -184,16 +164,7 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/me",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "me"
-              ]
+              "raw": "{{base_url}}/api/v1/auth/me"
             }
           }
         },
@@ -213,7 +184,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"full_name\": \"الاسم المحدث\",\n  \"district_id\": 2\n}",
+              "raw": "{\n  \"full_name\": \"الاسم المحدث\",\n  \"district_id\": {{district_id}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -221,21 +192,612 @@
               }
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/auth/me",
-              "host": [
-                "{{base_url}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "auth",
-                "me"
-              ]
+              "raw": "{{base_url}}/api/v1/auth/me"
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stores",
+      "item": [
+        {
+          "name": "List Stores",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores"
+            }
+          }
+        },
+        {
+          "name": "List Stores with Filters",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores?page=1&district_id={{district_id}}&governorate_id={{governorate_id}}"
+            }
+          }
+        },
+        {
+          "name": "List My Stores",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/my"
+            }
+          }
+        },
+        {
+          "name": "Get Store",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}"
+            }
+          }
+        },
+        {
+          "name": "Create Store",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"متجر الأسرة\",\n  \"description\": \"وصف المتجر\",\n  \"district_id\": {{district_id}},\n  \"address\": \"العنوان\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores"
+            }
+          }
+        },
+        {
+          "name": "Update Store as Owner",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"اسم المتجر المحدث\",\n  \"description\": \"وصف محدث\",\n  \"district_id\": {{district_id}},\n  \"address\": \"العنوان المحدث\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}"
+            }
+          }
+        },
+        {
+          "name": "Negative - Update Store as Non Owner",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{non_owner_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"محاولة تعديل غير مصرح بها\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}"
+            },
+            "description": "يجب أن يرفض Backend الطلب بخطأ 403 permission_denied عندما لا يكون المستخدم مالك المتجر."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Verification Documents",
+      "item": [
+        {
+          "name": "List Store Verification Documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/verification-documents"
+            }
+          }
+        },
+        {
+          "name": "Upload Identity Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "document_type",
+                  "value": "identity",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/verification-documents"
+            }
+          }
+        },
+        {
+          "name": "Upload License Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "document_type",
+                  "value": "license",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/verification-documents"
+            }
+          }
+        },
+        {
+          "name": "Upload Other Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "document_type",
+                  "value": "other",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/verification-documents"
+            }
+          }
+        },
+        {
+          "name": "Get Protected Verification Document File",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/verification-documents/{{document_id}}/file"
+            }
+          }
+        },
+        {
+          "name": "Negative - Protected File Without Permission",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{non_owner_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/verification-documents/{{document_id}}/file"
+            },
+            "description": "يجب أن يرفض Backend الطلب دون كشف الملف عند غياب الصلاحية."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Employees and Invitations",
+      "item": [
+        {
+          "name": "List Store Employees",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/employees"
+            }
+          }
+        },
+        {
+          "name": "Invite Store Employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"employee@example.com\",\n  \"permissions\": [\n    \"manage_products\",\n    \"manage_orders\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/employees"
+            }
+          }
+        },
+        {
+          "name": "Update Store Employee",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employment_status\": \"active\",\n  \"permissions\": [\n    \"manage_products\",\n    \"manage_orders\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/employees/{{employee_id}}"
+            }
+          }
+        },
+        {
+          "name": "List Employee Invitations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/employee-invitations"
+            }
+          }
+        },
+        {
+          "name": "Accept Employee Invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"accept\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/employee-invitations/{{employee_id}}/respond"
+            }
+          }
+        },
+        {
+          "name": "Reject Employee Invitation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"reject\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/employee-invitations/{{employee_id}}/respond"
+            }
+          }
+        },
+        {
+          "name": "Negative - Unsupported Employee Permission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"employee@example.com\",\n  \"permissions\": [\n    \"manage_employees\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/stores/{{store_id}}/employees"
+            },
+            "description": "يجب أن يرفض Backend الصلاحية غير المعتمدة بخطأ 400 validation_error."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Review",
+      "item": [
+        {
+          "name": "List Stores for Admin Review",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/stores"
+            }
+          }
+        },
+        {
+          "name": "Review Store",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\",\n  \"review_note\": \"تمت مراجعة المتجر واعتماده\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/stores/{{store_id}}/review"
+            }
+          }
+        },
+        {
+          "name": "List Verification Documents for Admin Review",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/verification-documents"
+            }
+          }
+        },
+        {
+          "name": "Review Verification Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\",\n  \"review_note\": \"تمت مراجعة الوثيقة\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/verification-documents/{{document_id}}/review"
+            }
+          }
+        },
+        {
+          "name": "Negative - Reject Store Without Review Note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"rejected\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/stores/{{store_id}}/review"
+            },
+            "description": "يجب أن يرفض Backend الطلب بخطأ 400 validation_error لأن review_note إلزامية عند الرفض."
+          }
+        },
+        {
+          "name": "Negative - Reject Document Without Review Note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"rejected\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/verification-documents/{{document_id}}/review"
+            },
+            "description": "يجب أن يرفض Backend الطلب بخطأ 400 validation_error لأن review_note إلزامية عند الرفض."
           }
         }
       ]
     }
   ]
 }
-هذا الملف لا يحتوي كلمات مرور حقيقية أو رموز وصول
