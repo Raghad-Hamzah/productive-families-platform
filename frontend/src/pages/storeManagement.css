@@ -1,0 +1,180 @@
+/* ===== Store Dashboard & Employee Invitations (Pages 11 & 12) ===== */
+.store-switcher-select {
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface-pill);
+  color: var(--accent-primary-dark);
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.dashboard-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.5rem;
+  padding: 1.35rem;
+  box-shadow: 0 4px 16px rgb(45 53 45 / 5%);
+}
+
+.dashboard-card h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.15rem;
+  color: var(--accent-primary-dark);
+}
+
+.form-banner-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: #fef8eb;
+  border: 1px solid #edd9ad;
+  border-radius: 1rem;
+  color: #7c560d;
+  font-size: 0.92rem;
+}
+
+.employee-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.15rem;
+}
+
+.employee-row-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.muted-line {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.permissions-fieldset {
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  padding: 0.85rem 1rem;
+  margin: 0;
+  background: var(--surface-soft);
+}
+
+.permissions-fieldset legend {
+  padding: 0 0.45rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--accent-primary-dark);
+}
+
+.permissions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 0.55rem 0.85rem;
+}
+
+.permission-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.permission-check input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent-primary);
+}
+
+.doc-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.15rem;
+}
+
+.status-badge.active {
+  background: var(--success-bg);
+  color: var(--accent-primary-dark);
+}
+
+.status-badge.ended {
+  background: #eceae4;
+  color: var(--text-muted);
+}
+
+/* ===== Employee Invitation Card (Page 12) ===== */
+.invitation-shell {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.invitation-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.6rem;
+  padding: 1.5rem;
+  box-shadow: 0 8px 24px rgb(45 53 45 / 6%);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.invitation-icon-badge {
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 0 auto;
+  border-radius: 999px;
+  background: var(--accent-primary-soft);
+  color: var(--accent-primary-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.invitation-details-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.9rem 1rem;
+  background: var(--surface-soft);
+  border-radius: 1.1rem;
+  border: 1px solid var(--border-soft);
+}
+
+.invitation-detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+}
+
+.invitation-detail-label {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.invitation-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+}

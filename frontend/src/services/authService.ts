@@ -72,6 +72,8 @@ export type AuthResult = {
 type RawEmployeeStore = {
   store_id?: unknown;
   storeId?: unknown;
+  store_name?: unknown;
+  storeName?: unknown;
   permissions?: unknown;
   employment_status?: unknown;
 };
@@ -199,11 +201,22 @@ function normalizeEmployeeStores(value: unknown): EmployeeStoreAccess[] {
       continue;
     }
 
+    const storeName =
+      typeof raw.store_name === 'string'
+        ? raw.store_name
+        : typeof raw.storeName === 'string'
+          ? raw.storeName
+          : undefined;
+
     const permissions = Array.isArray(raw.permissions)
       ? raw.permissions.filter(isStoreEmployeePermission)
       : [];
 
-    stores.push({ storeId, permissions });
+    stores.push({
+      storeId,
+      ...(storeName ? { storeName } : {}),
+      permissions,
+    });
   }
 
   return stores;

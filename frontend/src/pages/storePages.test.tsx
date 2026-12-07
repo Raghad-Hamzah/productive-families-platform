@@ -193,6 +193,49 @@ describe('Store pages (List, Details, Create)', () => {
           );
         }
 
+        if (url.endsWith('/api/v1/stores/my')) {
+          return Promise.resolve(
+            jsonResponse([
+              {
+                id: 33,
+                owner_id: 7,
+                name: 'مخبز سارة',
+                description: 'مخبوزات طازجة',
+                district_id: 10,
+                address: 'الظهار',
+                status: 'pending',
+                is_active: true,
+                created_at: '2026-12-06T00:00:00Z',
+                updated_at: '2026-12-06T00:00:00Z',
+              },
+            ]),
+          );
+        }
+
+        if (url.endsWith('/api/v1/stores/33')) {
+          return Promise.resolve(
+            jsonResponse({
+              id: 33,
+              owner_id: 7,
+              name: 'مخبز سارة',
+              description: 'مخبوزات طازجة',
+              district_id: 10,
+              address: 'الظهار',
+              status: 'pending',
+              is_active: true,
+              created_at: '2026-12-06T00:00:00Z',
+              updated_at: '2026-12-06T00:00:00Z',
+            }),
+          );
+        }
+
+        if (
+          url.includes('/verification-documents') ||
+          url.includes('/employees')
+        ) {
+          return Promise.resolve(jsonResponse([]));
+        }
+
         if (url.endsWith('/api/v1/stores') && init?.method === 'POST') {
           return Promise.resolve(
             jsonResponse(
@@ -240,7 +283,7 @@ describe('Store pages (List, Details, Create)', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'لوحة تحكم المتجر' }),
+        screen.getByRole('heading', { name: 'لوحة المتجر: مخبز سارة' }),
       ).toBeTruthy();
     });
 
