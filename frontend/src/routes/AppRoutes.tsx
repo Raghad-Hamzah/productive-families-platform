@@ -2,15 +2,13 @@
 import { AdminLayout } from '../layouts/AdminLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { StoreLayout } from '../layouts/StoreLayout';
+import { AdminDashboardPage } from '../pages/AdminDashboardPage';
+import { AdminTwoFactorPage } from '../pages/AdminTwoFactorPage';
 import { CreateStorePage } from '../pages/CreateStorePage';
 import { EmployeeInvitationsPage } from '../pages/EmployeeInvitationsPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
-import {
-  AdminDashboardPage,
-  AdminTwoFactorPage,
-  HomePage,
-} from '../pages/pages';
+import { HomePage } from '../pages/pages';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
