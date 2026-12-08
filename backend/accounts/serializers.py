@@ -1,0 +1,359 @@
+
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError
+from drf_spectacular.utils import extend_schema_field
+from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
+
+from config.exceptions import ConflictError
+from locations.models import District
+from security.models import SupervisorPermission, TwoFactorAuth
+from stores.models import Store, StoreEmployee
+
+from .models import User
+
+FORBIDDEN_PROFILE_FIELDS = {
+    "role",
+    "is_merchant",
+    "is_visitor",
+    "is_superuser",
+    "is_staff",
+    "is_verified",
+    "is_active",
+}
+
+
+def _reject_forbidden_fields(initial_data, forbidden_fields):
+    if not isinstance(initial_data, dict):
+        return
+
+    rejected = sorted(set(initial_data.keys()) & forbidden_fields)
+    if rejected:
+        raise serializers.ValidationError(
+            {
+                field: ["هذا الحقل غير مسموح به في هذا الطلب."]
+                for field in rejected
+            }
+        )
+
+
+def _resolve_active_district(district_id, governorate_id=None):
+    district = (
+        District.objects.select_related("governorate")
+        .filter(
+            pk=district_id,
+            is_active=True,
+            governorate__is_active=True,
+        )
+        .first()
+    )
+    if district is None:
+        raise serializers.ValidationError(
+            {"district_id": "المديرية المختارة غير صالحة أو غير فعالة."}
+        )
+
+    if governorate_id is not None and district.governorate_id != governorate_id:
+        raise serializers.ValidationError(
+            {"district_id": "المديرية المختارة لا تتبع المحافظة المحددة."}
+        )
+
+    return district
+
+
+class OwnedStoreSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    status = serializers.CharField()
+    is_active = serializers.BooleanField()
+
+
+class EmployeeStoreAccessSerializer(serializers.Serializer):
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+    employment_status = serializers.CharField()
+    permissions = serializers.ListField(child=serializers.CharField())
+
+
+class UserSessionSerializer(serializers.ModelSerializer):
+    district_id = serializers.IntegerField(read_only=True)
+    district_name = serializers.CharField(
+        source="district.name",
+        read_only=True,
+    )
+    governorate_id = serializers.IntegerField(
+        source="district.governorate_id",
+        read_only=True,
+    )
+    governorate_name = serializers.CharField(
+        source="district.governorate.name",
+        read_only=True,
+    )
+    admin_permissions = serializers.SerializerMethodField()
+    owned_store_ids = serializers.SerializerMethodField()
+    owned_stores = serializers.SerializerMethodField()
+    employee_stores = serializers.SerializerMethodField()
+    has_two_factor_enabled = serializers.SerializerMethodField()
+    admin_two_factor_verified = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "email",
+            "full_name",
+            "district_id",
+            "district_name",
+            "governorate_id",
+            "governorate_name",
+            "is_active",
+            "is_verified",
+            "is_superuser",
+            "admin_permissions",
+            "owned_store_ids",
+            "owned_stores",
+            "employee_stores",
+            "has_two_factor_enabled",
+            "admin_two_factor_verified",
+            "last_login",
+            "created_at",
+            "updated_at",
+        ]
+
+    def _get_admin_permissions_list(self, obj):
+        cache = getattr(self, "_admin_permissions_cache", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = list(
+                SupervisorPermission.objects.filter(
+                    user=obj,
+                    is_active=True,
+                )
+                .order_by("permission_code")
+                .values_list("permission_code", flat=True)
+            )
+            self._admin_permissions_cache = cache
+        return cache[obj.pk]
+
+    def _get_owned_stores_list(self, obj):
+        cache = getattr(self, "_owned_stores_cache", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = list(
+                Store.objects.filter(owner=obj)
+                .order_by("id")
+                .values("id", "name", "status", "is_active")
+            )
+            self._owned_stores_cache = cache
+        return cache[obj.pk]
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_admin_permissions(self, obj):
+        return self._get_admin_permissions_list(obj)
+
+    @extend_schema_field(serializers.ListField(child=serializers.IntegerField()))
+    def get_owned_store_ids(self, obj):
+        return [store["id"] for store in self._get_owned_stores_list(obj)]
+
+    @extend_schema_field(OwnedStoreSummarySerializer(many=True))
+    def get_owned_stores(self, obj):
+        return self._get_owned_stores_list(obj)
+
+    @extend_schema_field(EmployeeStoreAccessSerializer(many=True))
+    def get_employee_stores(self, obj):
+        employments = (
+            StoreEmployee.objects.filter(
+                user=obj,
+                employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+            )
+            .select_related("store")
+            .order_by("store_id")
+        )
+        return [
+            {
+                "store_id": item.store_id,
+                "store_name": item.store.name,
+                "employment_status": item.employment_status,
+                "permissions": item.permissions,
+            }
+            for item in employments
+        ]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_two_factor_enabled(self, obj):
+        return TwoFactorAuth.objects.filter(
+            user=obj,
+            is_enabled=True,
+        ).exists()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_admin_two_factor_verified(self, obj):
+        has_admin_access = obj.is_superuser or bool(
+            self._get_admin_permissions_list(obj)
+        )
+        if not has_admin_access:
+            return False
+
+        if not self.get_has_two_factor_enabled(obj):
+            return False
+
+        if self.context.get("force_admin_2fa_verified"):
+            return True
+
+        request = self.context.get("request")
+        token = getattr(request, "auth", None)
+        if token is not None and hasattr(token, "get"):
+            return bool(token.get("admin_2fa_verified", False))
+        return False
+    
+class AuthTokenResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserSessionSerializer()
+
+
+class RegisterSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    full_name = serializers.CharField(max_length=255)
+    password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+    district_id = serializers.IntegerField(min_value=1)
+    governorate_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_full_name(self, value):
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise serializers.ValidationError("الاسم الكامل مطلوب.")
+        return cleaned
+
+    def validate(self, attrs):
+        _reject_forbidden_fields(self.initial_data, FORBIDDEN_PROFILE_FIELDS)
+
+        district = _resolve_active_district(
+            district_id=attrs["district_id"],
+            governorate_id=attrs.get("governorate_id"),
+        )
+        attrs["district"] = district
+
+        candidate_user = User(
+            email=attrs["email"],
+            full_name=attrs["full_name"],
+            district=district,
+        )
+        try:
+            validate_password(attrs["password"], user=candidate_user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                {"password": list(exc.messages)}
+            ) from exc
+
+        if User.objects.filter(email=attrs["email"]).exists():
+            raise ConflictError(
+                {"email": ["يوجد حساب مسجل بهذا البريد الإلكتروني مسبقاً."]}
+            )
+
+        return attrs
+
+    def create(self, validated_data):
+        try:
+            user = User.objects.create_user(
+                email=validated_data["email"],
+                full_name=validated_data["full_name"],
+                district=validated_data["district"],
+                password=validated_data["password"],
+            )
+        except IntegrityError as exc:
+            raise ConflictError(
+                {"email": ["يوجد حساب مسجل بهذا البريد الإلكتروني مسبقاً."]}
+            ) from exc
+
+        return User.objects.select_related("district__governorate").get(
+            pk=user.pk
+        )
+
+
+class LoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate(self, attrs):
+        user = (
+            User.objects.select_related("district__governorate")
+            .filter(email=attrs["email"])
+            .first()
+        )
+        if user is None or not user.check_password(attrs["password"]):
+            raise AuthenticationFailed(
+                "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+            )
+
+        if not user.is_active:
+            raise AuthenticationFailed(
+                "هذا الحساب معطّل ولا يمكن تسجيل الدخول."
+            )
+
+        attrs["user"] = user
+        return attrs
+
+
+class MeUpdateSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=255, required=False)
+    district_id = serializers.IntegerField(min_value=1, required=False)
+    governorate_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
+
+    def validate_full_name(self, value):
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise serializers.ValidationError("الاسم الكامل لا يمكن أن يكون فارغاً.")
+        return cleaned
+
+    def validate(self, attrs):
+        _reject_forbidden_fields(
+            self.initial_data,
+            FORBIDDEN_PROFILE_FIELDS | {"email", "password"},
+        )
+
+        if "district_id" in attrs:
+            attrs["district"] = _resolve_active_district(
+                district_id=attrs["district_id"],
+                governorate_id=attrs.get("governorate_id"),
+            )
+        elif "governorate_id" in attrs and attrs["governorate_id"] is not None:
+            if (
+                self.instance.district.governorate_id
+                != attrs["governorate_id"]
+            ):
+                raise serializers.ValidationError(
+                    {"district_id": "يجب اختيار مديرية تتبع المحافظة المحددة."}
+                )
+
+        return attrs
+
+    def update(self, instance, validated_data):
+        if "full_name" in validated_data:
+            instance.full_name = validated_data["full_name"]
+        if "district" in validated_data:
+            instance.district = validated_data["district"]
+        instance.save()
+        return User.objects.select_related("district__governorate").get(
+            pk=instance.pk
+        )
