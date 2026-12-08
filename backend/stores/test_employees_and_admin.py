@@ -1,4 +1,3 @@
-
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -217,6 +216,16 @@ class StoreEmployeesAndAdminReviewAPITests(APITestCase):
         self.assertEqual(
             accept_resp.data["employment_status"],
             StoreEmployee.EmploymentStatus.ACTIVE,
+        )
+
+        # الموظف لا يستطيع تعديل صلاحياته بنفسه
+        self.assertEqual(
+            self.client.patch(
+                update_url,
+                {"permissions": ["manage_products", "manage_orders"]},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
         )
 
         # يظهر الآن في /auth/me

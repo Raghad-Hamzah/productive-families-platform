@@ -398,7 +398,7 @@ class AdminSecurityAPITests(APITestCase):
         )
 
         # مشرف يملك صلاحيات + 2FA لكنه ليس superuser مرفوض من إدارة الصلاحيات
-        SupervisorPermission.objects.create(
+        existing_perm = SupervisorPermission.objects.create(
             user=self.supervisor,
             permission_code=SupervisorPermission.PermissionCode.MANAGE_USERS,
             granted_by=self.superuser,
@@ -421,6 +421,17 @@ class AdminSecurityAPITests(APITestCase):
                     "email": self.customer.email,
                     "permission_code": "manage_reports",
                 },
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.patch(
+                reverse(
+                    "admin-supervisor-permission-detail",
+                    kwargs={"permission_id": existing_perm.id},
+                ),
+                {"is_active": False},
                 format="json",
             ).status_code,
             status.HTTP_403_FORBIDDEN,
