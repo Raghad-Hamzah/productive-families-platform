@@ -5,8 +5,13 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
 
+from accounts.tokens import issue_tokens_for_user
+from audit.models import AuditLog
 from locations.models import District, Governorate
 
 from .models import (
@@ -169,23 +174,327 @@ class TwoFactorServiceTests(SecurityTestMixin, TestCase):
             challenge.refresh_from_db()
             self.assertEqual(challenge.attempts, attempt)
 
-        # بعد استنفاد المحاولات يُرفض حتى الرمز الصحيح
         valid_code = pyotp.TOTP(raw_secret).now()
         with self.assertRaises(ValidationError):
             verify_two_factor_challenge(user, challenge.id, valid_code)
 
-        # التحدي المنتهي يُرفض
         expired_challenge = create_two_factor_challenge(user)
         expired_challenge.expires_at = timezone.now() - timedelta(seconds=1)
         expired_challenge.save(update_fields=["expires_at"])
         with self.assertRaises(ValidationError):
             verify_two_factor_challenge(user, expired_challenge.id, valid_code)
 
-        # التحدي الصحيح ينجح ولا يُعاد استخدامه
         fresh_challenge = create_two_factor_challenge(user)
-        verified = verify_two_factor_challenge(user, fresh_challenge.id, valid_code)
+        verified = verify_two_factor_challenge(
+            user,
+            fresh_challenge.id,
+            valid_code,
+        )
         self.assertIsNotNone(verified.verified_at)
         self.assertNotEqual(verified.code_hash, valid_code)
 
         with self.assertRaises(ValidationError):
             verify_two_factor_challenge(user, fresh_challenge.id, valid_code)
+
+
+class AdminSecurityAPITests(APITestCase):
+    def setUp(self):
+        self.governorate = Governorate.objects.create(name="إب", is_active=True)
+        self.district = District.objects.create(
+            governorate=self.governorate,
+            name="الظهار",
+            is_active=True,
+        )
+        self.customer = User.objects.create_user(
+            email="customer@example.com",
+            full_name="Regular Customer",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.supervisor = User.objects.create_user(
+            email="supervisor@example.com",
+            full_name="Admin Supervisor",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.superuser = User.objects.create_user(
+            email="super@example.com",
+            full_name="Main Superuser",
+            district=self.district,
+            password="StrongPassword123!",
+            is_superuser=True,
+        )
+
+    def _auth_as(self, user, admin_2fa_verified=False):
+        tokens = issue_tokens_for_user(
+            user,
+            admin_2fa_verified=admin_2fa_verified,
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"
+        )
+
+    def test_regular_customer_cannot_access_2fa_or_permissions_endpoints(self):
+        self.assertEqual(
+            self.client.post(reverse("admin-2fa-setup")).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self._auth_as(self.customer)
+        self.assertEqual(
+            self.client.post(reverse("admin-2fa-setup")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("admin-2fa-enable"),
+                {"code": "123456"},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(reverse("admin-2fa-challenge")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("admin-supervisor-permissions")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_full_2fa_lifecycle_secret_protection_and_revocation(self):
+        perm = SupervisorPermission.objects.create(
+            user=self.supervisor,
+            permission_code=SupervisorPermission.PermissionCode.MANAGE_STORES,
+            granted_by=self.superuser,
+            is_active=True,
+        )
+        self._auth_as(self.supervisor, admin_2fa_verified=False)
+
+        # قبل تفعيل 2FA: المسار الإداري مرفوض
+        self.assertEqual(
+            self.client.get(reverse("admin-store-list")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # 1) إعداد TOTP لأول مرة
+        setup_resp = self.client.post(reverse("admin-2fa-setup"))
+        self.assertEqual(setup_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(setup_resp.data["is_enabled"])
+        secret = setup_resp.data["manual_secret"]
+        self.assertIn("otpauth://totp/", setup_resp.data["provisioning_uri"])
+
+        # 2) رمز خاطئ عند التفعيل يفشل ويسجل AuditLog بدون كشف الرمز
+        bad_enable = self.client.post(
+            reverse("admin-2fa-enable"),
+            {"code": "000000"},
+            format="json",
+        )
+        self.assertEqual(bad_enable.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.supervisor,
+                action="enable_2fa_failed",
+            ).exists()
+        )
+
+        # 3) التفعيل برمز صحيح يصدر توكن إدارياً مُتحقَّقاً
+        valid_code = pyotp.TOTP(secret).now()
+        enable_resp = self.client.post(
+            reverse("admin-2fa-enable"),
+            {"code": valid_code},
+            format="json",
+        )
+        self.assertEqual(enable_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(enable_resp.data["is_enabled"])
+        self.assertTrue(enable_resp.data["admin_two_factor_verified"])
+        self.assertTrue(enable_resp.data["user"]["admin_two_factor_verified"])
+
+        # لا يُكشف السر مجدداً بعد التفعيل
+        second_setup = self.client.post(reverse("admin-2fa-setup"))
+        self.assertEqual(second_setup.status_code, status.HTTP_409_CONFLICT)
+        self.assertNotIn("manual_secret", second_setup.data)
+
+        # 4) محاكاة دخول جديد بتوكن غير مُتحقَّق 2FA -> تحدي ثم تحقق
+        self._auth_as(self.supervisor, admin_2fa_verified=False)
+        self.assertEqual(
+            self.client.get(reverse("admin-store-list")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        challenge_resp = self.client.post(
+            reverse("admin-2fa-challenge"),
+            {"purpose": "admin_panel"},
+            format="json",
+        )
+        self.assertEqual(challenge_resp.status_code, status.HTTP_201_CREATED)
+        challenge_id = challenge_resp.data["challenge_id"]
+
+        bad_verify = self.client.post(
+            reverse("admin-2fa-verify"),
+            {"challenge_id": challenge_id, "code": "000000"},
+            format="json",
+        )
+        self.assertEqual(bad_verify.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.supervisor,
+                action="verify_2fa_failed",
+                target_id=challenge_id,
+            ).exists()
+        )
+
+        verify_resp = self.client.post(
+            reverse("admin-2fa-verify"),
+            {"challenge_id": challenge_id, "code": pyotp.TOTP(secret).now()},
+            format="json",
+        )
+        self.assertEqual(verify_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(verify_resp.data["admin_two_factor_verified"])
+        self.assertTrue(verify_resp.data["user"]["admin_two_factor_verified"])
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.supervisor,
+                action="verify_2fa_success",
+                target_id=challenge_id,
+            ).exists()
+        )
+
+        # لا يمكن إعادة استخدام التحدي نفسه
+        self.assertEqual(
+            self.client.post(
+                reverse("admin-2fa-verify"),
+                {"challenge_id": challenge_id, "code": pyotp.TOTP(secret).now()},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # التوكن الجديد يفتح المسار الإداري فوراً
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {verify_resp.data['access']}"
+        )
+        self.assertEqual(
+            self.client.get(reverse("admin-store-list")).status_code,
+            status.HTTP_200_OK,
+        )
+
+        # سحب الصلاحية من المشرف يوقفه فوراً حتى مع توكن 2FA ساري المفعول
+        perm.is_active = False
+        perm.save(update_fields=["is_active"])
+        self.assertEqual(
+            self.client.get(reverse("admin-store-list")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_supervisor_permissions_require_superuser_with_2fa_and_log_audit(self):
+        list_create_url = reverse("admin-supervisor-permissions")
+
+        # المدير الرئيسي بدون 2FA مرفوض
+        self._auth_as(self.superuser, admin_2fa_verified=False)
+        self.assertEqual(
+            self.client.get(list_create_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # مشرف يملك صلاحيات + 2FA لكنه ليس superuser مرفوض من إدارة الصلاحيات
+        SupervisorPermission.objects.create(
+            user=self.supervisor,
+            permission_code=SupervisorPermission.PermissionCode.MANAGE_USERS,
+            granted_by=self.superuser,
+            is_active=True,
+        )
+        TwoFactorAuth.objects.create(
+            user=self.supervisor,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+        self._auth_as(self.supervisor, admin_2fa_verified=True)
+        self.assertEqual(
+            self.client.get(list_create_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                list_create_url,
+                {
+                    "email": self.customer.email,
+                    "permission_code": "manage_reports",
+                },
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # المدير الرئيسي مع 2FA يدير الصلاحيات ويسجل AuditLog
+        TwoFactorAuth.objects.create(
+            user=self.superuser,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+        self._auth_as(self.superuser, admin_2fa_verified=True)
+
+        # لا تُمنح صلاحية لـ superuser
+        self.assertEqual(
+            self.client.post(
+                list_create_url,
+                {
+                    "user_id": self.superuser.id,
+                    "permission_code": "manage_stores",
+                },
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        grant_resp = self.client.post(
+            list_create_url,
+            {
+                "email": self.supervisor.email,
+                "permission_code": "manage_reports",
+            },
+            format="json",
+        )
+        self.assertEqual(grant_resp.status_code, status.HTTP_201_CREATED)
+        perm_id = grant_resp.data["id"]
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.superuser,
+                action="enable_supervisor_permission",
+                target_type="SupervisorPermission",
+                target_id=perm_id,
+            ).exists()
+        )
+
+        # تكرار الصلاحية يرجع 409
+        self.assertEqual(
+            self.client.post(
+                list_create_url,
+                {
+                    "user_id": self.supervisor.id,
+                    "permission_code": "manage_reports",
+                },
+                format="json",
+            ).status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        # تعطيل الصلاحية عبر PATCH يسجل AuditLog
+        patch_resp = self.client.patch(
+            reverse(
+                "admin-supervisor-permission-detail",
+                kwargs={"permission_id": perm_id},
+            ),
+            {"is_active": False},
+            format="json",
+        )
+        self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
+        self.assertFalse(patch_resp.data["is_active"])
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.superuser,
+                action="disable_supervisor_permission",
+                target_type="SupervisorPermission",
+                target_id=perm_id,
+            ).exists()
+        )

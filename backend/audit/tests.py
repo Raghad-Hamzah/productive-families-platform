@@ -1,8 +1,13 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
 
+from accounts.tokens import issue_tokens_for_user
 from audit.models import AuditLog
 from locations.models import District, Governorate
+from security.models import SupervisorPermission, TwoFactorAuth
 
 
 User = get_user_model()
@@ -68,3 +73,112 @@ class AuditLogTests(TestCase):
 
         self.assertIsNone(audit_log.actor)
         self.assertEqual(audit_log.action, "user_updated")
+
+
+class AdminAuditLogAPITests(APITestCase):
+    def setUp(self):
+        governorate = Governorate.objects.create(name="إب", is_active=True)
+        district = District.objects.create(
+            governorate=governorate,
+            name="الظهار",
+            is_active=True,
+        )
+        self.customer = User.objects.create_user(
+            email="customer-audit@example.com",
+            full_name="Customer",
+            district=district,
+            password="StrongPassword123!",
+        )
+        self.supervisor = User.objects.create_user(
+            email="supervisor-audit@example.com",
+            full_name="Supervisor",
+            district=district,
+            password="StrongPassword123!",
+        )
+        self.superuser = User.objects.create_user(
+            email="super-audit@example.com",
+            full_name="Super Admin",
+            district=district,
+            password="StrongPassword123!",
+            is_superuser=True,
+        )
+
+        SupervisorPermission.objects.create(
+            user=self.supervisor,
+            permission_code=SupervisorPermission.PermissionCode.VIEW_PLATFORM_ANALYTICS,
+            granted_by=self.superuser,
+            is_active=True,
+        )
+        TwoFactorAuth.objects.create(
+            user=self.supervisor,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+        TwoFactorAuth.objects.create(
+            user=self.superuser,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+
+        self.log1 = AuditLog.objects.create(
+            actor=self.superuser,
+            action="approve_store",
+            target_type="Store",
+            target_id=10,
+        )
+        self.log2 = AuditLog.objects.create(
+            actor=self.supervisor,
+            action="reject_store",
+            target_type="Store",
+            target_id=11,
+        )
+
+    def _auth_as(self, user, admin_2fa_verified=False):
+        tokens = issue_tokens_for_user(
+            user,
+            admin_2fa_verified=admin_2fa_verified,
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"
+        )
+
+    def test_audit_logs_require_superuser_with_2fa_and_are_read_only(self):
+        url = reverse("admin-audit-logs")
+
+        self.assertEqual(
+            self.client.get(url).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self._auth_as(self.customer)
+        self.assertEqual(
+            self.client.get(url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self._auth_as(self.supervisor, admin_2fa_verified=True)
+        self.assertEqual(
+            self.client.get(url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self._auth_as(self.superuser, admin_2fa_verified=False)
+        self.assertEqual(
+            self.client.get(url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self._auth_as(self.superuser, admin_2fa_verified=True)
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["count"], 2)
+
+        filtered = self.client.get(url, {"action": "approve_store"})
+        self.assertEqual(filtered.data["count"], 1)
+        self.assertEqual(filtered.data["results"][0]["id"], self.log1.id)
+
+        # السجل للقراءة فقط
+        self.assertEqual(
+            self.client.post(url, {}, format="json").status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )

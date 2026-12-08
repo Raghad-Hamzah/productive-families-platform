@@ -195,13 +195,15 @@ class UserSessionSerializer(serializers.ModelSerializer):
         if not self.get_has_two_factor_enabled(obj):
             return False
 
+        if self.context.get("force_admin_2fa_verified"):
+            return True
+
         request = self.context.get("request")
         token = getattr(request, "auth", None)
         if token is not None and hasattr(token, "get"):
             return bool(token.get("admin_2fa_verified", False))
         return False
-
-
+    
 class AuthTokenResponseSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()
