@@ -1,10 +1,12 @@
 ﻿import { createContext } from 'react';
 import type { AuthMeProfile } from '../services/authService';
 import type { AdminPermissionCode } from '../types/auth';
+import type { StoreEmployeeStatus } from '../types/stores';
 
 export type EmployeeStoreAccess = {
   storeId: number;
   storeName?: string;
+  employmentStatus?: StoreEmployeeStatus;
   permissions: string[];
 };
 
