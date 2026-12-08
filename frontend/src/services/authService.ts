@@ -2,7 +2,11 @@ import { apiClient } from '../api/apiClient';
 import { tokenStorage } from '../api/tokenStorage';
 import type { EmployeeStoreAccess, SessionUser } from '../app/authContext';
 import type { AdminPermissionCode } from '../types/auth';
-import type { StoreEmployeePermission, StoreStatus } from '../types/stores';
+import type {
+  StoreEmployeePermission,
+  StoreEmployeeStatus,
+  StoreStatus,
+} from '../types/stores';
 
 const VALID_ADMIN_PERMISSIONS: readonly AdminPermissionCode[] = [
   'manage_users',
@@ -14,6 +18,14 @@ const VALID_ADMIN_PERMISSIONS: readonly AdminPermissionCode[] = [
   'manage_subscriptions',
   'manage_campaigns',
   'view_platform_analytics',
+];
+
+const VALID_EMPLOYEE_STATUSES: readonly StoreEmployeeStatus[] = [
+  'pending',
+  'active',
+  'suspended',
+  'ended',
+  'rejected',
 ];
 
 const VALID_STORE_EMPLOYEE_PERMISSIONS: readonly StoreEmployeePermission[] = [
@@ -59,6 +71,9 @@ export type AuthMeProfile = {
   isActive: boolean;
   isVerified: boolean;
   hasTwoFactorEnabled: boolean;
+  lastLogin?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   ownedStores: OwnedStoreSummary[];
   sessionUser: SessionUser;
 };
@@ -120,6 +135,9 @@ type RawAuthMe = {
   adminTwoFactorVerified?: unknown;
   has_two_factor_enabled?: unknown;
   hasTwoFactorEnabled?: unknown;
+  last_login?: unknown;
+  created_at?: unknown;
+  updated_at?: unknown;
 };
 
 type RawAuthTokenResponse = {
@@ -208,6 +226,14 @@ function normalizeEmployeeStores(value: unknown): EmployeeStoreAccess[] {
           ? raw.storeName
           : undefined;
 
+    const employmentStatus =
+      typeof raw.employment_status === 'string' &&
+      (VALID_EMPLOYEE_STATUSES as readonly string[]).includes(
+        raw.employment_status,
+      )
+        ? (raw.employment_status as StoreEmployeeStatus)
+        : undefined;
+
     const permissions = Array.isArray(raw.permissions)
       ? raw.permissions.filter(isStoreEmployeePermission)
       : [];
@@ -215,6 +241,7 @@ function normalizeEmployeeStores(value: unknown): EmployeeStoreAccess[] {
     stores.push({
       storeId,
       ...(storeName ? { storeName } : {}),
+      ...(employmentStatus ? { employmentStatus } : {}),
       permissions,
     });
   }
@@ -339,6 +366,14 @@ export function mapAuthMeToProfile(payload: unknown): AuthMeProfile {
     isActive: raw.is_active === undefined ? true : Boolean(raw.is_active),
     isVerified: Boolean(raw.is_verified),
     hasTwoFactorEnabled,
+    lastLogin:
+      typeof raw.last_login === 'string'
+        ? raw.last_login
+        : raw.last_login === null
+          ? null
+          : undefined,
+    createdAt: typeof raw.created_at === 'string' ? raw.created_at : undefined,
+    updatedAt: typeof raw.updated_at === 'string' ? raw.updated_at : undefined,
     ownedStores,
     sessionUser,
   };

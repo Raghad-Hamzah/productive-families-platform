@@ -151,6 +151,9 @@ describe('locationsService and authService', () => {
           ],
           has_two_factor_enabled: true,
           admin_two_factor_verified: false,
+          last_login: '2026-12-08T19:00:00Z',
+          created_at: '2026-12-01T10:00:00Z',
+          updated_at: '2026-12-08T19:00:00Z',
         }),
       );
 
@@ -167,13 +170,22 @@ describe('locationsService and authService', () => {
     expect(me.governorateId).toBe(1);
     expect(me.governorateName).toBe('إب');
     expect(me.hasTwoFactorEnabled).toBe(true);
+    expect(me.lastLogin).toBe('2026-12-08T19:00:00Z');
+    expect(me.createdAt).toBe('2026-12-01T10:00:00Z');
+    expect(me.updatedAt).toBe('2026-12-08T19:00:00Z');
     expect(me.sessionUser).toEqual({
       id: 5,
       name: 'عذاري',
       isSuperuser: false,
       adminPermissions: ['manage_stores'],
       ownedStoreIds: [101],
-      employeeStores: [{ storeId: 202, permissions: ['manage_products'] }],
+      employeeStores: [
+        {
+          storeId: 202,
+          employmentStatus: 'active',
+          permissions: ['manage_products'],
+        },
+      ],
       adminTwoFactorVerified: false,
     });
 
