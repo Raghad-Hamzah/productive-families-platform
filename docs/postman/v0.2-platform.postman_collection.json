@@ -1,8 +1,8 @@
 {
   "info": {
-    "_postman_id": "v02-platform-auth-locations-stores",
-    "name": "Productive Families Platform v0.2 - Auth, Locations, Stores and Employees",
-    "description": "مجموعة Postman لتجربة مسارات الهوية والمواقع والمتاجر ووثائق التحقق والموظفين ومراجعة الإدارة في الإصدار v0.2. يجب تشغيل Backend على localhost:8000 قبل الاستخدام.",
+    "_postman_id": "v02-platform-auth-locations-stores-admin",
+    "name": "Productive Families Platform v0.2 - Auth, Locations, Stores, Employees and Admin",
+    "description": "مجموعة Postman لتجربة مسارات الهوية والمواقع والمتاجر ووثائق التحقق والموظفين ومراجعة الإدارة و2FA في الإصدار v0.2. يجب تشغيل Backend على localhost:8000 قبل الاستخدام.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -49,6 +49,16 @@
     {
       "key": "non_owner_token",
       "value": "",
+      "type": "string"
+    },
+    {
+      "key": "challenge_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "supervisor_permission_id",
+      "value": "1",
       "type": "string"
     }
   ],
@@ -330,7 +340,7 @@
             },
             "description": "يجب أن يرفض Backend الطلب بخطأ 403 permission_denied عندما لا يكون المستخدم مالك المتجر."
           }
-        }
+                  }
       ]
     },
     {
@@ -673,7 +683,7 @@
           "request": {
             "method": "POST",
             "header": [
-              {
+                            {
                 "key": "Authorization",
                 "value": "Bearer {{access_token}}"
               },
@@ -781,7 +791,7 @@
                 "key": "Content-Type",
                 "value": "application/json"
               }
-            },
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"status\": \"rejected\"\n}",
@@ -795,6 +805,221 @@
               "raw": "{{base_url}}/api/v1/admin/verification-documents/{{document_id}}/review"
             },
             "description": "يجب أن يرفض Backend الطلب بخطأ 400 validation_error لأن review_note إلزامية عند الرفض."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin 2FA",
+      "item": [
+        {
+          "name": "Setup TOTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/2fa/setup"
+            },
+            "description": "عقد للمراجعة فقط. لا يُعتبر المسار منفذًا قبل توفر دليل Backend وFrontend والاختبارات."
+          }
+        },
+        {
+          "name": "Enable TOTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/2fa/enable"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create Admin 2FA Challenge",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/2fa/challenge"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"purpose\": \"admin_panel\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Verify Admin 2FA Challenge",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/2fa/verify"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_id\": {{challenge_id}},\n  \"code\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Negative - Admin Review Without Required 2FA",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/stores"
+            },
+            "description": "يجب أن يرفض Backend الوصول إذا كانت الصلاحية الإدارية غير مكتملة أو لم يتم اجتياز 2FA."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Supervisor Permissions",
+      "item": [
+        {
+          "name": "List Supervisor Permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/supervisor-permissions"
+            },
+            "description": "الوصول للمدير الرئيسي فقط حسب العقد الموثق."
+          }
+        },
+        {
+          "name": "Create Supervisor Permission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/supervisor-permissions"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"permission_code\": \"manage_stores\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "مثال تعاقدي للمراجعة. يجب مطابقة الحقول مع Backend قبل التشغيل."
+          }
+        },
+        {
+          "name": "Update Supervisor Permission",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/supervisor-permissions/{{supervisor_permission_id}}"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Negative - Supervisor Permission Without Main Admin Access",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{non_owner_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/admin/supervisor-permissions"
+            },
+            "description": "يجب أن يرفض Backend الطلب بخطأ 403 permission_denied لغير المدير الرئيسي."
           }
         }
       ]
