@@ -10,6 +10,7 @@ import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { HomePage } from '../pages/pages';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
+import { ProductsSearchPage } from '../pages/ProductsSearchPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { StoreDashboardPage } from '../pages/StoreDashboardPage';
@@ -30,6 +31,7 @@ export function AppRoutes() {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/stores" element={<StoresListPage />} />
         <Route path="/stores/:storeId" element={<StoreDetailsPage />} />
+        <Route path="/products" element={<ProductsSearchPage />} />
         <Route
           path="/offers"
           element={

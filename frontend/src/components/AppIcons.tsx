@@ -9,10 +9,10 @@ export function LammaLogo({
     <div className={`lamma-logo-wrap${compact ? ' compact' : ''}`}>
       <span className="lamma-logo-title">
         <span>لمّة</span>
-        <OliveSprigIcon size={compact ? 18 : 24} />
+        <OliveSprigIcon size={compact ? 18 : 26} />
       </span>
       {showTagline ? (
-        <span className="lamma-tagline">من أيدينا .. ليصلكم</span>
+        <span className="lamma-tagline">من أيدينا ... ليصلكم</span>
       ) : null}
     </div>
   );
@@ -47,6 +47,56 @@ export function OliveSprigIcon({ size = 20 }: { size?: number }) {
         d="M14.5 12.5C15 15 17 16.5 19.5 16C20 13.5 18.5 11.5 14.5 12.5Z"
         fill="currentColor"
         opacity="0.7"
+      />
+    </svg>
+  );
+}
+
+export function BellIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M6.5 16.5H17.5L16.2 14.5V10.5C16.2 8.1 14.4 6.2 12 6.2C9.6 6.2 7.8 8.1 7.8 10.5V14.5L6.5 16.5Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path d="M12 4.5V6.2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path
+        d="M10 17.5C10.4 18.5 11.1 19 12 19C12.9 19 13.6 18.5 14 17.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function CartIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3.5 5.5H6L8.2 15H17.5L19.5 8H7"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="9.5" cy="18.2" r="1.4" fill="currentColor" />
+      <circle cx="16.5" cy="18.2" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function ChevronLeftIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M14.5 6.5L9 12L14.5 17.5"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -141,11 +191,12 @@ export function StoreIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-export function HomeIcon({ size = 18 }: { size?: number }) {
+export function HomeIcon({ size = 18, filled = false }: { size?: number; filled?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M3 10.5L12 3.5L21 10.5V20H14.5V14H9.5V20H3V10.5Z"
+        fill={filled ? 'currentColor' : 'none'}
         stroke="currentColor"
         strokeWidth="1.8"
         strokeLinejoin="round"
@@ -163,15 +214,16 @@ export function SearchIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-export function CameraIcon({ size = 18 }: { size?: number }) {
+export function CameraIcon({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M4 8.5C4 7.4 4.9 6.5 6 6.5H8.5L10 4.5H14L15.5 6.5H18C19.1 6.5 20 7.4 20 8.5V17.5C20 18.6 19.1 19.5 18 19.5H6C4.9 19.5 4 18.6 4 17.5V8.5Z"
+        d="M3.5 9.5C3.5 8.4 4.4 7.5 5.5 7.5H7.8L9.2 5.5H13.5L14.5 7.5H16.5C17.6 7.5 18.5 8.4 18.5 9.5V17.5C18.5 18.6 17.6 19.5 16.5 19.5H5.5C4.4 19.5 3.5 18.6 3.5 17.5V9.5Z"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.7"
       />
-      <circle cx="12" cy="13" r="3.2" stroke="currentColor" strokeWidth="1.8" />
+      <circle cx="11" cy="13.5" r="2.8" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M19 3.5V6.5M17.5 5H20.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -201,16 +253,18 @@ export function TagIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-export function CalendarHeartIcon({ size = 26 }: { size?: number }) {
+export function CalendarHeartIcon({ size = 40 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M8 3.5V6.5M16 3.5V6.5M3.5 9.5H20.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect x="5" y="7" width="20" height="19" rx="3" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M10.5 4.5V8.5M19.5 4.5V8.5M5 12H25" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
       <path
-        d="M12 17.2C12 17.2 8.8 15.1 8.8 13.1C8.8 12.1 9.6 11.4 10.5 11.4C11.2 11.4 11.7 11.8 12 12.3C12.3 11.8 12.8 11.4 13.5 11.4C14.4 11.4 15.2 12.1 15.2 13.1C15.2 15.1 12 17.2 12 17.2Z"
+        d="M15 21.8C15 21.8 11 19.2 11 16.7C11 15.5 12 14.6 13.2 14.6C14 14.6 14.6 15 15 15.7C15.4 15 16 14.6 16.8 14.6C18 14.6 19 15.5 19 16.7C19 19.2 15 21.8 15 21.8Z"
         stroke="currentColor"
         strokeWidth="1.5"
       />
+      <path d="M27.5 14V18M25.5 16H29.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M3.5 22.5V25.5M2 24H5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   );
 }
