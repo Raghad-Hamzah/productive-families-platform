@@ -1,124 +1,417 @@
-﻿import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  CalendarHeartIcon,
-  CameraIcon,
-  LammaLogo,
-  SearchIcon,
-} from '../components/AppIcons';
+﻿import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CameraIcon, SearchIcon } from '../components/AppIcons';
 import { PlaceholderPage } from './PlaceholderPage';
 
 const QUICK_SUGGESTIONS = [
   {
-    title: 'أريد هدية لشخص مميز',
+    line1: 'أريد هدية',
+    line2: 'لشخص مميز',
+    ariaLabel: 'أريد هدية لشخص مميز',
     image: '/images/suggestion-gift.jpg',
     fallbackImage: '/images/suggestion-gift.svg',
-    to: '/stores',
+    alt: 'صندوق هدية بشريط زيتوني',
   },
   {
-    title: 'أريد منسق قريب مني لحفلة الخطوبة',
+    line1: 'أريد منسق قريب',
+    line2: 'لحفلة الخطوبة',
+    ariaLabel: 'أريد منسق قريب لحفلة الخطوبة',
     image: '/images/suggestion-flowers.png',
     fallbackImage: '/images/suggestion-flowers.svg',
-    to: '/stores',
+    alt: 'باقة زهور بابونج بيضاء',
   },
   {
-    title: 'ابحث عن ورق عنب لذيذ',
+    line1: 'ابحث عن ورق عنب',
+    line2: 'لذيذ',
+    ariaLabel: 'ابحث عن ورق عنب لذيذ',
     image: '/images/suggestion-food.png',
     fallbackImage: '/images/suggestion-food.svg',
-    to: '/stores',
+    alt: 'طبق ورق عنب لذيذ',
   },
 ];
 
+function NatajHeroSprig({ flipped = false }: { flipped?: boolean }) {
+  return (
+    <svg
+      width="78"
+      height="44"
+      viewBox="0 0 78 44"
+      fill="none"
+      className={`nataj-hero-sprig${flipped ? ' flipped' : ''}`}
+      aria-hidden="true"
+    >
+      <path
+        d="M6 34C26 30 48 21 70 8"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M22 29C16 20 19 11 28 8C30 17 27 24 22 29Z"
+        fill="currentColor"
+        fillOpacity="0.8"
+      />
+      <path
+        d="M38 22C33 13 37 5 46 3C47 12 43 18 38 22Z"
+        fill="currentColor"
+        fillOpacity="0.75"
+      />
+      <path
+        d="M54 14C51 7 55 2 63 2C62 9 58 13 54 14Z"
+        fill="currentColor"
+        fillOpacity="0.65"
+      />
+      <path
+        d="M28 28C34 34 42 35 48 30C42 26 34 25 28 28Z"
+        fill="currentColor"
+        fillOpacity="0.7"
+      />
+      <path
+        d="M44 21C50 26 58 26 64 21C58 17 50 17 44 21Z"
+        fill="currentColor"
+        fillOpacity="0.65"
+      />
+    </svg>
+  );
+}
+
+function NatajHeroBranch() {
+  return (
+    <svg
+      className="nataj-hero-branch"
+      viewBox="0 0 150 320"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M142 310C118 235 116 140 138 20"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M128 240C98 228 80 206 72 184C98 190 118 212 128 240Z"
+        fill="currentColor"
+        fillOpacity="0.7"
+      />
+      <path
+        d="M122 185C92 170 74 146 68 122C94 132 112 156 122 185Z"
+        fill="currentColor"
+        fillOpacity="0.65"
+      />
+      <path
+        d="M124 128C96 114 82 92 78 68C102 80 116 102 124 128Z"
+        fill="currentColor"
+        fillOpacity="0.6"
+      />
+      <path
+        d="M132 74C110 60 98 42 96 22C116 34 126 52 132 74Z"
+        fill="currentColor"
+        fillOpacity="0.55"
+      />
+      <path
+        d="M134 275C110 266 94 250 88 232C110 238 126 254 134 275Z"
+        fill="currentColor"
+        fillOpacity="0.6"
+      />
+      <path
+        d="M128 205C142 192 148 176 148 158C136 170 130 186 128 205Z"
+        fill="currentColor"
+        fillOpacity="0.5"
+      />
+      <path
+        d="M125 148C138 136 146 120 146 104C134 114 128 130 125 148Z"
+        fill="currentColor"
+        fillOpacity="0.5"
+      />
+    </svg>
+  );
+}
+
+function NatajBotanicalLeaf({ flipped = false }: { flipped?: boolean }) {
+  return (
+    <svg
+      className={`nataj-banner-leaf${flipped ? ' left' : ' right'}`}
+      viewBox="0 0 140 140"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M22 136C36 96 62 60 104 28"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M34 106C20 88 22 66 36 54C46 70 42 90 34 106Z"
+        fill="currentColor"
+      />
+      <path
+        d="M54 80C44 60 48 40 66 30C70 50 64 68 54 80Z"
+        fill="currentColor"
+        fillOpacity="0.85"
+      />
+      <path
+        d="M76 56C72 38 78 22 96 16C96 34 88 48 76 56Z"
+        fill="currentColor"
+        fillOpacity="0.75"
+      />
+      <path
+        d="M48 104C66 110 86 104 98 90C80 84 62 90 48 104Z"
+        fill="currentColor"
+        fillOpacity="0.85"
+      />
+      <path
+        d="M68 78C86 82 104 74 114 60C96 56 80 64 68 78Z"
+        fill="currentColor"
+        fillOpacity="0.75"
+      />
+    </svg>
+  );
+}
+
+function NatajChevronIcon({ size = 20 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M9 6L15 12L9 18"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function NatajCalendarHeartIcon() {
+  return (
+    <svg
+      width="68"
+      height="68"
+      viewBox="0 0 56 56"
+      fill="none"
+      className="nataj-calendar-svg"
+      aria-hidden="true"
+    >
+      <rect
+        x="10"
+        y="13"
+        width="36"
+        height="33"
+        rx="6"
+        stroke="currentColor"
+        strokeWidth="2.4"
+      />
+      <path
+        d="M18 9V16M25 9V16M31 9V16M38 9V16"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M28 38C28 38 19.5 32.5 19.5 26.8C19.5 24.2 21.5 22.2 24 22.2C25.7 22.2 27.2 23.1 28 24.5C28.8 23.1 30.3 22.2 32 22.2C34.5 22.2 36.5 24.2 36.5 26.8C36.5 32.5 28 38 28 38Z"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M46 11L47 13.5L49.5 14.5L47 15.5L46 18L45 15.5L42.5 14.5L45 13.5L46 11Z"
+        fill="currentColor"
+      />
+      <path
+        d="M7 33L7.8 34.8L9.6 35.6L7.8 36.4L7 38.2L6.2 36.4L4.4 35.6L6.2 34.8L7 33Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
 export function HomePage() {
   const [searchQuery, setSearchQuery] = useState('');
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      return;
+    }
+    navigate(`/products?search=${encodeURIComponent(trimmed)}`);
+  }
+
+  function handleImageSelect(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+    const previewUrl =
+      typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : undefined;
+    event.target.value = '';
     navigate(
-      trimmed
-        ? `/stores?search=${encodeURIComponent(trimmed)}`
-        : '/stores',
+      `/products?imageSearch=1&imageName=${encodeURIComponent(file.name)}`,
+      previewUrl ? { state: { previewUrl } } : undefined,
     );
   }
 
   return (
-    <section>
-      <div className="home-hero-card">
-        <LammaLogo />
-        <h1 style={{ fontSize: '1.15rem', marginTop: '0.65rem' }}>
-          منصة سوق الأسر المنتجة
-        </h1>
-        <p>اكتشف منتجات وأكلات وهدايا الأسر المنتجة القريبة منك</p>
-      </div>
+    <div className="nataj-home-page">
+      <h1 className="sr-only">منصة سوق الأسر المنتجة</h1>
 
-      <form className="home-search-pill" onSubmit={handleSearch}>
-        <button
-          type="button"
-          className="icon-circle-btn"
-          title="البحث بالصورة (سيتوفر في v0.3)"
-          aria-label="البحث بالصورة"
-          onClick={() => navigate('/stores')}
-        >
-          <CameraIcon size={18} />
-        </button>
-
-        <input
-          type="search"
-          value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
-          placeholder="ابحث عن منتج أو متجر..."
-          aria-label="ابحث عن منتج أو متجر"
+      {/* Hero Section */}
+      <section className="nataj-hero">
+        <img
+          src="/images/hero-banner.jpg"
+          alt="منتجات يدوية تقليدية من نتاج: حقيبة قش مطرزة وإبريق أزهار البابونج"
+          className="nataj-hero-bg"
+          onError={(event) => {
+            event.currentTarget.src = '/images/hero-banner.svg';
+          }}
         />
 
-        <button
-          type="submit"
-          className="home-search-submit"
-          aria-label="بحث"
-        >
-          <SearchIcon size={18} />
-        </button>
-      </form>
+        <div className="nataj-hero-fade" aria-hidden="true" />
+        <NatajHeroBranch />
 
-      <div className="section-heading">
-        <h2>اقتراحات ذكية لك</h2>
-        <Link to="/stores">تصفح كل المتاجر</Link>
-      </div>
+        <div className="nataj-hero-container">
+          <div className="nataj-hero-column">
+            <div className="nataj-hero-brand-row">
+              <NatajHeroSprig />
+              <div className="nataj-hero-title">نتاج</div>
+              <NatajHeroSprig flipped />
+            </div>
 
-      <div className="suggestions-grid">
-        {QUICK_SUGGESTIONS.map((item) => (
-          <Link key={item.title} to={item.to} className="suggestion-card">
-            <div className="suggestion-thumb">
+            <div className="nataj-hero-subtitle-row">
+              <span className="nataj-subtitle-line" aria-hidden="true" />
+              <p className="nataj-hero-subtitle">من ايدينا.. ليصلكم</p>
+              <span className="nataj-subtitle-spacer" aria-hidden="true" />
+            </div>
+
+            <form
+              className="nataj-search-bar"
+              role="search"
+              onSubmit={handleSearch}
+              noValidate
+            >
+              <button
+                type="submit"
+                className="nataj-search-submit"
+                aria-label="بحث"
+              >
+                <SearchIcon size={22} />
+              </button>
+
+              <input
+                id="hero-search-input"
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="ابحث عن منتج"
+                aria-label="ابحث عن منتج"
+              />
+
+              <span className="nataj-search-divider" aria-hidden="true" />
+
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                aria-label="اختيار صورة للبحث"
+                onChange={handleImageSelect}
+              />
+
+              <button
+                type="button"
+                className="nataj-camera-btn"
+                aria-label="البحث بالصورة"
+                title="اختيار صورة من المعرض للبحث عن منتج"
+                onClick={() => galleryInputRef.current?.click()}
+              >
+                <CameraIcon size={22} />
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      {/* Smart Suggestions Section */}
+      <section className="nataj-section">
+        <div className="nataj-section-heading">
+          <h2>اقتراحات ذكية لك</h2>
+          <div className="nataj-heading-line" aria-hidden="true" />
+        </div>
+
+        <div className="nataj-suggestions-grid">
+          {QUICK_SUGGESTIONS.map((item) => (
+            <button
+              key={item.ariaLabel}
+              type="button"
+              className="nataj-suggestion-card"
+              disabled
+              title="ستتوفر الاقتراحات الذكية لاحقًا"
+              aria-label={item.ariaLabel}
+            >
+              <span className="nataj-card-arrow" aria-hidden="true">
+                <NatajChevronIcon size={18} />
+              </span>
+
+              <div className="nataj-card-copy">
+                <p>{item.line1}</p>
+                <p>{item.line2}</p>
+              </div>
+
               <img
                 src={item.image}
-                alt={item.title}
+                alt={item.alt}
+                className="nataj-card-image"
                 onError={(event) => {
                   if (item.fallbackImage) {
                     event.currentTarget.src = item.fallbackImage;
                   }
                 }}
               />
-            </div>
-            <strong>{item.title}</strong>
-          </Link>
-        ))}
-      </div>
-
-      <Link to="/stores" className="coordinator-banner">
-        <div>
-          <strong style={{ display: 'block', fontSize: '1.1rem', color: 'var(--accent-primary-dark)' }}>
-            نسّق مناسبتك
-          </strong>
-          <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            قم بتنسيق كل ما تحتاجه لمناسبتك (سيتوفر المنسق الذكي في v0.5)
-          </span>
+            </button>
+          ))}
         </div>
-        <span className="icon-circle-btn" aria-hidden="true">
-          <CalendarHeartIcon size={24} />
-        </span>
-      </Link>
-    </section>
+      </section>
+
+      {/* Bottom Banner: نسق مناسبتك */}
+      <section className="nataj-banner-section">
+        <button
+          type="button"
+          className="nataj-coordinator-banner"
+          disabled
+          title="سيتوفر المنسق الذكي لاحقًا"
+          aria-label="نسق مناسبتك"
+        >
+          <NatajBotanicalLeaf />
+          <NatajBotanicalLeaf flipped />
+
+          <div className="nataj-banner-arrow" aria-hidden="true">
+            <NatajChevronIcon size={32} />
+          </div>
+
+          <div className="nataj-banner-copy">
+            <h2>نسق مناسبتك</h2>
+            <p>قم بتنسيق كل ماتحتاجه لمناسبتك</p>
+          </div>
+
+          <div className="nataj-banner-visual">
+            <span className="nataj-banner-divider" aria-hidden="true" />
+            <NatajCalendarHeartIcon />
+          </div>
+        </button>
+      </section>
+    </div>
   );
 }
 

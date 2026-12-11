@@ -1,0 +1,111 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tokenStorage } from '../api/tokenStorage';
+import { AuthProvider } from '../app/auth';
+import { AppRoutes } from '../routes/AppRoutes';
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function renderApp(initialPath: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('HomePage exact design & behavior', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('يخفي السلة والإشعارات للزائر، ولا يبحث عند الضغط بدون نص، ويبحث عن المنتجات بالنص وبالصورة', async () => {
+    renderApp('/');
+
+    expect(screen.queryByRole('button', { name: 'الإشعارات' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'سلة التسوق' })).toBeNull();
+
+    expect(screen.getByRole('button', { name: 'اكتشف' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'العروض' })).toHaveProperty('disabled', true);
+
+    // بحث فارغ لا يفعل شيئًا ولا ينتقل
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+    expect(screen.getByText('نسق مناسبتك')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'نتائج البحث عن المنتجات' })).toBeNull();
+
+    // بحث نصي عن منتج يفتح صفحة المنتجات مع الفلاتر الجغرافية
+    fireEvent.change(screen.getByLabelText('ابحث عن منتج'), {
+      target: { value: 'ورق عنب' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'نتائج البحث عن المنتجات' }),
+    ).toBeTruthy();
+    expect(screen.getByText('كلمة البحث: «ورق عنب»')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'مديريتي' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'محافظتي' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'بقية المحافظات' })).toBeTruthy();
+
+    cleanup();
+
+    // اختيار صورة من المعرض يفتح نتائج البحث بالصورة
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:gallery-sample');
+    renderApp('/');
+    const galleryInput = screen.getByLabelText('اختيار صورة للبحث');
+    const photo = new File(['img'], 'cake.jpg', { type: 'image/jpeg' });
+    fireEvent.change(galleryInput, { target: { files: [photo] } });
+
+    expect(
+      await screen.findByRole('heading', { name: 'نتائج البحث عن المنتجات بالصورة' }),
+    ).toBeTruthy();
+    expect(screen.getByText('الصورة المختارة: cake.jpg')).toBeTruthy();
+  });
+
+  it('يظهر السلة والإشعارات معطلتين للمستخدم المسجل دخوله فقط', async () => {
+    tokenStorage.setAccess('member-token');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        id: 11,
+        email: 'user@example.com',
+        full_name: 'سارة',
+        district_id: 1,
+        district_name: 'الظهار',
+        governorate_name: 'إب',
+      }),
+    );
+
+    renderApp('/');
+
+    const bellButtons = await screen.findAllByRole('button', { name: 'الإشعارات' });
+    const cartButtons = await screen.findAllByRole('button', { name: 'سلة التسوق' });
+    expect(bellButtons.length).toBeGreaterThan(0);
+    expect(cartButtons.length).toBeGreaterThan(0);
+    expect((bellButtons[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((cartButtons[0] as HTMLButtonElement).disabled).toBe(true);
+  });
+});
