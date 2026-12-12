@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import generics, status
+from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -11,9 +11,23 @@ from rest_framework.views import APIView
 
 from audit.services import record_audit_log
 from security.permissions import has_admin_permission_with_2fa
+from stores.models import Store
+from stores.views import _parse_positive_int_query_param
 
-from .models import Category
-from .serializers import CategorySerializer, CategoryWriteSerializer
+from .models import Category, Product
+from .permissions import (
+    can_manage_store_products,
+    get_manageable_product_store_ids,
+    get_public_products_queryset_filter,
+)
+from .serializers import (
+    CategorySerializer,
+    CategoryWriteSerializer,
+    ProductAdminModerationSerializer,
+    ProductCreateSerializer,
+    ProductSerializer,
+    ProductUpdateSerializer,
+)
 
 
 def _require_manage_products_admin_with_2fa(request):
@@ -21,6 +35,57 @@ def _require_manage_products_admin_with_2fa(request):
         raise PermissionDenied(
             "يتطلب هذا المسار صلاحية manage_products مع إتمام المصادقة الثنائية (2FA)."
         )
+
+
+def _is_product_public(product):
+    return (
+        product.store.status == Store.Status.APPROVED
+        and product.store.is_active
+        and product.category.is_active
+        and product.is_active
+        and product.availability_status
+        in {
+            Product.AvailabilityStatus.ACTIVE,
+            Product.AvailabilityStatus.OUT_OF_STOCK,
+        }
+    )
+
+
+def _apply_product_filters(queryset, request):
+    store_id = _parse_positive_int_query_param(request, "store_id")
+    if store_id is not None:
+        queryset = queryset.filter(store_id=store_id)
+
+    category_id = _parse_positive_int_query_param(request, "category_id")
+    if category_id is not None:
+        queryset = queryset.filter(category_id=category_id)
+
+    availability_status = request.query_params.get(
+        "availability_status",
+        "",
+    ).strip()
+    if availability_status:
+        if availability_status not in set(Product.AvailabilityStatus.values):
+            raise serializers.ValidationError(
+                {"availability_status": "حالة التوفر غير صالحة."}
+            )
+        queryset = queryset.filter(availability_status=availability_status)
+
+    currency = request.query_params.get("currency", "").strip().upper()
+    if currency:
+        if currency not in set(Product.Currency.values):
+            raise serializers.ValidationError(
+                {"currency": "العملة غير معتمدة. المسموح: SAR أو YER."}
+            )
+        queryset = queryset.filter(currency=currency)
+
+    search = request.query_params.get("search", "").strip()
+    if search:
+        queryset = queryset.filter(
+            Q(name__icontains=search) | Q(description__icontains=search)
+        )
+
+    return queryset
 
 
 class CategoryListCreateView(generics.ListCreateAPIView):
@@ -159,5 +224,234 @@ class CategoryDetailUpdateView(APIView):
 
         return Response(
             CategorySerializer(updated_category).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class ProductListCreateView(generics.ListCreateAPIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticated()]
+        return [AllowAny()]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return ProductCreateSerializer
+        return ProductSerializer
+
+    def get_queryset(self):
+        queryset = (
+            Product.objects.filter(get_public_products_queryset_filter())
+            .select_related("store__district__governorate", "category")
+            .prefetch_related("images")
+        )
+        queryset = _apply_product_filters(queryset, self.request)
+        return queryset.order_by("-created_at")
+
+    @extend_schema(
+        tags=["Products"],
+        summary="عرض المنتجات العامة من المتاجر المعتمدة الفعالة",
+        parameters=[
+            OpenApiParameter(name="store_id", type=int, required=False),
+            OpenApiParameter(name="category_id", type=int, required=False),
+            OpenApiParameter(
+                name="availability_status",
+                type=str,
+                required=False,
+            ),
+            OpenApiParameter(name="currency", type=str, required=False),
+            OpenApiParameter(name="search", type=str, required=False),
+        ],
+        responses={200: ProductSerializer(many=True)},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        tags=["Products"],
+        summary="إضافة منتج جديد (لمالك المتجر أو موظف نشط بصلاحية manage_products)",
+        request=ProductCreateSerializer,
+        responses={201: ProductSerializer},
+    )
+    def post(self, request, *args, **kwargs):
+        serializer = ProductCreateSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        product = serializer.save()
+        return Response(
+            ProductSerializer(product, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema(
+    tags=["Products"],
+    summary="عرض منتجات المتاجر التي يديرها المستخدم الحالي",
+    parameters=[
+        OpenApiParameter(name="store_id", type=int, required=False),
+        OpenApiParameter(name="category_id", type=int, required=False),
+        OpenApiParameter(name="availability_status", type=str, required=False),
+        OpenApiParameter(name="currency", type=str, required=False),
+        OpenApiParameter(name="search", type=str, required=False),
+    ],
+)
+class MyProductsListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = ProductSerializer
+
+    def get_queryset(self):
+        store_ids = get_manageable_product_store_ids(self.request.user)
+        queryset = (
+            Product.objects.filter(store_id__in=store_ids)
+            .select_related("store__district__governorate", "category")
+            .prefetch_related("images")
+        )
+        queryset = _apply_product_filters(queryset, self.request)
+        return queryset.order_by("-created_at")
+
+
+class ProductDetailUpdateDeleteView(APIView):
+    def get_permissions(self):
+        if self.request.method in {"PATCH", "DELETE"}:
+            return [IsAuthenticated()]
+        return [AllowAny()]
+
+    def _get_product(self, product_id):
+        return get_object_or_404(
+            Product.objects.select_related(
+                "store__district__governorate",
+                "category",
+            ).prefetch_related("images"),
+            pk=product_id,
+        )
+
+    @extend_schema(
+        tags=["Products"],
+        summary="عرض تفاصيل منتج",
+        responses={200: ProductSerializer},
+    )
+    def get(self, request, product_id):
+        product = self._get_product(product_id)
+        if not _is_product_public(product):
+            can_manage = can_manage_store_products(
+                request.user,
+                product.store,
+            )
+            is_admin = has_admin_permission_with_2fa(
+                request,
+                "manage_products",
+            )
+            if not (can_manage or is_admin):
+                raise Http404("المنتج غير موجود.")
+        return Response(
+            ProductSerializer(product, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        tags=["Products"],
+        summary="تعديل منتج (للمالك/الموظف المخول، أو التعطيل الإداري لمشرف manage_products + 2FA)",
+        request=ProductUpdateSerializer,
+        responses={200: ProductSerializer},
+    )
+    def patch(self, request, product_id):
+        product = self._get_product(product_id)
+
+        if can_manage_store_products(request.user, product.store):
+            serializer = ProductUpdateSerializer(
+                instance=product,
+                data=request.data,
+                partial=True,
+            )
+            serializer.is_valid(raise_exception=True)
+            updated_product = serializer.save()
+            return Response(
+                ProductSerializer(
+                    updated_product,
+                    context={"request": request},
+                ).data,
+                status=status.HTTP_200_OK,
+            )
+
+        if has_admin_permission_with_2fa(request, "manage_products"):
+            previous_status = product.availability_status
+            previous_is_active = product.is_active
+            serializer = ProductAdminModerationSerializer(
+                instance=product,
+                data=request.data,
+                partial=True,
+            )
+            serializer.is_valid(raise_exception=True)
+            reason = serializer.validated_data.get("reason", "").strip()
+
+            with transaction.atomic():
+                updated_product = serializer.save()
+                record_audit_log(
+                    actor=request.user,
+                    action="moderate_product",
+                    target_type="Product",
+                    target_id=updated_product.id,
+                    metadata={
+                        "store_id": updated_product.store_id,
+                        "previous_status": previous_status,
+                        "new_status": updated_product.availability_status,
+                        "previous_is_active": previous_is_active,
+                        "new_is_active": updated_product.is_active,
+                        "reason": reason,
+                    },
+                    request=request,
+                )
+
+            return Response(
+                ProductSerializer(
+                    updated_product,
+                    context={"request": request},
+                ).data,
+                status=status.HTTP_200_OK,
+            )
+
+        raise PermissionDenied("ليس لديك صلاحية تعديل هذا المنتج.")
+
+    @extend_schema(
+        tags=["Products"],
+        summary="أرشفة وتعطيل منتج بأمان (للمالك/الموظف المخول، أو للمشرف المخول + 2FA)",
+        responses={200: ProductSerializer},
+    )
+    def delete(self, request, product_id):
+        product = self._get_product(product_id)
+        is_merchant = can_manage_store_products(request.user, product.store)
+        is_admin = has_admin_permission_with_2fa(request, "manage_products")
+
+        if not (is_merchant or is_admin):
+            raise PermissionDenied("ليس لديك صلاحية أرشفة هذا المنتج.")
+
+        previous_status = product.availability_status
+        with transaction.atomic():
+            product.availability_status = Product.AvailabilityStatus.ARCHIVED
+            product.is_active = False
+            product.save(
+                update_fields=[
+                    "availability_status",
+                    "is_active",
+                    "updated_at",
+                ]
+            )
+            if not is_merchant and is_admin:
+                record_audit_log(
+                    actor=request.user,
+                    action="archive_product",
+                    target_type="Product",
+                    target_id=product.id,
+                    metadata={
+                        "store_id": product.store_id,
+                        "previous_status": previous_status,
+                    },
+                    request=request,
+                )
+
+        return Response(
+            ProductSerializer(product, context={"request": request}).data,
             status=status.HTTP_200_OK,
         )
