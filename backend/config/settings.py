@@ -197,8 +197,13 @@ SIMPLE_JWT = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Productive Families Platform API",
     "DESCRIPTION": "Backend API for the Productive Families Platform.",
-    "VERSION": "0.2.0",
+    "VERSION": "0.3.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "COMPONENT_SPLIT_REQUEST": True,
 }
+
+IMAGE_SEARCH_SERVICE_URL = (
+    os.getenv("IMAGE_SEARCH_SERVICE_URL") or "http://127.0.0.1:5000"
+).rstrip("/")
+IMAGE_SEARCH_TIMEOUT = float(os.getenv("IMAGE_SEARCH_TIMEOUT") or "10")
