@@ -28,6 +28,14 @@ def _build_url(path):
     return f"{base_url}{normalized_path}"
 
 
+def _get_request_timeout():
+    connect_timeout = float(
+        getattr(settings, "IMAGE_SEARCH_CONNECT_TIMEOUT", 5.0)
+    )
+    read_timeout = float(getattr(settings, "IMAGE_SEARCH_TIMEOUT", 35.0))
+    return (connect_timeout, read_timeout)
+
+
 def _guess_content_type(filename):
     content_type, _ = mimetypes.guess_type(filename)
     return content_type or "image/jpeg"
@@ -45,7 +53,10 @@ def _handle_upstream_response(response):
 
 
 def upload_product_image_vector(product_image):
-    filename = os.path.basename(product_image.image.name) or f"image_{product_image.id}.jpg"
+    filename = (
+        os.path.basename(product_image.image.name)
+        or f"image_{product_image.id}.jpg"
+    )
     content_type = _guess_content_type(filename)
 
     with product_image.image.open("rb") as img_file:
@@ -59,7 +70,7 @@ def upload_product_image_vector(product_image):
                 "product_image_id": str(product_image.id),
                 "product_id": str(product_image.product_id),
             },
-            timeout=settings.IMAGE_SEARCH_TIMEOUT,
+            timeout=_get_request_timeout(),
         )
     except requests.Timeout as exc:
         raise GatewayTimeoutError(
@@ -95,7 +106,7 @@ def delete_product_image_vector(product_image_id):
     try:
         response = requests.delete(
             _build_url(f"/api/v1/image-search/images/{product_image_id}"),
-            timeout=settings.IMAGE_SEARCH_TIMEOUT,
+            timeout=_get_request_timeout(),
         )
     except requests.Timeout as exc:
         raise GatewayTimeoutError(
@@ -143,9 +154,9 @@ def search_similar_product_images(
     score_threshold=None,
 ):
     filename = os.path.basename(getattr(image_file, "name", "") or "query.jpg")
-    content_type = getattr(image_file, "content_type", None) or _guess_content_type(
-        filename
-    )
+    content_type = getattr(
+        image_file, "content_type", None
+    ) or _guess_content_type(filename)
 
     image_file.seek(0)
     image_bytes = image_file.read()
@@ -160,7 +171,7 @@ def search_similar_product_images(
             _build_url("/api/v1/image-search/search"),
             files={"image": (filename, image_bytes, content_type)},
             data=form_data,
-            timeout=settings.IMAGE_SEARCH_TIMEOUT,
+            timeout=_get_request_timeout(),
         )
     except requests.Timeout as exc:
         raise GatewayTimeoutError(
@@ -186,7 +197,10 @@ def search_similar_product_images(
         if not isinstance(item, dict):
             continue
         raw_product_id = item.get("product_id")
-        raw_image_id = item.get("product_image_id", item.get("matched_image_id"))
+        raw_image_id = item.get(
+            "product_image_id",
+            item.get("matched_image_id"),
+        )
         raw_score = item.get("score", item.get("similarity_score"))
         if raw_product_id is None or raw_score is None:
             continue

@@ -21,10 +21,21 @@ from .models import Category, Product, ProductImage
 User = get_user_model()
 
 
-def _make_image_file(name="sample.jpg", image_format="JPEG", size=(400, 400)):
+def _make_image_file(
+    name="sample.jpg",
+    image_format="JPEG",
+    size=(400, 400),
+    with_exif=False,
+):
     buffer = io.BytesIO()
     img = Image.new("RGB", size=size, color=(120, 180, 90))
-    img.save(buffer, format=image_format)
+    save_kwargs = {"format": image_format}
+    if with_exif and image_format == "JPEG":
+        exif = img.getexif()
+        exif[274] = 6
+        exif[271] = "PrivateCameraModel"
+        save_kwargs["exif"] = exif.tobytes()
+    img.save(buffer, **save_kwargs)
     buffer.seek(0)
     return SimpleUploadedFile(
         name,
@@ -40,7 +51,8 @@ class AIGatewayAndImageSearchTests(APITestCase):
             MEDIA_ROOT=f"{self.temp_dir}/media",
             PRIVATE_MEDIA_ROOT=f"{self.temp_dir}/private_media",
             IMAGE_SEARCH_SERVICE_URL="http://127.0.0.1:5000",
-            IMAGE_SEARCH_TIMEOUT=5.0,
+            IMAGE_SEARCH_CONNECT_TIMEOUT=5.0,
+            IMAGE_SEARCH_TIMEOUT=35.0,
         )
         self.override.enable()
 
@@ -189,7 +201,14 @@ class AIGatewayAndImageSearchTests(APITestCase):
         )
         resp = self.client.post(
             upload_url,
-            {"image": _make_image_file("dish.jpg"), "is_primary": "true"},
+            {
+                "image": _make_image_file(
+                    "dish.jpg",
+                    size=(640, 480),
+                    with_exif=True,
+                ),
+                "is_primary": "true",
+            },
             format="multipart",
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
@@ -197,9 +216,15 @@ class AIGatewayAndImageSearchTests(APITestCase):
         self.assertIsNone(resp.data["ai_index_warning"])
 
         image_id = resp.data["id"]
+        saved_obj = ProductImage.objects.get(pk=image_id)
+        with Image.open(saved_obj.image.path) as saved_img:
+            self.assertEqual(len(saved_img.getexif()), 0)
+            self.assertEqual(saved_img.size, (480, 640))
+
         mock_post.assert_called_once()
         call_args, call_kwargs = mock_post.call_args
         self.assertTrue(call_args[0].endswith("/api/v1/image-search/upload"))
+        self.assertEqual(call_kwargs["timeout"], (5.0, 35.0))
         self.assertEqual(
             call_kwargs["data"],
             {
@@ -207,6 +232,10 @@ class AIGatewayAndImageSearchTests(APITestCase):
                 "product_id": str(self.active_product_1.id),
             },
         )
+        sent_bytes = call_kwargs["files"]["image"][1]
+        with Image.open(io.BytesIO(sent_bytes)) as sent_img:
+            self.assertEqual(len(sent_img.getexif()), 0)
+            self.assertEqual(sent_img.size, (480, 640))
 
         detail_url = reverse(
             "product-image-detail",
@@ -215,9 +244,19 @@ class AIGatewayAndImageSearchTests(APITestCase):
                 "image_id": image_id,
             },
         )
+        replace_resp = self.client.patch(
+            detail_url,
+            {"image": _make_image_file("dish2.jpg", size=(500, 400))},
+            format="multipart",
+        )
+        self.assertEqual(replace_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(replace_resp.data["ai_indexed"])
+        self.assertEqual(mock_delete.call_count, 1)
+        self.assertEqual(mock_post.call_count, 2)
+
         del_api_resp = self.client.delete(detail_url)
         self.assertEqual(del_api_resp.status_code, status.HTTP_204_NO_CONTENT)
-        mock_delete.assert_called_once()
+        self.assertEqual(mock_delete.call_count, 2)
         self.assertTrue(
             mock_delete.call_args[0][0].endswith(
                 f"/api/v1/image-search/images/{image_id}"
@@ -252,14 +291,18 @@ class AIGatewayAndImageSearchTests(APITestCase):
             ProductImage.objects.filter(pk=resp.data["id"]).exists()
         )
 
+    @patch("catalog.ai_gateway.requests.post")
     @patch("catalog.ai_gateway.requests.delete")
-    def test_archiving_product_deletes_all_its_image_vectors(
+    def test_archiving_and_reactivating_product_syncs_image_vectors(
         self,
         mock_delete,
+        mock_post,
     ):
-        del_resp = MagicMock()
-        del_resp.status_code = 200
-        mock_delete.return_value = del_resp
+        ok_resp = MagicMock()
+        ok_resp.status_code = 200
+        ok_resp.json.return_value = {"status": "ok"}
+        mock_delete.return_value = ok_resp
+        mock_post.return_value = ok_resp
 
         img1 = ProductImage.objects.create(
             product=self.active_product_1,
@@ -273,11 +316,11 @@ class AIGatewayAndImageSearchTests(APITestCase):
         )
 
         self.client.force_authenticate(user=self.owner)
-        archive_url = reverse(
+        detail_url = reverse(
             "product-detail",
             kwargs={"product_id": self.active_product_1.id},
         )
-        resp = self.client.delete(archive_url)
+        resp = self.client.delete(detail_url)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(
             resp.data["availability_status"],
@@ -299,8 +342,16 @@ class AIGatewayAndImageSearchTests(APITestCase):
             )
         )
 
+        reactivate_resp = self.client.patch(
+            detail_url,
+            {"availability_status": "active", "is_active": True},
+            format="json",
+        )
+        self.assertEqual(reactivate_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(mock_post.call_count, 2)
+
     @patch("catalog.ai_gateway.requests.post")
-    def test_image_search_deduplicates_filters_hidden_and_orders_by_score(
+    def test_image_search_strips_exif_deduplicates_filters_hidden_and_orders(
         self,
         mock_post,
     ):
@@ -384,12 +435,24 @@ class AIGatewayAndImageSearchTests(APITestCase):
         url = reverse("product-image-search")
         resp = self.client.post(
             url,
-            {"image": _make_image_file("query.jpg")},
+            {
+                "image": _make_image_file(
+                    "query.jpg",
+                    size=(700, 500),
+                    with_exif=True,
+                )
+            },
             format="multipart",
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data["count"], 2)
 
+        sent_query_bytes = mock_post.call_args[1]["files"]["image"][1]
+        with Image.open(io.BytesIO(sent_query_bytes)) as sent_query_img:
+            self.assertEqual(len(sent_query_img.getexif()), 0)
+            self.assertEqual(sent_query_img.size, (500, 700))
+
+        self.assertEqual(mock_post.call_args[1]["timeout"], (5.0, 35.0))
         results = resp.data["results"]
         self.assertEqual(
             [item["id"] for item in results],

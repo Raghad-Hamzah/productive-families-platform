@@ -12,7 +12,7 @@ from stores.models import Store
 
 from .models import Category, Product, ProductImage
 from .permissions import can_manage_store_products
-from .thumbnails import generate_product_thumbnail
+from .thumbnails import generate_product_thumbnail, sanitize_product_image
 
 FORBIDDEN_CATEGORY_FIELDS = {"store", "store_id"}
 FORBIDDEN_PRODUCT_FIELDS = {
@@ -437,8 +437,8 @@ class ProductImageCreateSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         product = self.context["product"]
-        image_file = validated_data["image"]
-        thumbnail_file = generate_product_thumbnail(image_file)
+        clean_image = sanitize_product_image(validated_data["image"])
+        thumbnail_file = generate_product_thumbnail(clean_image)
         is_primary = validated_data.get("is_primary", False)
 
         with transaction.atomic():
@@ -450,7 +450,7 @@ class ProductImageCreateSerializer(serializers.Serializer):
 
             return ProductImage.objects.create(
                 product=product,
-                image=image_file,
+                image=clean_image,
                 thumbnail=thumbnail_file,
                 is_primary=is_primary,
                 alt_text=validated_data.get("alt_text", ""),
@@ -491,9 +491,9 @@ class ProductImageUpdateSerializer(serializers.Serializer):
                 ).exclude(pk=instance.pk).update(is_primary=False)
 
             if "image" in validated_data:
-                new_image = validated_data["image"]
-                instance.image = new_image
-                instance.thumbnail = generate_product_thumbnail(new_image)
+                clean_image = sanitize_product_image(validated_data["image"])
+                instance.image = clean_image
+                instance.thumbnail = generate_product_thumbnail(clean_image)
 
             for field in ("is_primary", "alt_text", "display_order"):
                 if field in validated_data:

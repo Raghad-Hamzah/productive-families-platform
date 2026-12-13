@@ -43,6 +43,7 @@ from .serializers import (
     ProductSerializer,
     ProductUpdateSerializer,
 )
+from .thumbnails import sanitize_product_image
 
 
 def _require_manage_products_admin_with_2fa(request):
@@ -662,6 +663,7 @@ class ProductImageDetailUpdateDeleteView(APIView):
             context={"request": request},
         ).data
         if image_replaced:
+            try_delete_product_image_vector(updated_image.id)
             ai_indexed, ai_index_warning = try_index_product_image(
                 updated_image
             )
@@ -828,11 +830,13 @@ class ImageSearchView(APIView):
         serializer = ImageSearchRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        image_file = serializer.validated_data["image"]
+        clean_query_image = sanitize_product_image(
+            serializer.validated_data["image"]
+        )
         score_threshold = serializer.validated_data.get("score_threshold")
 
         raw_matches = search_similar_product_images(
-            image_file=image_file,
+            image_file=clean_query_image,
             top_k=20,
             score_threshold=score_threshold,
         )
