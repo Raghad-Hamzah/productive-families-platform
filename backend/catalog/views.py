@@ -1,7 +1,7 @@
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Case, IntegerField, Q, Value, When
+from django.db.models import Case, Exists, IntegerField, OuterRef, Q, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -84,6 +84,27 @@ def _sync_product_vectors_after_update(
     elif was_hidden and not is_now_hidden:
         for img in updated_product.images.all():
             try_index_product_image(img)
+
+
+def _search_eligible_products_queryset():
+    has_primary_image = Exists(
+        ProductImage.objects.filter(
+            product_id=OuterRef("pk"),
+            is_primary=True,
+        )
+    )
+    return (
+        Product.objects.filter(
+            has_primary_image,
+            store__status=Store.Status.APPROVED,
+            store__is_active=True,
+            category__is_active=True,
+            is_active=True,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+        )
+        .select_related("store__district__governorate", "category")
+        .prefetch_related("images")
+    )
 
 
 def _parse_decimal_query_param(request, param_name):
@@ -686,17 +707,7 @@ class ProductSearchView(generics.ListAPIView):
     serializer_class = ProductSerializer
 
     def get_queryset(self):
-        queryset = (
-            Product.objects.filter(
-                store__status=Store.Status.APPROVED,
-                store__is_active=True,
-                category__is_active=True,
-                is_active=True,
-                availability_status=Product.AvailabilityStatus.ACTIVE,
-            )
-            .select_related("store__district__governorate", "category")
-            .prefetch_related("images")
-        )
+        queryset = _search_eligible_products_queryset()
 
         query_text = (
             self.request.query_params.get("q")
@@ -848,17 +859,8 @@ class ImageSearchView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        products = (
-            Product.objects.filter(
-                id__in=ordered_product_ids,
-                store__status=Store.Status.APPROVED,
-                store__is_active=True,
-                category__is_active=True,
-                is_active=True,
-                availability_status=Product.AvailabilityStatus.ACTIVE,
-            )
-            .select_related("store__district__governorate", "category")
-            .prefetch_related("images")
+        products = _search_eligible_products_queryset().filter(
+            id__in=ordered_product_ids
         )
         product_map = {product.id: product for product in products}
 

@@ -101,6 +101,16 @@ class AIGatewayAndImageSearchTests(APITestCase):
             availability_status=Product.AvailabilityStatus.ACTIVE,
             is_active=True,
         )
+        self.no_primary_product = Product.objects.create(
+            store=self.approved_store,
+            category=self.active_category,
+            name="منتج بدون صورة رئيسية",
+            price=Decimal("30.00"),
+            currency=Product.Currency.SAR,
+            quantity=5,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
         self.draft_product = Product.objects.create(
             store=self.approved_store,
             category=self.active_category,
@@ -226,11 +236,15 @@ class AIGatewayAndImageSearchTests(APITestCase):
             "product-image-list-create",
             kwargs={"product_id": self.active_product_1.id},
         )
-        resp = self.client.post(
-            upload_url,
-            {"image": _make_image_file("fallback.jpg"), "is_primary": "true"},
-            format="multipart",
-        )
+        with self.assertLogs("catalog.ai_gateway", level="WARNING"):
+            resp = self.client.post(
+                upload_url,
+                {
+                    "image": _make_image_file("fallback.jpg"),
+                    "is_primary": "true",
+                },
+                format="multipart",
+            )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertFalse(resp.data["ai_indexed"])
         self.assertTrue(bool(resp.data["ai_index_warning"]))
@@ -273,10 +287,16 @@ class AIGatewayAndImageSearchTests(APITestCase):
         called_urls = {call[0][0] for call in mock_delete.call_args_list}
         self.assertEqual(mock_delete.call_count, 2)
         self.assertTrue(
-            any(u.endswith(f"/api/v1/image-search/images/{img1.id}") for u in called_urls)
+            any(
+                u.endswith(f"/api/v1/image-search/images/{img1.id}")
+                for u in called_urls
+            )
         )
         self.assertTrue(
-            any(u.endswith(f"/api/v1/image-search/images/{img2.id}") for u in called_urls)
+            any(
+                u.endswith(f"/api/v1/image-search/images/{img2.id}")
+                for u in called_urls
+            )
         )
 
     @patch("catalog.ai_gateway.requests.post")
@@ -298,6 +318,11 @@ class AIGatewayAndImageSearchTests(APITestCase):
             product=self.active_product_2,
             image=_make_image_file("p2.jpg"),
             is_primary=True,
+        )
+        img_no_primary = ProductImage.objects.create(
+            product=self.no_primary_product,
+            image=_make_image_file("noprim.jpg"),
+            is_primary=False,
         )
 
         mock_resp = MagicMock()
@@ -322,6 +347,11 @@ class AIGatewayAndImageSearchTests(APITestCase):
                 "product_image_id": 9904,
                 "product_id": self.pending_store_product.id,
                 "score": 0.96,
+            },
+            {
+                "product_image_id": img_no_primary.id,
+                "product_id": self.no_primary_product.id,
+                "score": 0.955,
             },
             {
                 "product_image_id": 9905,

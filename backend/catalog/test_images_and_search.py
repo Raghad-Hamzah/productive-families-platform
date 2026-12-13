@@ -333,6 +333,13 @@ class ProductImageAPITests(APITestCase):
 
 class ProductSearchAPITests(APITestCase):
     def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.override = override_settings(
+            MEDIA_ROOT=f"{self.temp_dir}/media",
+            PRIVATE_MEDIA_ROOT=f"{self.temp_dir}/private_media",
+        )
+        self.override.enable()
+
         self.gov_ibb = Governorate.objects.create(name="إب", is_active=True)
         self.gov_sanaa = Governorate.objects.create(name="صنعاء", is_active=True)
 
@@ -412,6 +419,12 @@ class ProductSearchAPITests(APITestCase):
             availability_status=Product.AvailabilityStatus.ACTIVE,
             is_active=True,
         )
+        ProductImage.objects.create(
+            product=self.p_user_dist,
+            image=_make_image_file("u.jpg"),
+            is_primary=True,
+        )
+
         self.p_same_gov = Product.objects.create(
             store=self.store_same_gov,
             category=self.cat_food,
@@ -423,6 +436,12 @@ class ProductSearchAPITests(APITestCase):
             availability_status=Product.AvailabilityStatus.ACTIVE,
             is_active=True,
         )
+        ProductImage.objects.create(
+            product=self.p_same_gov,
+            image=_make_image_file("sg.jpg"),
+            is_primary=True,
+        )
+
         self.p_other_gov = Product.objects.create(
             store=self.store_other_gov,
             category=self.cat_crafts,
@@ -433,6 +452,27 @@ class ProductSearchAPITests(APITestCase):
             quantity=3,
             availability_status=Product.AvailabilityStatus.ACTIVE,
             is_active=True,
+        )
+        ProductImage.objects.create(
+            product=self.p_other_gov,
+            image=_make_image_file("og.jpg"),
+            is_primary=True,
+        )
+
+        self.p_no_primary = Product.objects.create(
+            store=self.store_user_dist,
+            category=self.cat_food,
+            name="عسل بدون صورة رئيسية",
+            price=Decimal("50.00"),
+            currency=Product.Currency.SAR,
+            quantity=4,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        ProductImage.objects.create(
+            product=self.p_no_primary,
+            image=_make_image_file("noprim.jpg"),
+            is_primary=False,
         )
 
         self.p_out_of_stock = Product.objects.create(
@@ -486,6 +526,10 @@ class ProductSearchAPITests(APITestCase):
             is_active=True,
         )
 
+    def tearDown(self):
+        self.override.disable()
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
     def test_search_only_returns_active_approved_products_and_supports_filters(self):
         url = reverse("product-search")
         resp = self.client.get(url)
@@ -495,6 +539,7 @@ class ProductSearchAPITests(APITestCase):
             ids,
             {self.p_user_dist.id, self.p_same_gov.id, self.p_other_gov.id},
         )
+        self.assertNotIn(self.p_no_primary.id, ids)
         self.assertNotIn(self.p_out_of_stock.id, ids)
         self.assertNotIn(self.p_draft.id, ids)
         self.assertNotIn(self.p_archived.id, ids)
