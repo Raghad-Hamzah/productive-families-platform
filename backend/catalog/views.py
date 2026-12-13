@@ -18,6 +18,11 @@ from security.permissions import has_admin_permission_with_2fa
 from stores.models import Store
 from stores.views import _parse_positive_int_query_param
 
+from .ai_gateway import (
+    search_similar_product_images,
+    try_delete_product_image_vector,
+    try_index_product_image,
+)
 from .models import Category, Product, ProductImage
 from .permissions import (
     can_manage_store_products,
@@ -27,11 +32,14 @@ from .permissions import (
 from .serializers import (
     CategorySerializer,
     CategoryWriteSerializer,
+    ImageSearchRequestSerializer,
+    ImageSearchResponseSerializer,
     ProductAdminModerationSerializer,
     ProductCreateSerializer,
     ProductImageCreateSerializer,
     ProductImageSerializer,
     ProductImageUpdateSerializer,
+    ProductImageUploadResponseSerializer,
     ProductSerializer,
     ProductUpdateSerializer,
 )
@@ -56,6 +64,26 @@ def _is_product_public(product):
             Product.AvailabilityStatus.OUT_OF_STOCK,
         }
     )
+
+
+def _is_product_hidden_from_ai(product):
+    return (
+        not product.is_active
+        or product.availability_status == Product.AvailabilityStatus.ARCHIVED
+    )
+
+
+def _sync_product_vectors_after_update(
+    updated_product,
+    was_hidden,
+):
+    is_now_hidden = _is_product_hidden_from_ai(updated_product)
+    if not was_hidden and is_now_hidden:
+        for img in updated_product.images.all():
+            try_delete_product_image_vector(img.id)
+    elif was_hidden and not is_now_hidden:
+        for img in updated_product.images.all():
+            try_index_product_image(img)
 
 
 def _parse_decimal_query_param(request, param_name):
@@ -382,6 +410,7 @@ class ProductDetailUpdateDeleteView(APIView):
     )
     def patch(self, request, product_id):
         product = self._get_product(product_id)
+        was_hidden = _is_product_hidden_from_ai(product)
 
         if can_manage_store_products(request.user, product.store):
             serializer = ProductUpdateSerializer(
@@ -391,6 +420,7 @@ class ProductDetailUpdateDeleteView(APIView):
             )
             serializer.is_valid(raise_exception=True)
             updated_product = serializer.save()
+            _sync_product_vectors_after_update(updated_product, was_hidden)
             return Response(
                 ProductSerializer(
                     updated_product,
@@ -428,6 +458,7 @@ class ProductDetailUpdateDeleteView(APIView):
                     request=request,
                 )
 
+            _sync_product_vectors_after_update(updated_product, was_hidden)
             return Response(
                 ProductSerializer(
                     updated_product,
@@ -440,7 +471,7 @@ class ProductDetailUpdateDeleteView(APIView):
 
     @extend_schema(
         tags=["Products"],
-        summary="أرشفة وتعطيل منتج بأمان (للمالك/الموظف المخول، أو للمشرف المخول + 2FA)",
+        summary="أرشفة وتعطيل منتج بأمان وحذف متجهات صوره من البحث بالصورة",
         responses={200: ProductSerializer},
     )
     def delete(self, request, product_id):
@@ -452,6 +483,8 @@ class ProductDetailUpdateDeleteView(APIView):
             raise PermissionDenied("ليس لديك صلاحية أرشفة هذا المنتج.")
 
         previous_status = product.availability_status
+        image_ids = list(product.images.values_list("id", flat=True))
+
         with transaction.atomic():
             product.availability_status = Product.AvailabilityStatus.ARCHIVED
             product.is_active = False
@@ -474,6 +507,9 @@ class ProductDetailUpdateDeleteView(APIView):
                     },
                     request=request,
                 )
+
+        for img_id in image_ids:
+            try_delete_product_image_vector(img_id)
 
         return Response(
             ProductSerializer(product, context={"request": request}).data,
@@ -533,9 +569,9 @@ class ProductImageListCreateView(generics.ListCreateAPIView):
 
     @extend_schema(
         tags=["Product Images"],
-        summary="رفع صورة منتج وتوليد صورة مصغرة تلقائياً (لمالك المتجر أو موظف manage_products)",
+        summary="رفع صورة منتج وتوليد صورة مصغرة وفهرستها في خدمة البحث بالصورة",
         request=ProductImageCreateSerializer,
-        responses={201: ProductImageSerializer},
+        responses={201: ProductImageUploadResponseSerializer},
     )
     def post(self, request, *args, **kwargs):
         product = self._get_product()
@@ -549,13 +585,15 @@ class ProductImageListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         product_image = serializer.save()
 
-        return Response(
-            ProductImageSerializer(
-                product_image,
-                context={"request": request},
-            ).data,
-            status=status.HTTP_201_CREATED,
-        )
+        ai_indexed, ai_index_warning = try_index_product_image(product_image)
+        payload = ProductImageSerializer(
+            product_image,
+            context={"request": request},
+        ).data
+        payload["ai_indexed"] = ai_indexed
+        payload["ai_index_warning"] = ai_index_warning
+
+        return Response(payload, status=status.HTTP_201_CREATED)
 
 
 class ProductImageDetailUpdateDeleteView(APIView):
@@ -581,7 +619,7 @@ class ProductImageDetailUpdateDeleteView(APIView):
         tags=["Product Images"],
         summary="تعديل صورة منتج أو استبدالها أو تعيينها كأساسية",
         request=ProductImageUpdateSerializer,
-        responses={200: ProductImageSerializer},
+        responses={200: ProductImageUploadResponseSerializer},
     )
     def patch(self, request, product_id, image_id):
         _, product_image = self._get_product_and_image(
@@ -595,19 +633,25 @@ class ProductImageDetailUpdateDeleteView(APIView):
             partial=True,
         )
         serializer.is_valid(raise_exception=True)
+        image_replaced = "image" in serializer.validated_data
         updated_image = serializer.save()
 
-        return Response(
-            ProductImageSerializer(
-                updated_image,
-                context={"request": request},
-            ).data,
-            status=status.HTTP_200_OK,
-        )
+        payload = ProductImageSerializer(
+            updated_image,
+            context={"request": request},
+        ).data
+        if image_replaced:
+            ai_indexed, ai_index_warning = try_index_product_image(
+                updated_image
+            )
+            payload["ai_indexed"] = ai_indexed
+            payload["ai_index_warning"] = ai_index_warning
+
+        return Response(payload, status=status.HTTP_200_OK)
 
     @extend_schema(
         tags=["Product Images"],
-        summary="حذف صورة منتج",
+        summary="حذف صورة منتج وإزالة متجهها من البحث بالصورة",
         responses={204: None},
     )
     def delete(self, request, product_id, image_id):
@@ -616,7 +660,9 @@ class ProductImageDetailUpdateDeleteView(APIView):
             product_id,
             image_id,
         )
+        deleted_image_id = product_image.id
         product_image.delete()
+        try_delete_product_image_vector(deleted_image_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -755,3 +801,86 @@ class ProductSearchView(generics.ListAPIView):
             ).order_by("geo_rank", "-created_at", "-id")
 
         return queryset.order_by("-created_at", "-id")
+
+
+class ImageSearchView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        tags=["Search"],
+        summary="البحث بالصورة عبر بوابة الذكاء الاصطناعي (التحقق من المنتجات الفعالة من PostgreSQL)",
+        request=ImageSearchRequestSerializer,
+        responses={200: ImageSearchResponseSerializer},
+    )
+    def post(self, request):
+        serializer = ImageSearchRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        image_file = serializer.validated_data["image"]
+        score_threshold = serializer.validated_data.get("score_threshold")
+
+        raw_matches = search_similar_product_images(
+            image_file=image_file,
+            top_k=20,
+            score_threshold=score_threshold,
+        )
+
+        best_by_product = {}
+        for item in raw_matches:
+            pid = item["product_id"]
+            existing = best_by_product.get(pid)
+            if (
+                existing is None
+                or item["similarity_score"] > existing["similarity_score"]
+            ):
+                best_by_product[pid] = item
+
+        ordered_product_ids = sorted(
+            best_by_product.keys(),
+            key=lambda pid: best_by_product[pid]["similarity_score"],
+            reverse=True,
+        )
+
+        if not ordered_product_ids:
+            return Response(
+                {"count": 0, "results": []},
+                status=status.HTTP_200_OK,
+            )
+
+        products = (
+            Product.objects.filter(
+                id__in=ordered_product_ids,
+                store__status=Store.Status.APPROVED,
+                store__is_active=True,
+                category__is_active=True,
+                is_active=True,
+                availability_status=Product.AvailabilityStatus.ACTIVE,
+            )
+            .select_related("store__district__governorate", "category")
+            .prefetch_related("images")
+        )
+        product_map = {product.id: product for product in products}
+
+        results = []
+        for pid in ordered_product_ids:
+            product = product_map.get(pid)
+            if product is None:
+                continue
+            item_data = ProductSerializer(
+                product,
+                context={"request": request},
+            ).data
+            item_data["similarity_score"] = round(
+                best_by_product[pid]["similarity_score"],
+                6,
+            )
+            item_data["matched_image_id"] = best_by_product[pid][
+                "matched_image_id"
+            ]
+            results.append(item_data)
+
+        return Response(
+            {"count": len(results), "results": results},
+            status=status.HTTP_200_OK,
+        )

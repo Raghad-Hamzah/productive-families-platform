@@ -402,6 +402,17 @@ class ProductImageSerializer(serializers.ModelSerializer):
         return _build_media_url(self.context.get("request"), obj.thumbnail)
 
 
+class ProductImageUploadResponseSerializer(ProductImageSerializer):
+    ai_indexed = serializers.BooleanField(required=False)
+    ai_index_warning = serializers.CharField(allow_null=True, required=False)
+
+    class Meta(ProductImageSerializer.Meta):
+        fields = ProductImageSerializer.Meta.fields + [
+            "ai_indexed",
+            "ai_index_warning",
+        ]
+
+
 class ProductImageCreateSerializer(serializers.Serializer):
     image = serializers.ImageField(validators=[validate_image_file])
     is_primary = serializers.BooleanField(required=False, default=False)
@@ -490,3 +501,32 @@ class ProductImageUpdateSerializer(serializers.Serializer):
 
             instance.save()
             return instance
+
+
+class ImageSearchRequestSerializer(serializers.Serializer):
+    image = serializers.ImageField(validators=[validate_image_file])
+    score_threshold = serializers.FloatField(
+        min_value=0.0,
+        max_value=1.0,
+        required=False,
+        allow_null=True,
+    )
+
+
+class ImageSearchResultItemSerializer(ProductSerializer):
+    similarity_score = serializers.FloatField(read_only=True)
+    matched_image_id = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta(ProductSerializer.Meta):
+        fields = ProductSerializer.Meta.fields + [
+            "similarity_score",
+            "matched_image_id",
+        ]
+
+
+class ImageSearchResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    results = ImageSearchResultItemSerializer(many=True)

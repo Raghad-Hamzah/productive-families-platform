@@ -1,8 +1,8 @@
-
 import io
 import shutil
 import tempfile
 from decimal import Decimal
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -49,6 +49,19 @@ class ProductImageAPITests(APITestCase):
             PRIVATE_MEDIA_ROOT=f"{self.temp_dir}/private_media",
         )
         self.override.enable()
+
+        post_patcher = patch("catalog.ai_gateway.requests.post")
+        delete_patcher = patch("catalog.ai_gateway.requests.delete")
+        self.mock_ai_post = post_patcher.start()
+        self.mock_ai_delete = delete_patcher.start()
+        self.addCleanup(post_patcher.stop)
+        self.addCleanup(delete_patcher.stop)
+
+        ok_resp = MagicMock()
+        ok_resp.status_code = 200
+        ok_resp.json.return_value = {"status": "ok"}
+        self.mock_ai_post.return_value = ok_resp
+        self.mock_ai_delete.return_value = ok_resp
 
         self.gov = Governorate.objects.create(name="إب", is_active=True)
         self.district = District.objects.create(

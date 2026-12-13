@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     CategoryDetailUpdateView,
     CategoryListCreateView,
+    ImageSearchView,
     MyProductsListView,
     ProductDetailUpdateDeleteView,
     ProductImageDetailUpdateDeleteView,
@@ -51,5 +52,10 @@ urlpatterns = [
         "search",
         ProductSearchView.as_view(),
         name="product-search",
+    ),
+    path(
+        "image-search",
+        ImageSearchView.as_view(),
+        name="product-image-search",
     ),
 ]
