@@ -1,16 +1,18 @@
 from decimal import Decimal
 
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 
 from accounts.serializers import _reject_forbidden_fields
 from config.exceptions import ConflictError
+from config.uploads import validate_image_file
 from stores.models import Store
 
-from .models import Category, Product
+from .models import Category, Product, ProductImage
 from .permissions import can_manage_store_products
+from .thumbnails import generate_product_thumbnail
 
 FORBIDDEN_CATEGORY_FIELDS = {"store", "store_id"}
 FORBIDDEN_PRODUCT_FIELDS = {
@@ -19,6 +21,13 @@ FORBIDDEN_PRODUCT_FIELDS = {
     "campaign",
     "campaign_id",
     "discount_percentage",
+}
+FORBIDDEN_PRODUCT_IMAGE_FIELDS = {
+    "embedding_id",
+    "embedding_vector",
+    "thumbnail",
+    "product",
+    "product_id",
 }
 
 
@@ -363,3 +372,121 @@ class ProductAdminModerationSerializer(serializers.Serializer):
             .prefetch_related("images")
             .get(pk=instance.pk)
         )
+
+
+class ProductImageSerializer(serializers.ModelSerializer):
+    product_id = serializers.IntegerField(read_only=True)
+    image = serializers.SerializerMethodField()
+    thumbnail = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProductImage
+        fields = [
+            "id",
+            "product_id",
+            "image",
+            "thumbnail",
+            "is_primary",
+            "alt_text",
+            "display_order",
+            "created_at",
+            "updated_at",
+        ]
+
+    @extend_schema_field(serializers.URLField())
+    def get_image(self, obj):
+        return _build_media_url(self.context.get("request"), obj.image)
+
+    @extend_schema_field(serializers.URLField(allow_null=True))
+    def get_thumbnail(self, obj):
+        return _build_media_url(self.context.get("request"), obj.thumbnail)
+
+
+class ProductImageCreateSerializer(serializers.Serializer):
+    image = serializers.ImageField(validators=[validate_image_file])
+    is_primary = serializers.BooleanField(required=False, default=False)
+    alt_text = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    display_order = serializers.IntegerField(
+        min_value=0,
+        required=False,
+        default=0,
+    )
+
+    def validate(self, attrs):
+        _reject_forbidden_fields(
+            self.initial_data,
+            FORBIDDEN_PRODUCT_IMAGE_FIELDS,
+        )
+        return attrs
+
+    def create(self, validated_data):
+        product = self.context["product"]
+        image_file = validated_data["image"]
+        thumbnail_file = generate_product_thumbnail(image_file)
+        is_primary = validated_data.get("is_primary", False)
+
+        with transaction.atomic():
+            if is_primary:
+                ProductImage.objects.filter(
+                    product=product,
+                    is_primary=True,
+                ).update(is_primary=False)
+
+            return ProductImage.objects.create(
+                product=product,
+                image=image_file,
+                thumbnail=thumbnail_file,
+                is_primary=is_primary,
+                alt_text=validated_data.get("alt_text", ""),
+                display_order=validated_data.get("display_order", 0),
+            )
+
+
+class ProductImageUpdateSerializer(serializers.Serializer):
+    image = serializers.ImageField(
+        validators=[validate_image_file],
+        required=False,
+    )
+    is_primary = serializers.BooleanField(required=False)
+    alt_text = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+    )
+    display_order = serializers.IntegerField(min_value=0, required=False)
+
+    def validate(self, attrs):
+        _reject_forbidden_fields(
+            self.initial_data,
+            FORBIDDEN_PRODUCT_IMAGE_FIELDS,
+        )
+        if not attrs:
+            raise serializers.ValidationError(
+                "يجب تحديد حقل واحد على الأقل للتعديل."
+            )
+        return attrs
+
+    def update(self, instance, validated_data):
+        with transaction.atomic():
+            if validated_data.get("is_primary") is True:
+                ProductImage.objects.filter(
+                    product=instance.product,
+                    is_primary=True,
+                ).exclude(pk=instance.pk).update(is_primary=False)
+
+            if "image" in validated_data:
+                new_image = validated_data["image"]
+                instance.image = new_image
+                instance.thumbnail = generate_product_thumbnail(new_image)
+
+            for field in ("is_primary", "alt_text", "display_order"):
+                if field in validated_data:
+                    setattr(instance, field, validated_data[field])
+
+            instance.save()
+            return instance

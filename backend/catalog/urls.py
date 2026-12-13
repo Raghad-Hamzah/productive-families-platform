@@ -5,7 +5,10 @@ from .views import (
     CategoryListCreateView,
     MyProductsListView,
     ProductDetailUpdateDeleteView,
+    ProductImageDetailUpdateDeleteView,
+    ProductImageListCreateView,
     ProductListCreateView,
+    ProductSearchView,
 )
 
 urlpatterns = [
@@ -33,5 +36,20 @@ urlpatterns = [
         "products/<int:product_id>",
         ProductDetailUpdateDeleteView.as_view(),
         name="product-detail",
+    ),
+    path(
+        "products/<int:product_id>/images",
+        ProductImageListCreateView.as_view(),
+        name="product-image-list-create",
+    ),
+    path(
+        "products/<int:product_id>/images/<int:image_id>",
+        ProductImageDetailUpdateDeleteView.as_view(),
+        name="product-image-detail",
+    ),
+    path(
+        "search",
+        ProductSearchView.as_view(),
+        name="product-search",
     ),
 ]

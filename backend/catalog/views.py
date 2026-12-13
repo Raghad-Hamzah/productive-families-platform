@@ -1,20 +1,24 @@
+from decimal import Decimal, InvalidOperation
+
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit.services import record_audit_log
+from locations.models import District
 from security.permissions import has_admin_permission_with_2fa
 from stores.models import Store
 from stores.views import _parse_positive_int_query_param
 
-from .models import Category, Product
+from .models import Category, Product, ProductImage
 from .permissions import (
     can_manage_store_products,
     get_manageable_product_store_ids,
@@ -25,6 +29,9 @@ from .serializers import (
     CategoryWriteSerializer,
     ProductAdminModerationSerializer,
     ProductCreateSerializer,
+    ProductImageCreateSerializer,
+    ProductImageSerializer,
+    ProductImageUpdateSerializer,
     ProductSerializer,
     ProductUpdateSerializer,
 )
@@ -49,6 +56,23 @@ def _is_product_public(product):
             Product.AvailabilityStatus.OUT_OF_STOCK,
         }
     )
+
+
+def _parse_decimal_query_param(request, param_name):
+    raw_value = request.query_params.get(param_name, "").strip()
+    if not raw_value:
+        return None
+    try:
+        parsed = Decimal(raw_value)
+    except InvalidOperation:
+        raise serializers.ValidationError(
+            {param_name: "يجب أن تكون قيمة السعر رقماً عشرياً صالحاً."}
+        )
+    if parsed < Decimal("0.00"):
+        raise serializers.ValidationError(
+            {param_name: "السعر يجب أن يكون أكبر من أو يساوي 0."}
+        )
+    return parsed
 
 
 def _apply_product_filters(queryset, request):
@@ -455,3 +479,279 @@ class ProductDetailUpdateDeleteView(APIView):
             ProductSerializer(product, context={"request": request}).data,
             status=status.HTTP_200_OK,
         )
+
+
+class ProductImageListCreateView(generics.ListCreateAPIView):
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticated()]
+        return [AllowAny()]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return ProductImageCreateSerializer
+        return ProductImageSerializer
+
+    def _get_product(self):
+        return get_object_or_404(
+            Product.objects.select_related(
+                "store__district__governorate",
+                "category",
+            ),
+            pk=self.kwargs["product_id"],
+        )
+
+    def get_queryset(self):
+        product = self._get_product()
+        if not _is_product_public(product):
+            can_manage = can_manage_store_products(
+                self.request.user,
+                product.store,
+            )
+            is_admin = has_admin_permission_with_2fa(
+                self.request,
+                "manage_products",
+            )
+            if not (can_manage or is_admin):
+                raise Http404("المنتج غير موجود.")
+
+        return ProductImage.objects.filter(product=product).order_by(
+            "-is_primary",
+            "display_order",
+            "id",
+        )
+
+    @extend_schema(
+        tags=["Product Images"],
+        summary="عرض صور المنتج",
+        responses={200: ProductImageSerializer(many=True)},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        tags=["Product Images"],
+        summary="رفع صورة منتج وتوليد صورة مصغرة تلقائياً (لمالك المتجر أو موظف manage_products)",
+        request=ProductImageCreateSerializer,
+        responses={201: ProductImageSerializer},
+    )
+    def post(self, request, *args, **kwargs):
+        product = self._get_product()
+        if not can_manage_store_products(request.user, product.store):
+            raise PermissionDenied("ليس لديك صلاحية إضافة صور لهذا المنتج.")
+
+        serializer = ProductImageCreateSerializer(
+            data=request.data,
+            context={"product": product, "request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        product_image = serializer.save()
+
+        return Response(
+            ProductImageSerializer(
+                product_image,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ProductImageDetailUpdateDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def _get_product_and_image(self, request, product_id, image_id):
+        product = get_object_or_404(
+            Product.objects.select_related("store", "category"),
+            pk=product_id,
+        )
+        if not can_manage_store_products(request.user, product.store):
+            raise PermissionDenied("ليس لديك صلاحية تعديل صور هذا المنتج.")
+
+        product_image = get_object_or_404(
+            ProductImage,
+            pk=image_id,
+            product=product,
+        )
+        return product, product_image
+
+    @extend_schema(
+        tags=["Product Images"],
+        summary="تعديل صورة منتج أو استبدالها أو تعيينها كأساسية",
+        request=ProductImageUpdateSerializer,
+        responses={200: ProductImageSerializer},
+    )
+    def patch(self, request, product_id, image_id):
+        _, product_image = self._get_product_and_image(
+            request,
+            product_id,
+            image_id,
+        )
+        serializer = ProductImageUpdateSerializer(
+            instance=product_image,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        updated_image = serializer.save()
+
+        return Response(
+            ProductImageSerializer(
+                updated_image,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        tags=["Product Images"],
+        summary="حذف صورة منتج",
+        responses={204: None},
+    )
+    def delete(self, request, product_id, image_id):
+        _, product_image = self._get_product_and_image(
+            request,
+            product_id,
+            image_id,
+        )
+        product_image.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema(
+    tags=["Search"],
+    summary="البحث النصي والفلترة والترتيب الجغرافي للمنتجات الفعالة",
+    parameters=[
+        OpenApiParameter(name="q", type=str, required=False),
+        OpenApiParameter(name="search", type=str, required=False),
+        OpenApiParameter(name="category_id", type=int, required=False),
+        OpenApiParameter(name="store_id", type=int, required=False),
+        OpenApiParameter(name="governorate_id", type=int, required=False),
+        OpenApiParameter(name="district_id", type=int, required=False),
+        OpenApiParameter(name="currency", type=str, required=False),
+        OpenApiParameter(name="min_price", type=str, required=False),
+        OpenApiParameter(name="max_price", type=str, required=False),
+    ],
+)
+class ProductSearchView(generics.ListAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = ProductSerializer
+
+    def get_queryset(self):
+        queryset = (
+            Product.objects.filter(
+                store__status=Store.Status.APPROVED,
+                store__is_active=True,
+                category__is_active=True,
+                is_active=True,
+                availability_status=Product.AvailabilityStatus.ACTIVE,
+            )
+            .select_related("store__district__governorate", "category")
+            .prefetch_related("images")
+        )
+
+        query_text = (
+            self.request.query_params.get("q")
+            or self.request.query_params.get("search")
+            or ""
+        ).strip()
+        if query_text:
+            queryset = queryset.filter(
+                Q(name__icontains=query_text)
+                | Q(description__icontains=query_text)
+            )
+
+        category_id = _parse_positive_int_query_param(
+            self.request,
+            "category_id",
+        )
+        if category_id is not None:
+            queryset = queryset.filter(category_id=category_id)
+
+        store_id = _parse_positive_int_query_param(self.request, "store_id")
+        if store_id is not None:
+            queryset = queryset.filter(store_id=store_id)
+
+        governorate_id = _parse_positive_int_query_param(
+            self.request,
+            "governorate_id",
+        )
+        if governorate_id is not None:
+            queryset = queryset.filter(
+                store__district__governorate_id=governorate_id
+            )
+
+        district_id = _parse_positive_int_query_param(
+            self.request,
+            "district_id",
+        )
+        if district_id is not None:
+            queryset = queryset.filter(store__district_id=district_id)
+
+        currency = self.request.query_params.get("currency", "").strip().upper()
+        if currency:
+            if currency not in set(Product.Currency.values):
+                raise serializers.ValidationError(
+                    {"currency": "العملة غير معتمدة. المسموح: SAR أو YER."}
+                )
+            queryset = queryset.filter(currency=currency)
+
+        min_price = _parse_decimal_query_param(self.request, "min_price")
+        max_price = _parse_decimal_query_param(self.request, "max_price")
+
+        if (min_price is not None or max_price is not None) and not currency:
+            raise serializers.ValidationError(
+                {
+                    "currency": (
+                        "يجب تحديد العملة (SAR أو YER) عند استخدام "
+                        "فلترة min_price أو max_price لمنع خلط العملات."
+                    )
+                }
+            )
+
+        if (
+            min_price is not None
+            and max_price is not None
+            and min_price > max_price
+        ):
+            raise serializers.ValidationError(
+                {
+                    "min_price": (
+                        "الحد الأدنى للسعر لا يمكن أن يكون أكبر من الحد الأعلى."
+                    )
+                }
+            )
+
+        if min_price is not None:
+            queryset = queryset.filter(price__gte=min_price)
+        if max_price is not None:
+            queryset = queryset.filter(price__lte=max_price)
+
+        user = self.request.user
+        if user and user.is_authenticated and user.district_id:
+            user_governorate_id = (
+                District.objects.filter(pk=user.district_id)
+                .values_list("governorate_id", flat=True)
+                .first()
+            )
+            when_clauses = [
+                When(store__district_id=user.district_id, then=Value(0)),
+            ]
+            if user_governorate_id is not None:
+                when_clauses.append(
+                    When(
+                        store__district__governorate_id=user_governorate_id,
+                        then=Value(1),
+                    )
+                )
+            return queryset.annotate(
+                geo_rank=Case(
+                    *when_clauses,
+                    default=Value(2),
+                    output_field=IntegerField(),
+                )
+            ).order_by("geo_rank", "-created_at", "-id")
+
+        return queryset.order_by("-created_at", "-id")
