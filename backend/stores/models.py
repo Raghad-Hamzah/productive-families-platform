@@ -1,8 +1,12 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
+from config.uploads import RandomUploadPath
 from locations.models import District
-from django.core.exceptions import ValidationError
+
+from .storage import PrivateMediaStorage
+
 
 class Store(models.Model):
     class Status(models.TextChoices):
@@ -18,8 +22,14 @@ class Store(models.Model):
     )
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
-    logo = models.ImageField(upload_to="stores/logos/", blank=True)
-    cover_image = models.ImageField(upload_to="stores/covers/", blank=True)
+    logo = models.ImageField(
+        upload_to=RandomUploadPath("stores/logos"),
+        blank=True,
+    )
+    cover_image = models.ImageField(
+        upload_to=RandomUploadPath("stores/covers"),
+        blank=True,
+    )
     district = models.ForeignKey(
         District,
         on_delete=models.PROTECT,
@@ -44,7 +54,6 @@ class Store(models.Model):
         return self.name
 
 
-
 class VerificationDocument(models.Model):
     class DocumentType(models.TextChoices):
         IDENTITY = "identity", "Identity"
@@ -66,7 +75,8 @@ class VerificationDocument(models.Model):
         choices=DocumentType.choices,
     )
     file = models.FileField(
-        upload_to="private/verification_documents/",
+        upload_to=RandomUploadPath("verification_documents"),
+        storage=PrivateMediaStorage(),
     )
     status = models.CharField(
         max_length=20,
@@ -133,7 +143,7 @@ class StoreEmployee(models.Model):
         choices=EmploymentStatus.choices,
         default=EmploymentStatus.PENDING,
     )
-    permissions = models.JSONField(default=list)
+    permissions = models.JSONField(default=list, blank=True)
     invited_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,

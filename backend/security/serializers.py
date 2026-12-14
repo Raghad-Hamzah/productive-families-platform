@@ -1,0 +1,182 @@
+
+from django.db import IntegrityError
+from rest_framework import serializers
+
+from accounts.models import User
+from accounts.serializers import (
+    UserSessionSerializer,
+    _reject_forbidden_fields,
+)
+from config.exceptions import ConflictError
+
+from .models import SupervisorPermission, TwoFactorChallenge
+
+
+class TwoFactorSetupResponseSerializer(serializers.Serializer):
+    method = serializers.CharField()
+    provisioning_uri = serializers.CharField()
+    manual_secret = serializers.CharField()
+    is_enabled = serializers.BooleanField()
+
+
+class TwoFactorCodeSerializer(serializers.Serializer):
+    code = serializers.CharField(min_length=6, max_length=6)
+
+    def validate_code(self, value):
+        cleaned = value.strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise serializers.ValidationError(
+                "يجب أن يتكون رمز التحقق من 6 أرقام."
+            )
+        return cleaned
+
+
+class TwoFactorEnableResponseSerializer(serializers.Serializer):
+    is_enabled = serializers.BooleanField()
+    admin_two_factor_verified = serializers.BooleanField()
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserSessionSerializer()
+
+
+class TwoFactorChallengeCreateSerializer(serializers.Serializer):
+    purpose = serializers.ChoiceField(
+        choices=TwoFactorChallenge.Purpose.choices,
+        required=False,
+        default=TwoFactorChallenge.Purpose.ADMIN_PANEL,
+    )
+
+
+class TwoFactorChallengeResponseSerializer(serializers.Serializer):
+    challenge_id = serializers.IntegerField()
+    purpose = serializers.CharField()
+    method = serializers.CharField()
+    expires_at = serializers.DateTimeField()
+
+
+class TwoFactorVerifySerializer(TwoFactorCodeSerializer):
+    challenge_id = serializers.IntegerField(min_value=1)
+
+
+class TwoFactorVerifyResponseSerializer(serializers.Serializer):
+    admin_two_factor_verified = serializers.BooleanField()
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserSessionSerializer()
+
+
+class SupervisorPermissionSerializer(serializers.ModelSerializer):
+    user_id = serializers.IntegerField(read_only=True)
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+    user_name = serializers.CharField(source="user.full_name", read_only=True)
+    granted_by_id = serializers.IntegerField(read_only=True)
+    granted_by_email = serializers.EmailField(
+        source="granted_by.email",
+        read_only=True,
+    )
+
+    class Meta:
+        model = SupervisorPermission
+        fields = [
+            "id",
+            "user_id",
+            "user_email",
+            "user_name",
+            "permission_code",
+            "granted_by_id",
+            "granted_by_email",
+            "is_active",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class SupervisorPermissionCreateSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField(min_value=1, required=False)
+    email = serializers.EmailField(required=False)
+    permission_code = serializers.ChoiceField(
+        choices=SupervisorPermission.PermissionCode.choices,
+    )
+    is_active = serializers.BooleanField(required=False, default=True)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate(self, attrs):
+        user_id = attrs.get("user_id")
+        email = attrs.get("email")
+
+        if user_id is None and not email:
+            raise serializers.ValidationError(
+                {"user_id": "يجب تحديد user_id أو email للمشرف."}
+            )
+
+        qs = User.objects.filter(is_active=True)
+        if user_id is not None and email:
+            target_user = qs.filter(pk=user_id, email=email).first()
+        elif user_id is not None:
+            target_user = qs.filter(pk=user_id).first()
+        else:
+            target_user = qs.filter(email=email).first()
+
+        if target_user is None:
+            raise serializers.ValidationError(
+                {"user_id": "المستخدم المحدد غير موجود أو غير فعّال."}
+            )
+
+        if target_user.is_superuser:
+            raise serializers.ValidationError(
+                {
+                    "user_id": (
+                        "المدير الرئيسي يملك كافة الصلاحيات ولا يحتاج لسجل SupervisorPermission."
+                    )
+                }
+            )
+
+        if SupervisorPermission.objects.filter(
+            user=target_user,
+            permission_code=attrs["permission_code"],
+        ).exists():
+            raise ConflictError(
+                {"permission_code": ["هذه الصلاحية ممنوحة لهذا المستخدم مسبقاً."]}
+            )
+
+        attrs["target_user"] = target_user
+        return attrs
+
+    def create(self, validated_data):
+        try:
+            permission = SupervisorPermission.objects.create(
+                user=validated_data["target_user"],
+                permission_code=validated_data["permission_code"],
+                granted_by=self.context["request"].user,
+                is_active=validated_data.get("is_active", True),
+            )
+        except IntegrityError as exc:
+            raise ConflictError(
+                {"permission_code": ["هذه الصلاحية ممنوحة لهذا المستخدم مسبقاً."]}
+            ) from exc
+
+        return SupervisorPermission.objects.select_related(
+            "user",
+            "granted_by",
+        ).get(pk=permission.pk)
+
+
+class SupervisorPermissionUpdateSerializer(serializers.Serializer):
+    is_active = serializers.BooleanField(required=True)
+
+    def validate(self, attrs):
+        _reject_forbidden_fields(
+            self.initial_data,
+            {"user", "user_id", "email", "permission_code", "granted_by", "granted_by_id"},
+        )
+        return attrs
+
+    def update(self, instance, validated_data):
+        instance.is_active = validated_data["is_active"]
+        instance.save(update_fields=["is_active", "updated_at"])
+        return SupervisorPermission.objects.select_related(
+            "user",
+            "granted_by",
+        ).get(pk=instance.pk)
