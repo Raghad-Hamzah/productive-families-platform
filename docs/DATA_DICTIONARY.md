@@ -170,7 +170,7 @@
 
 ## الحالة
 
-`Partially implemented`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -211,7 +211,7 @@
 
 ## الحالة
 
-`Partially implemented`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -246,8 +246,7 @@
 
 ## الحالة
 
-`Partially implemented`
-
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 ---
 
 # 4. Store — المتجر
@@ -306,7 +305,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -347,7 +346,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -404,7 +403,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -1406,7 +1405,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -1451,7 +1450,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -1486,8 +1485,7 @@
 
 ## الحالة
 
-`Planned`
-
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 ---
 
 # 30. AuditLog — سجل التدقيق
@@ -1546,7 +1544,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
