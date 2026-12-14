@@ -170,7 +170,7 @@
 
 ## الحالة
 
-`Partially implemented`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -211,7 +211,7 @@
 
 ## الحالة
 
-`Partially implemented`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -246,8 +246,7 @@
 
 ## الحالة
 
-`Partially implemented`
-
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 ---
 
 # 4. Store — المتجر
@@ -306,7 +305,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -347,7 +346,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -404,7 +403,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -1406,7 +1405,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -1451,7 +1450,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -1486,8 +1485,7 @@
 
 ## الحالة
 
-`Planned`
-
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 ---
 
 # 30. AuditLog — سجل التدقيق
@@ -1546,7 +1544,7 @@
 
 ## الحالة
 
-`Planned`
+Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ---
 
@@ -1699,53 +1697,3 @@ React
 إلا بعد تنفيذ الكود والاختبارات ودمجه في `main`.
 
 ---
-
-# توثيق QA للإصدار v0.2
-
-## نطاق التحقق
-
-تمت مراجعة عقود وتنفيذ مسارات الهوية والمواقع والمتاجر ووثائق التحقق والموظفين والمصادقة الثنائية وصلاحيات المشرفين ولوحة الإدارة.
-
-## أدلة Backend
-
-أكد PR #39 تنفيذ وتوثيق المسارات التالية تحت `/api/v1/`:
-
-- `POST /admin/2fa/setup`
-- `POST /admin/2fa/enable`
-- `POST /admin/2fa/challenge`
-- `POST /admin/2fa/verify`
-- `GET /admin/stores`
-- `POST /admin/stores/{id}/review`
-- `GET /admin/verification-documents`
-- `POST /admin/verification-documents/{id}/review`
-- `GET /admin/supervisor-permissions`
-- `POST /admin/supervisor-permissions`
-- `PATCH /admin/supervisor-permissions/{id}`
-- `GET /admin/audit-logs`
-
-يدعم إنشاء صلاحية المشرف استخدام `user_id` أو `email`. تستخدم الواجهة الأمامية `email`، وهو متوافق مع Backend.
-
-يفرض Backend كتابة `review_note` عند رفض المتجر أو وثيقة التحقق. كما يتطلب الوصول إلى عمليات الإدارة وجود الصلاحية الإدارية واجتياز 2FA.
-
-أكد Backend نجاح 108 اختبارًا، إضافة إلى نجاح فحص النظام وعدم وجود مشكلات في إعداد Django.
-
-## أدلة Frontend
-
-أكد PR #42 تنفيذ:
-
-- صفحة إعداد وتفعيل TOTP في `/admin/2fa`.
-- التحقق من تحدي 2FA قبل دخول لوحة الإدارة.
-- لوحة الإدارة في `/admin`.
-- مراجعة المتاجر ووثائق التحقق.
-- معاينة الوثائق المحمية.
-- إدارة صلاحيات المشرفين.
-- عرض سجل التدقيق.
-- حماية المسارات حسب الصلاحيات وحالة `adminTwoFactorVerified`.
-
-أكدت اختبارات الواجهة دورة 2FA، والتحقق من صلاحية `review_note` عند رفض المتجر أو الوثيقة، وعزل تبويبات الإدارة حسب الصلاحيات.
-
-## حالة التوثيق
-
-تبقى حالات الكيانات الأمنية في الأقسام السابقة `Planned` إلى أن تُدمج تغييرات Backend وFrontend والتوثيق في `main` وتنجح اختبارات الإغلاق النهائية.
-
-هذا القسم يوثق أدلة QA الحالية ولا يغيّر حالة الكيانات السابقة قبل الدمج النهائي.
