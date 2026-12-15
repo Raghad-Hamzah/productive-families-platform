@@ -1023,6 +1023,239 @@
           }
         }
       ]
+    },
+    {
+  "name": "v0.3 Catalog and Search",
+  "item": [
+    {
+      "name": "List Categories",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/categories"
+        }
+      }
+    },
+    {
+      "name": "Create Category",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"مخبوزات\",\n  \"description\": \"منتجات المخبوزات\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/categories"
+        },
+        "description": "يتطلب manage_products مع اجتياز 2FA وتسجيل AuditLog."
+      }
+    },
+    {
+      "name": "Update Category",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"مخبوزات منزلية\",\n  \"description\": \"وصف محدث\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/categories/{{category_id}}"
+        }
+      }
+    },
+    {
+      "name": "List Products",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products"
+        },
+        "description": "تعرض المنتجات التي تحقق شروط الظهور العامة."
+      }
+    },
+    {
+      "name": "Create Product",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"store_id\": {{store_id}},\n  \"category_id\": {{category_id}},\n  \"name\": \"كعك منزلي\",\n  \"description\": \"كعك طازج\",\n  \"price\": \"25.00\",\n  \"currency\": \"YER\",\n  \"quantity\": 10,\n  \"availability_status\": \"draft\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products"
+        },
+        "description": "يتطلب مالك المتجر أو موظفًا نشطًا بصلاحية manage_products."
+      }
+    },
+    {
+      "name": "List My Products",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/my"
+        }
+      }
+    },
+    {
+      "name": "Update Product",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"كعك منزلي فاخر\",\n  \"price\": \"30.00\",\n  \"currency\": \"YER\",\n  \"quantity\": 8,\n  \"availability_status\": \"active\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}"
+        }
+      }
+    },
+    {
+      "name": "Upload Product Image",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": ""
+            },
+            {
+              "key": "is_primary",
+              "value": "true",
+              "type": "text"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/images"
+        },
+        "description": "يقبل JPG وJPEG وPNG وWebP بحد أقصى 5MB."
+      }
+    },
+    {
+      "name": "Geographic Text Search",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/search?q=كعك&currency=YER"
+        },
+        "description": "يدعم ترتيب النتائج جغرافيًا ويمنع خلط SAR وYER دون تحديد العملة."
+      }
+    },
+    {
+      "name": "Image Search",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": ""
+            },
+            {
+              "key": "top_k",
+              "value": "20",
+              "type": "text"
+            },
+            {
+              "key": "score_threshold",
+              "value": "0.5",
+              "type": "text"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/image-search"
+        },
+        "description": "يعيد 503 أو 504 عند تعطل خدمة البحث بالصورة."
+      }
     }
+  ]
+}
   ]
 }
