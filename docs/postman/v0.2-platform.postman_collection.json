@@ -1254,7 +1254,132 @@
         },
         "description": "يعيد 503 أو 504 عند تعطل خدمة البحث بالصورة."
       }
-    }
+    },
+    {
+  "name": "Negative - Create Product Without Permission",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      },
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ],
+    "body": {
+      "mode": "raw",
+      "raw": "{\n  \"store_id\": {{store_id}},\n  \"category_id\": {{category_id}},\n  \"name\": \"اختبار دون صلاحية\",\n  \"price\": \"10.00\",\n  \"currency\": \"YER\",\n  \"quantity\": 1\n}",
+      "options": {
+        "raw": {
+          "language": "json"
+        }
+      }
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/products"
+    },
+    "description": "النتيجة المتوقعة: 403 Forbidden."
+  }
+},
+    {
+  "name": "Negative - Upload Image Over 5MB",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      }
+    ],
+    "body": {
+      "mode": "formdata",
+      "formdata": [
+        {
+          "key": "image",
+          "type": "file",
+          "src": "oversize-image.jpg"
+        },
+        {
+          "key": "is_primary",
+          "value": "false",
+          "type": "text"
+        }
+      ]
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/products/{{product_id}}/images"
+    },
+    "description": "النتيجة المتوقعة: رفض الطلب لأن حجم الصورة أكبر من 5MB."
+  }
+},
+    {
+  "name": "Negative - Unsupported Currency",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      },
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ],
+    "body": {
+      "mode": "raw",
+      "raw": "{\n  \"store_id\": {{store_id}},\n  \"category_id\": {{category_id}},\n  \"name\": \"اختبار عملة غير مدعومة\",\n  \"price\": \"10.00\",\n  \"currency\": \"USD\",\n  \"quantity\": 1\n}",
+      "options": {
+        "raw": {
+          "language": "json"
+        }
+      }
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/products"
+    },
+    "description": "النتيجة المتوقعة: 400 Bad Request لأن العملات المدعومة هي SAR وYER فقط."
+  }
+},
+    {
+  "name": "Negative - Image Search Without File",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      }
+    ],
+    "body": {
+      "mode": "formdata",
+      "formdata": []
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/image-search"
+    },
+    "description": "النتيجة المتوقعة: 400 Bad Request لعدم إرسال ملف الصورة."
+  }
+},
+    {
+  "name": "Negative - Product Not Found",
+  "request": {
+    "method": "GET",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      }
+    ],
+    "url": {
+      "raw": "{{base_url}}/api/v1/products/999999999"
+    },
+    "description": "النتيجة المتوقعة: 404 Not Found."
+  }
+}
   ]
 }
   ]
