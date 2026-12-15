@@ -261,6 +261,11 @@ describe('Auth pages (Register, Login, Profile)', () => {
 
     renderApp('/profile');
 
+    const editTrigger = await screen.findByRole('button', {
+      name: 'تعديل بيانات الحساب',
+    });
+    fireEvent.click(editTrigger);
+
     const nameInput = await screen.findByLabelText('الاسم الكامل');
     await waitFor(() => {
       expect(screen.getByRole('option', { name: 'المشنة' })).toBeTruthy();

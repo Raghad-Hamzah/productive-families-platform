@@ -25,7 +25,9 @@ export type CreateStorePayload = {
   cover_image?: File | null;
 };
 
-export type UpdateStorePayload = Partial<CreateStorePayload>;
+export type UpdateStorePayload = Partial<CreateStorePayload> & {
+  is_active?: boolean;
+};
 
 type RawStoreRecord = {
   id?: unknown;
@@ -172,6 +174,9 @@ function buildStoreRequestBody(payload: UpdateStorePayload): BodyInit {
     if (payload.address !== undefined) {
       formData.append('address', payload.address.trim());
     }
+    if (payload.is_active !== undefined) {
+      formData.append('is_active', String(payload.is_active));
+    }
     if (payload.logo) {
       formData.append('logo', payload.logo);
     }
@@ -194,6 +199,9 @@ function buildStoreRequestBody(payload: UpdateStorePayload): BodyInit {
   }
   if (payload.address !== undefined) {
     jsonBody.address = payload.address.trim();
+  }
+  if (payload.is_active !== undefined) {
+    jsonBody.is_active = payload.is_active;
   }
 
   return JSON.stringify(jsonBody);

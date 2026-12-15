@@ -11,14 +11,32 @@
   border: 0;
 }
 
-.app-shell.is-home-page {
+.app-shell.nataj-public-shell {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   background-color: #fdf9f3;
   color: #1c1c18;
   font-family: 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+}
+
+.app-content.nataj-page-content {
+  width: min(1140px, 100% - 2rem);
+  margin: 0 auto;
+  padding: 1.5rem 0 3rem;
+  flex: 1;
+}
+
+.is-blurred-under-modal {
+  filter: blur(4px);
+  transform: scale(1.008);
+  pointer-events: none;
+  user-select: none;
+}
+
+.nataj-logout-btn {
+  margin-inline-start: 0.35rem;
+  font-size: 0.85rem;
 }
 
 /* Top Navigation Bar */

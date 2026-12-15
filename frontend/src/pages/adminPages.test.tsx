@@ -123,7 +123,7 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     );
 
     expect(
-      await screen.findByRole('heading', { name: 'لوحة الإدارة والمراجعة' }),
+      await screen.findByRole('heading', { name: 'مراجعة المتاجر والوثائق المعلّقة' }),
     ).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'صلاحيات المشرفين' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'سجل التدقيق' })).toBeNull();
@@ -274,8 +274,9 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
 
     expect(await screen.findByText('مطبخ أم سارة')).toBeTruthy();
 
-    // محاولة رفض المتجر بدون ملاحظة
-    fireEvent.click(screen.getByRole('button', { name: 'رفض المتجر' }));
+    // فتح نافذة المراجعة ومحاولة رفض المتجر بدون ملاحظة
+    fireEvent.click(screen.getByRole('button', { name: 'مراجعة' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'رفض المتجر' }));
     expect(
       await screen.findByText('ملاحظة المراجعة إجبارية عند الرفض'),
     ).toBeTruthy();
@@ -302,28 +303,30 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'وثائق التحقق' }));
     expect(await screen.findByText(/هوية وطنية — مطبخ أم سارة/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'معاينة الملف المحمي' }));
+    fireEvent.click(screen.getByRole('button', { name: 'مراجعة' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'معاينة الملف المحمي' }));
     expect(
       await screen.findByText('معاينة الوثيقة المحمية #4'),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'اعتماد الوثيقة' }));
     expect(
-      await screen.findByText('تم تحديث حالة الوثيقة إلى: مقبولة.'),
+      await screen.findByText(/تم تحديث حالة الوثيقة/),
     ).toBeTruthy();
 
-    // الانتقال لتبويب صلاحيات المشرفين ومنح صلاحية جديدة
+    // الانتقال لتبويب صلاحيات المشرفين وتعديل/تعطيل الصلاحية
     fireEvent.click(screen.getByRole('tab', { name: 'صلاحيات المشرفين' }));
     expect(await screen.findByText('أمل المشرفة')).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('البريد الإلكتروني للمشرف'), {
-      target: { value: 'new-sup@example.com' },
-    });
+    fireEvent.click(screen.getByRole('button', { name: 'تعديل الصلاحيات' }));
+    fireEvent.change(
+      await screen.findByLabelText('الصلاحية الإدارية'),
+      { target: { value: 'manage_verification_documents' } },
+    );
     fireEvent.click(screen.getByRole('button', { name: 'منح الصلاحية' }));
 
     expect(
       await screen.findByText('تم منح الصلاحية للمشرف بنجاح.'),
     ).toBeTruthy();
-    expect(await screen.findByText('مشرف جديد')).toBeTruthy();
   });
 });

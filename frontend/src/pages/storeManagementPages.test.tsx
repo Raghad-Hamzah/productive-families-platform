@@ -210,14 +210,16 @@ describe('Store management & employee invitations pages', () => {
 
     expect(await screen.findByText('لوحة المتجر: مطبخ أم سارة')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'وثائق التحقق' }));
-    expect(await screen.findByText('ملاحظة المراجع: الصورة غير واضحة')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'وثائق التحقق' }));
+    fireEvent.click(await screen.findByRole('tab', { name: /الوثائق المرفوضة/ }));
+    expect(await screen.findByText('ملاحظة المراجعة: الصورة غير واضحة')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'معاينة الوثيقة المحمية' }));
+    fireEvent.click(screen.getByRole('button', { name: 'معاينة الوثيقة' }));
     expect(
       await screen.findByText('معاينة الوثيقة المحمية #4'),
     ).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('button', { name: 'رفع وثيقة تحقق' }));
     const fileInput = screen.getByLabelText('ملف الوثيقة');
     const pdfFile = new File(['%PDF-1.4'], 'license.pdf', {
       type: 'application/pdf',
@@ -232,13 +234,20 @@ describe('Store management & employee invitations pages', () => {
       await screen.findByText('تم رفع وثيقة التحقق بنجاح وهي الآن قيد المراجعة.'),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'الموظفون' }));
-    expect(screen.queryByText('manage_employees')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'العودة' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'موظفو المتجر' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'إضافة موظف' }));
 
-    fireEvent.change(screen.getByLabelText('البريد الإلكتروني للموظف'), {
-      target: { value: 'worker@example.com' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال دعوة عمل' }));
+    expect(screen.queryByText('manage_employees')).toBeNull();
+    expect(screen.queryByText('حذف المتجر')).toBeNull();
+
+    fireEvent.change(
+      screen.getByLabelText('البريد الإلكتروني للموظف (مسجل مسبقًا)'),
+      {
+        target: { value: 'worker@example.com' },
+      },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال الدعوة' }));
 
     expect(
       await screen.findByText('تم إرسال دعوة العمل للموظف بنجاح.'),
@@ -315,8 +324,9 @@ describe('Store management & employee invitations pages', () => {
     expect(await screen.findByText('لوحة المتجر: لمّة للهدايا')).toBeTruthy();
     expect(await screen.findByText('صلاحياتي في هذا المتجر')).toBeTruthy();
     expect(screen.getByText('إدارة الطلبات')).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: 'الموظفون' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'وثائق التحقق' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'موظفو المتجر' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'وثائق التحقق' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'بيانات المتجر' })).toBeNull();
   });
 
   it('يعرض دعوات العمل للمستخدم ويتيح قبول الدعوة وتحديث الجلسة', async () => {
@@ -405,6 +415,95 @@ describe('Store management & employee invitations pages', () => {
     expect(
       await screen.findByText('تم قبول دعوة العمل في لمّة للهدايا بنجاح.'),
     ).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'فتح لوحة المتجر' })).toBeTruthy();
+    expect(
+      screen.getAllByRole('link', { name: 'فتح لوحة المتجر' }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('يتيح لمالك المتجر تعطيل المتجر مؤقتًا عبر نافذة التأكيد دون حذفه نهائيًا', async () => {
+    tokenStorage.setAccess('owner-token');
+    let patchBody: Record<string, unknown> | null = null;
+    let isActive = true;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+
+      if (url.endsWith('/api/v1/auth/me')) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 2,
+            email: 'owner@example.com',
+            full_name: 'أم سارة',
+            district_id: 10,
+            owned_stores: [{ id: 10, name: 'مطبخ أم سارة', status: 'approved', is_active: isActive }],
+            employee_stores: [],
+          }),
+        );
+      }
+
+      if (url.endsWith('/api/v1/stores/my')) {
+        return Promise.resolve(
+          jsonResponse([
+            {
+              id: 10,
+              owner_id: 2,
+              name: 'مطبخ أم سارة',
+              district_id: 10,
+              status: 'approved',
+              is_active: isActive,
+            },
+          ]),
+        );
+      }
+
+      if (url.endsWith('/api/v1/stores/10') && method === 'GET') {
+        return Promise.resolve(
+          jsonResponse({
+            id: 10,
+            owner_id: 2,
+            name: 'مطبخ أم سارة',
+            district_id: 10,
+            status: 'approved',
+            is_active: isActive,
+          }),
+        );
+      }
+
+      if (url.endsWith('/api/v1/stores/10') && method === 'PATCH') {
+        patchBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        isActive = Boolean(patchBody.is_active);
+        return Promise.resolve(
+          jsonResponse({
+            id: 10,
+            owner_id: 2,
+            name: 'مطبخ أم سارة',
+            district_id: 10,
+            status: 'approved',
+            is_active: isActive,
+          }),
+        );
+      }
+
+      return Promise.resolve(jsonResponse({}));
+    });
+
+    renderApp('/store/10');
+
+    expect(await screen.findByText('لوحة تحكم المتجر')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'حذف المتجر' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.getByText('تعطيل المتجر')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد التعطيل' }));
+
+    await waitFor(() => {
+      expect(patchBody).toEqual({ is_active: false });
+    });
+
+    expect(
+      await screen.findByText(/تم تعطيل المتجر وإخفاؤه مؤقتًا/),
+    ).toBeTruthy();
   });
 });

@@ -178,3 +178,1867 @@
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 0.75rem;
 }
+
+/* ===== Stitch Stage 3: Store Dashboard Menu, Details Edit, Employees, Documents & Employee Work ===== */
+.nataj-store-stage {
+  min-height: 100vh;
+  background-color: #faf5ee;
+  display: flex;
+  flex-direction: column;
+}
+
+.nataj-store-switcher-bar {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 1.25rem 0;
+}
+
+.nataj-store-switcher-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  background: rgba(253, 249, 243, 0.94);
+  border: 1px solid #dfd8ca;
+  color: #3e4f37;
+  font-weight: 700;
+  font-size: 0.95rem;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 5%);
+}
+
+.nataj-store-dash-inner {
+  max-width: 1120px;
+}
+
+.nataj-dash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nataj-dash-title-center {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.nataj-dash-title-center h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.35rem);
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-dash-store-meta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  color: #444840;
+  font-weight: 600;
+}
+
+.nataj-dash-header-spacer {
+  width: 3.5rem;
+  height: 3.5rem;
+  flex-shrink: 0;
+}
+
+.nataj-round-back-btn {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 999px;
+  background: #f5efe6;
+  border: 1px solid #dfd8ca;
+  color: #465f48;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgb(45 53 45 / 6%);
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.nataj-round-back-btn:hover {
+  background: #e5e8db;
+  transform: translateY(-1px);
+}
+
+.nataj-menu-card {
+  width: 100%;
+  border-radius: 1.5rem;
+  background: rgba(253, 249, 243, 0.96);
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 6px 22px rgb(45 53 45 / 5%);
+  overflow: hidden;
+}
+
+.nataj-menu-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.nataj-menu-row {
+  width: 100%;
+  padding: 1.35rem 1.75rem;
+  border: 0;
+  border-bottom: 1px solid rgba(223, 216, 202, 0.72);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: right;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.nataj-menu-row:last-child {
+  border-bottom: 0;
+}
+
+.nataj-menu-row:hover {
+  background: #f7f2ea;
+}
+
+.nataj-menu-row-main {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+}
+
+.nataj-menu-icon-badge {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 999px;
+  background: #e9ece2;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nataj-menu-row-label {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #1c1c18;
+}
+
+.nataj-menu-chevron {
+  color: #74786e;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Subpages Shared Header */
+.nataj-subpage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.nataj-subpage-title-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1 1 280px;
+}
+
+.nataj-subpage-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: #3e4f37;
+  flex-shrink: 0;
+}
+
+.nataj-subpage-heading h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.7vw, 2.15rem);
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-subpage-divider {
+  flex: 1;
+  height: 1px;
+  background: #c5c8b5;
+  min-width: 2.5rem;
+}
+
+.nataj-primary-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.8rem 1.65rem;
+  border-radius: 999px;
+  border: 0;
+  background: #465f48;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.05rem;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgb(62 79 55 / 16%);
+  transition: background-color 0.2s ease;
+}
+
+.nataj-primary-pill-btn:hover {
+  background: #3e4f37;
+}
+
+/* Store Edit Card */
+.nataj-edit-card {
+  border-radius: 1.5rem;
+  background: rgba(253, 249, 243, 0.96);
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 6px 22px rgb(45 53 45 / 5%);
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.nataj-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: stretch;
+}
+
+.nataj-photo-panel {
+  border-radius: 1.35rem;
+  background: rgba(244, 238, 227, 0.72);
+  border: 1px solid #dfd8ca;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.nataj-photo-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #3e4f37;
+}
+
+.nataj-photo-panel-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.nataj-photo-dropzone {
+  flex: 1;
+  border-radius: 1.2rem;
+  border: 2px dashed #c5c8b5;
+  background: rgba(253, 249, 243, 0.85);
+  padding: 1.35rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.nataj-photo-circle-wrap {
+  position: relative;
+  width: 11.5rem;
+  height: 11.5rem;
+  border-radius: 999px;
+  border: 2px solid #c5c8b5;
+  background: #eae5d6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nataj-photo-circle-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.nataj-photo-circle-fallback {
+  font-size: 3rem;
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-photo-edit-fab {
+  position: absolute;
+  bottom: 0.35rem;
+  left: 0.35rem;
+  width: 2.85rem;
+  height: 2.85rem;
+  border-radius: 999px;
+  border: 1px solid #dfd8ca;
+  background: #fdf9f3;
+  color: #465f48;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgb(45 53 45 / 12%);
+}
+
+.nataj-photo-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.7rem 1.45rem;
+  border-radius: 999px;
+  border: 1px solid #b8c2ac;
+  background: #e1e6d8;
+  color: #3e4f37;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-photo-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #5b6054;
+}
+
+.nataj-cover-upload-mini {
+  width: 100%;
+  border-top: 1px solid rgba(223, 216, 202, 0.7);
+  padding-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+}
+
+.nataj-cover-mini-label {
+  font-weight: 700;
+  color: #3e4f37;
+}
+
+.nataj-file-chip {
+  font-size: 0.82rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  background: #e9ece2;
+  color: #3e4f37;
+}
+
+.nataj-edit-fields-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.nataj-icon-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.nataj-icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 700;
+  font-size: 1.08rem;
+  color: #1c1c18;
+}
+
+.nataj-pill-input {
+  width: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #dfd8ca;
+  padding: 0.85rem 1.25rem;
+  font-size: 1rem;
+  color: #1c1c18;
+  font-family: inherit;
+}
+
+.nataj-pill-input:focus,
+.nataj-rounded-textarea:focus {
+  outline: none;
+  border-color: #465f48;
+  box-shadow: 0 0 0 2px rgba(70, 95, 72, 0.16);
+}
+
+.nataj-textarea-wrap {
+  position: relative;
+}
+
+.nataj-rounded-textarea {
+  width: 100%;
+  border-radius: 1.15rem;
+  background: #ffffff;
+  border: 1px solid #dfd8ca;
+  padding: 0.9rem 1.2rem 2.2rem;
+  font-size: 1rem;
+  color: #1c1c18;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.nataj-char-counter {
+  position: absolute;
+  bottom: 0.65rem;
+  left: 1.15rem;
+  font-size: 0.85rem;
+  color: #74786e;
+  font-variant-numeric: tabular-nums;
+}
+
+.nataj-edit-actions-bar {
+  padding-top: 1.1rem;
+  border-top: 1px solid rgba(223, 216, 202, 0.75);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nataj-save-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-width: 14rem;
+  padding: 0.9rem 2.2rem;
+  border-radius: 999px;
+  border: 0;
+  background: #465f48;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.nataj-save-primary-btn:hover {
+  background: #3e4f37;
+}
+
+.nataj-cancel-outline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 13rem;
+  padding: 0.9rem 2rem;
+  border-radius: 999px;
+  border: 2px solid #dfd8ca;
+  background: #ffffff;
+  color: #465f48;
+  font-weight: 700;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+/* Search Bar & Employees Table */
+.nataj-search-bar-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.nataj-search-pill {
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(253, 249, 243, 0.96);
+  border: 1px solid #dfd8ca;
+  padding: 0.9rem 1.4rem 0.9rem 3.25rem;
+  font-size: 1rem;
+  color: #1c1c18;
+  font-family: inherit;
+  box-shadow: 0 2px 10px rgb(45 53 45 / 4%);
+}
+
+.nataj-search-pill-icon {
+  position: absolute;
+  left: 1.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #74786e;
+  pointer-events: none;
+  display: inline-flex;
+}
+
+.nataj-table-card {
+  width: 100%;
+  border-radius: 1.4rem;
+  background: rgba(253, 249, 243, 0.96);
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 4px 18px rgb(45 53 45 / 5%);
+  overflow: hidden;
+  padding: 0.25rem;
+}
+
+.nataj-table-scroll {
+  overflow-x: auto;
+}
+
+.nataj-emp-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+}
+
+.nataj-emp-table thead tr {
+  background: #eceee6;
+  border-bottom: 1px solid #dfd8ca;
+}
+
+.nataj-emp-table th {
+  padding: 1rem 1.1rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #3e4f37;
+  white-space: nowrap;
+}
+
+.nataj-emp-table td {
+  padding: 1rem 1.1rem;
+  border-bottom: 1px solid rgba(223, 216, 202, 0.55);
+  vertical-align: middle;
+}
+
+.nataj-emp-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.nataj-emp-table .text-center {
+  text-align: center;
+}
+
+.nataj-emp-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.nataj-emp-name-cell span {
+  font-size: 0.84rem;
+  color: #6b7065;
+}
+
+.nataj-role-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.42rem 1rem;
+  border-radius: 999px;
+  background: #eae5d6;
+  color: #1c1c18;
+  font-weight: 700;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.nataj-perm-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.nataj-perm-all-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: #e1e6d8;
+  color: #3e4f37;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.nataj-perm-item-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.32rem 0.85rem;
+  border-radius: 999px;
+  background: #f5efe6;
+  border: 1px solid #dfd8ca;
+  color: #1c1c18;
+  font-size: 0.86rem;
+}
+
+.nataj-emp-actions-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+}
+
+.nataj-tune-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 1.05rem;
+  border-radius: 999px;
+  border: 0;
+  background: #e4e8dc;
+  color: #3e4f37;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nataj-tune-btn:hover:not(:disabled) {
+  background: #cfd7c1;
+}
+
+.nataj-trash-icon-btn {
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(186, 26, 26, 0.1);
+  color: #ba1a1a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nataj-trash-icon-btn:hover {
+  background: rgba(186, 26, 26, 0.18);
+}
+
+/* Modals & Confirm Dialogs */
+.nataj-confirm-dialog {
+  max-width: 520px;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.nataj-emp-modal {
+  max-width: 660px;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.nataj-confirm-dialog-head,
+.nataj-emp-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid rgba(223, 216, 202, 0.75);
+}
+
+.nataj-confirm-dialog-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.nataj-confirm-icon-badge {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 999px;
+  background: #e4e8dc;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nataj-confirm-dialog-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-confirm-dialog-desc {
+  margin: 0;
+  font-size: 1.02rem;
+  color: #444840;
+  line-height: 1.65;
+}
+
+.nataj-confirm-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-top: 0.4rem;
+}
+
+.nataj-confirm-btn-primary,
+.nataj-confirm-btn-cancel,
+.nataj-confirm-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.75rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.nataj-confirm-btn-primary {
+  border: 0;
+  background: #465f48;
+  color: #ffffff;
+}
+
+.nataj-confirm-btn-danger {
+  border: 0;
+  background: #ba1a1a;
+  color: #ffffff;
+}
+
+.nataj-confirm-btn-cancel {
+  border: 1px solid #dfd8ca;
+  background: #f5efe6;
+  color: #1c1c18;
+}
+
+.nataj-perms-box {
+  border-radius: 1.2rem;
+  background: rgba(244, 238, 227, 0.72);
+  border: 1px solid #dfd8ca;
+  padding: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.nataj-perms-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid rgba(223, 216, 202, 0.75);
+}
+
+.nataj-perms-box-title {
+  font-weight: 800;
+  color: #3e4f37;
+  font-size: 1.05rem;
+}
+
+.nataj-select-all-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 700;
+  color: #3e4f37;
+  cursor: pointer;
+}
+
+.nataj-perms-box-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.7rem;
+}
+
+.nataj-perm-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 0.9rem;
+  background: #ffffff;
+  border: 1px solid #dfd8ca;
+  cursor: pointer;
+  font-weight: 600;
+  color: #1c1c18;
+}
+
+.nataj-perm-tile input[type='checkbox'],
+.nataj-select-all-check input[type='checkbox'] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: #465f48;
+}
+
+/* Verification Documents Tabs & Cards */
+.nataj-docs-tabs-bar {
+  width: 100%;
+  border-radius: 1.25rem;
+  background: rgba(253, 249, 243, 0.96);
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 3px 12px rgb(45 53 45 / 4%);
+  padding: 0 1rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.nataj-doc-tab-btn {
+  padding: 1rem 0.5rem;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-weight: 700;
+  font-size: 1rem;
+  color: #5b6054;
+  cursor: pointer;
+}
+
+.nataj-doc-tab-btn.active {
+  border-bottom-color: #465f48;
+  color: #3e4f37;
+}
+
+.nataj-tab-count {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #e9ece2;
+  color: #3e4f37;
+  font-size: 0.82rem;
+}
+
+.nataj-docs-panel {
+  border-radius: 1.4rem;
+  background: rgba(253, 249, 243, 0.96);
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 4px 16px rgb(45 53 45 / 5%);
+  padding: 1.25rem;
+}
+
+.nataj-docs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.nataj-doc-item-card {
+  border-radius: 1.15rem;
+  background: #fdf9f3;
+  border: 1px solid #dfd8ca;
+  padding: 1rem 1.2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nataj-doc-item-main {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.nataj-doc-thumb-box {
+  width: 5.5rem;
+  height: 4.25rem;
+  border-radius: 0.9rem;
+  background: #f3ede3;
+  border: 1px solid #dfd8ca;
+  color: #465f48;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nataj-doc-item-info h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #1c1c18;
+}
+
+.nataj-doc-item-info p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #5b6054;
+}
+
+.nataj-doc-item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.nataj-doc-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #5b6054;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Employee Stores & Invitations */
+.nataj-emp-stores-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.nataj-pill-tabs-nav {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.nataj-pill-tab-btn {
+  padding: 0.7rem 1.55rem;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #5b6054;
+  cursor: pointer;
+}
+
+.nataj-pill-tab-btn.active {
+  background: #465f48;
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgb(62 79 55 / 16%);
+}
+
+.nataj-emp-cards-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.nataj-subfilter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.nataj-subfilter-chip {
+  padding: 0.45rem 1.1rem;
+  border-radius: 999px;
+  border: 1px solid #dfd8ca;
+  background: #fdf9f3;
+  color: #444840;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nataj-subfilter-chip.active {
+  background: #465f48;
+  border-color: #465f48;
+  color: #ffffff;
+}
+
+.nataj-work-card {
+  border-radius: 1.35rem;
+  background: rgba(253, 249, 243, 0.96);
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 4px 14px rgb(45 53 45 / 5%);
+  padding: 1.15rem 1.45rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nataj-work-card-main {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+}
+
+.nataj-work-avatar,
+.nataj-work-avatar-fallback {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 999px;
+  border: 1px solid #c5c8b5;
+  flex-shrink: 0;
+}
+
+.nataj-work-avatar {
+  object-fit: cover;
+}
+
+.nataj-work-avatar-fallback {
+  background: #e4e8dc;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.nataj-work-info h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-work-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.nataj-work-role-badge {
+  padding: 0.25rem 0.85rem;
+  border-radius: 999px;
+  background: #e4e8dc;
+  color: #3e4f37;
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+
+.nataj-work-desc {
+  margin: 0.25rem 0 0;
+  color: #5b6054;
+  font-size: 0.95rem;
+}
+
+.nataj-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.nataj-leave-work-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1.25rem;
+  border-radius: 999px;
+  border: 1px solid #dfd8ca;
+  background: #fdf9f3;
+  color: #1c1c18;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-leave-work-btn:hover {
+  background: rgba(186, 26, 26, 0.08);
+  color: #ba1a1a;
+  border-color: rgba(186, 26, 26, 0.28);
+}
+
+.nataj-invite-featured-card {
+  border-radius: 1.5rem;
+  background: rgba(253, 249, 243, 0.97);
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 6px 20px rgb(45 53 45 / 6%);
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+.nataj-invite-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+}
+
+.nataj-invite-hero h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-invite-hero p {
+  margin: 0;
+  color: #5b6054;
+  font-size: 1rem;
+}
+
+.nataj-invite-details-box {
+  position: relative;
+  padding-top: 0.95rem;
+}
+
+.nataj-invite-floating-tag {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 1.1rem;
+  margin-right: 1rem;
+  margin-bottom: -0.9rem;
+  border-radius: 999px;
+  background: #e4e8dc;
+  border: 1px solid #c5c8b5;
+  color: #3e4f37;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.nataj-invite-detail-rows {
+  border-radius: 1.25rem;
+  background: #fdf9f3;
+  border: 1px solid #dfd8ca;
+  overflow: hidden;
+}
+
+.nataj-invite-detail-row {
+  padding: 1.05rem 1.35rem;
+  border-bottom: 1px solid rgba(223, 216, 202, 0.65);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nataj-invite-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.nataj-invite-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #5b6054;
+  font-weight: 600;
+}
+
+.nataj-invite-decision-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.85rem;
+}
+
+.nataj-invite-reject-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1.85rem;
+  border-radius: 999px;
+  border: 2px solid #dfd8ca;
+  background: #fdf9f3;
+  color: #ba1a1a;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.nataj-invite-reject-btn:hover {
+  background: rgba(186, 26, 26, 0.08);
+}
+
+@media (max-width: 900px) {
+  .nataj-edit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .nataj-docs-tabs-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ===== Stitch Stage 4: Admin 2FA & Admin Dashboard Sidebar ===== */
+.nataj-2fa-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 1.25rem 2.5rem;
+}
+
+.nataj-2fa-page .nataj-corner-branch.top-left,
+.nataj-2fa-page .nataj-corner-branch.top-right {
+  top: 0;
+}
+
+.nataj-2fa-top-bar {
+  position: relative;
+  z-index: 20;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.5rem 0 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.nataj-2fa-main {
+  flex: 1;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.nataj-2fa-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1.15rem;
+}
+
+.nataj-2fa-emblem {
+  width: 18rem;
+  height: auto;
+}
+
+.nataj-2fa-stack h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.35rem);
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-2fa-subtitle {
+  margin: 0;
+  color: #5b6054;
+  font-size: 1.05rem;
+  line-height: 1.7;
+  max-width: 30rem;
+}
+
+.nataj-2fa-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+}
+
+.nataj-otp-grid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+
+.nataj-otp-box {
+  width: 3.6rem;
+  height: 4.2rem;
+  border-radius: 0.85rem;
+  background: rgba(253, 249, 243, 0.98);
+  border: 1px solid #dfd8ca;
+  text-align: center;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #1c1c18;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 5%);
+}
+
+.nataj-otp-box.filled,
+.nataj-otp-box:focus {
+  outline: none;
+  border: 2px solid #465f48;
+}
+
+.nataj-2fa-timer-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.nataj-2fa-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 800;
+  color: #3e4f37;
+  font-variant-numeric: tabular-nums;
+}
+
+.nataj-2fa-timer-note {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #5b6054;
+}
+
+.nataj-2fa-or-divider {
+  width: 100%;
+  max-width: 26rem;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  color: #5b6054;
+  font-size: 0.92rem;
+}
+
+.nataj-2fa-or-divider span:first-child,
+.nataj-2fa-or-divider span:last-child {
+  flex: 1;
+  height: 1px;
+  background: #dfd8ca;
+}
+
+.nataj-2fa-actions {
+  width: 100%;
+  max-width: 26rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.nataj-2fa-btn-full {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Admin Sidebar Shell */
+.nataj-admin-shell {
+  min-height: 100vh;
+  background: #faf5ee;
+  display: flex;
+}
+
+.nataj-admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  width: 268px;
+  flex-shrink: 0;
+  background: #fdf9f3;
+  border-left: 1px solid #dfd8ca;
+  padding: 1.5rem 1rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.nataj-admin-sidebar-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.nataj-admin-sidebar-brand {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 0.75rem;
+}
+
+.nataj-admin-sidebar-brand a {
+  text-decoration: none;
+}
+
+.nataj-admin-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.nataj-admin-side-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.95rem;
+  color: #444840;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.nataj-admin-side-link:hover:not(.disabled) {
+  background: #eceee6;
+  color: #3e4f37;
+}
+
+.nataj-admin-side-link.active {
+  background: #e1e6d8;
+  color: #3e4f37;
+}
+
+.nataj-admin-side-link.disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.nataj-admin-sidebar-footer {
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(223, 216, 202, 0.7);
+}
+
+.nataj-admin-logout-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.72rem 1rem;
+  border-radius: 0.95rem;
+  border: 1px solid #dfd8ca;
+  background: #f5efe6;
+  color: #444840;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-admin-logout-btn:hover {
+  background: rgba(186, 26, 26, 0.08);
+  color: #ba1a1a;
+}
+
+.nataj-admin-sidebar-leaf {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 11rem;
+  height: 11rem;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.nataj-admin-workspace {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.nataj-admin-topbar {
+  padding: 1rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.nataj-admin-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  color: #3e4f37;
+  font-weight: 700;
+}
+
+.nataj-admin-user-avatar {
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 999px;
+  background: #e1e6d8;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nataj-admin-main {
+  flex: 1;
+  padding: 0.5rem 2rem 2.5rem;
+  max-width: 1260px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.nataj-admin-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.nataj-admin-stitch-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+
+.nataj-admin-stitch-heading.centered {
+  justify-content: center;
+  text-align: center;
+}
+
+.nataj-admin-heading-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.nataj-admin-heading-icon {
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 0.9rem;
+  background: #e4e8dc;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nataj-admin-stitch-heading h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 2.7vw, 2.15rem);
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-admin-heading-sub {
+  margin: 0.25rem 0 0;
+  color: #5b6054;
+  font-size: 0.98rem;
+}
+
+.nataj-admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1rem;
+}
+
+.nataj-kpi-card {
+  border-radius: 1.25rem;
+  border: 1px solid #dfd8ca;
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1rem;
+  box-shadow: 0 3px 12px rgb(45 53 45 / 4%);
+}
+
+.nataj-kpi-card.nataj-kpi-sage {
+  background: #e9ede2;
+}
+
+.nataj-kpi-card.nataj-kpi-beige {
+  background: #f5efe6;
+}
+
+.nataj-kpi-corner-icon {
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 1rem;
+  background: rgba(253, 249, 243, 0.72);
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nataj-kpi-corner-icon.warm {
+  background: #fdf9f3;
+  color: #55674d;
+}
+
+.nataj-kpi-text {
+  text-align: center;
+  flex: 1;
+}
+
+.nataj-kpi-text strong {
+  display: block;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #1c1c18;
+  font-variant-numeric: tabular-nums;
+}
+
+.nataj-kpi-text span {
+  font-size: 0.95rem;
+  color: #444840;
+  font-weight: 700;
+}
+
+/* White Filter Strip (Pending Stores & Docs) */
+.nataj-admin-white-filters {
+  display: grid;
+  grid-template-columns: minmax(145px, auto) minmax(160px, auto) minmax(150px, auto) minmax(240px, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.nataj-white-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 999px;
+  padding: 0 1rem;
+  height: 3rem;
+  color: #3e4f37;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 4%);
+}
+
+.nataj-white-select-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0.5rem 0.25rem 0.5rem 1.4rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #1c1c18;
+  cursor: pointer;
+  width: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%233e4f37' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 0 center;
+}
+
+.nataj-white-select-pill:focus,
+.nataj-beige-select-pill:focus {
+  outline: none;
+}
+
+.nataj-white-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 999px;
+  padding: 0 1.2rem;
+  height: 3rem;
+  color: #74786e;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 4%);
+}
+
+.nataj-white-search-pill input,
+.nataj-beige-search-pill input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.96rem;
+  color: #1c1c18;
+}
+
+/* Beige Filter Strip (Supervisors 3 Organized Pills) */
+.nataj-admin-beige-filters {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) minmax(260px, 1.5fr);
+  gap: 0.85rem;
+  align-items: center;
+}
+
+.nataj-beige-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #f5efe6;
+  border: 1px solid #dfd8ca;
+  border-radius: 999px;
+  padding: 0 1.15rem;
+  height: 3.15rem;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 4%);
+}
+
+.nataj-beige-select-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0.55rem 0.25rem 0.55rem 1.5rem;
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #3e4f37;
+  cursor: pointer;
+  width: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%233e4f37' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: left 0 center;
+}
+
+.nataj-beige-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: #f5efe6;
+  border: 1px solid #dfd8ca;
+  border-radius: 999px;
+  padding: 0 1.25rem;
+  height: 3.15rem;
+  color: #5b6054;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 4%);
+}
+
+.nataj-inline-user-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #444840;
+  font-weight: 600;
+}
+
+.nataj-review-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 1.35rem;
+  border-radius: 999px;
+  border: 0;
+  background: #465f48;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nataj-review-pill-btn:hover {
+  background: #3e4f37;
+}
+
+.nataj-dot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.nataj-status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+
+.nataj-dot-status.active {
+  color: #3e4f37;
+}
+
+.nataj-dot-status.active .nataj-status-dot {
+  background: #465f48;
+}
+
+.nataj-dot-status.ended {
+  color: #6b7065;
+}
+
+.nataj-dot-status.ended .nataj-status-dot {
+  background: #8f9489;
+}
+
+.nataj-circle-soft-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1px solid #dfd8ca;
+  background: #f5efe6;
+  color: #465f48;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nataj-circle-soft-btn:hover:not(:disabled) {
+  background: #e1e6d8;
+}
+
+.nataj-table-count-footer {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #5b6054;
+}
+
+.nataj-admin-store-avatar,
+.nataj-admin-store-avatar-fallback {
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 999px;
+  border: 1px solid #c5c8b5;
+  flex-shrink: 0;
+}
+
+.nataj-admin-store-avatar {
+  object-fit: cover;
+}
+
+.nataj-admin-store-avatar-fallback {
+  background: #e4e8dc;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+}
+
+@media (max-width: 900px) {
+  .nataj-admin-shell {
+    flex-direction: column;
+  }
+
+  .nataj-admin-sidebar {
+    position: static;
+    height: auto;
+    width: 100%;
+    border-left: 0;
+    border-bottom: 1px solid #dfd8ca;
+  }
+
+  .nataj-admin-sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .nataj-admin-sidebar-leaf {
+    display: none;
+  }
+
+  .nataj-admin-white-filters,
+  .nataj-admin-beige-filters {
+    grid-template-columns: 1fr;
+  }
+}

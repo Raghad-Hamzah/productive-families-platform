@@ -53,7 +53,7 @@ describe('App routes', () => {
 
     expect(
       screen.getByRole('heading', {
-        name: 'إنشاء حساب جديد',
+        name: 'إنشاء حساب',
       }),
     ).toBeTruthy();
   });
