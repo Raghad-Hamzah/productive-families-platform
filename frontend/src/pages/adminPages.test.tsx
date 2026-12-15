@@ -149,6 +149,18 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
         status: 'pending',
         updated_at: '2026-12-08T00:00:00Z',
       },
+      {
+        id: 11,
+        owner_id: 5,
+        owner_name: 'ندى',
+        name: 'ورود الجوري',
+        description: 'تنسيق هدايا',
+        district_id: 10,
+        district_name: 'الظهار',
+        governorate_name: 'إب',
+        status: 'approved',
+        updated_at: '2026-12-08T00:00:00Z',
+      },
     ];
 
     let permissions = [
@@ -184,8 +196,13 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
           );
         }
 
-        if (url.includes('/api/v1/admin/stores?')) {
-          return Promise.resolve(jsonResponse(stores));
+        if (url.includes('/api/v1/admin/stores') && method === 'GET') {
+          const parsedUrl = new URL(url, 'http://localhost');
+          const status = parsedUrl.searchParams.get('status');
+          const filtered = status
+            ? stores.filter((item) => item.status === status)
+            : stores;
+          return Promise.resolve(jsonResponse(filtered));
         }
 
         if (url.endsWith('/api/v1/admin/stores/10/review') && method === 'POST') {
@@ -199,11 +216,12 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
               status: body.status,
               updated_at: '2026-12-08T01:00:00Z',
             },
+            ...stores.slice(1),
           ];
           return Promise.resolve(jsonResponse(stores[0]));
         }
 
-        if (url.includes('/api/v1/admin/verification-documents?')) {
+        if (url.includes('/api/v1/admin/verification-documents') && method === 'GET') {
           return Promise.resolve(
             jsonResponse([
               {
@@ -273,6 +291,11 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     renderApp('/admin');
 
     expect(await screen.findByText('مطبخ أم سارة')).toBeTruthy();
+    await waitFor(() => {
+      const kpiSection = screen.getByLabelText('ملخص الحالة الحية');
+      expect(kpiSection.textContent).toContain('1متجر معتمد');
+      expect(kpiSection.textContent).toContain('1متجر قيد المراجعة');
+    });
 
     // فتح نافذة المراجعة ومحاولة رفض المتجر بدون ملاحظة
     fireEvent.click(screen.getByRole('button', { name: 'مراجعة' }));
@@ -314,13 +337,17 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
       await screen.findByText(/تم تحديث حالة الوثيقة/),
     ).toBeTruthy();
 
-    // الانتقال لتبويب صلاحيات المشرفين وتعديل/تعطيل الصلاحية
+    // الانتقال لتبويب صلاحيات المشرفين وإضافة مشرف جديد بالبريد الإلكتروني
     fireEvent.click(screen.getByRole('tab', { name: 'صلاحيات المشرفين' }));
     expect(await screen.findByText('أمل المشرفة')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'تعديل الصلاحيات' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إضافة مشرف جديد' }));
     fireEvent.change(
-      await screen.findByLabelText('الصلاحية الإدارية'),
+      await screen.findByLabelText('البريد الإلكتروني للمشرف'),
+      { target: { value: 'new-sup@example.com' } },
+    );
+    fireEvent.change(
+      screen.getByLabelText('الصلاحية الإدارية'),
       { target: { value: 'manage_verification_documents' } },
     );
     fireEvent.click(screen.getByRole('button', { name: 'منح الصلاحية' }));
@@ -328,5 +355,6 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     expect(
       await screen.findByText('تم منح الصلاحية للمشرف بنجاح.'),
     ).toBeTruthy();
+    expect(await screen.findByText('مشرف جديد')).toBeTruthy();
   });
 });

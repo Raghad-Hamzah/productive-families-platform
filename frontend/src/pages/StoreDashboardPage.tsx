@@ -48,11 +48,15 @@ export function StoreDashboardPage() {
   const { activeStoreId, myStoresQuery, storeQuery, isOwner, employeeAccess } =
     useActiveStore();
 
-  const [featureNotice, setFeatureNotice] = useState<string | null>(null);
+  const [featureError, setFeatureError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [disableModalOpen, setDisableModalOpen] = useState(false);
   const [disableError, setDisableError] = useState<string | null>(null);
-  const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [infoDialog, setInfoDialog] = useState<{
+    title: string;
+    description: string;
+    icon: ReactNode;
+  } | null>(null);
 
   const toggleActiveMutation = useMutation({
     mutationFn: (nextActive: boolean) =>
@@ -86,7 +90,7 @@ export function StoreDashboardPage() {
   async function handleReactivateStore() {
     if (!activeStoreId) return;
     setStatusMessage(null);
-    setFeatureNotice(null);
+    setFeatureError(null);
 
     try {
       await toggleActiveMutation.mutateAsync(true);
@@ -99,7 +103,7 @@ export function StoreDashboardPage() {
       await refreshSession();
       setStatusMessage('تمت إعادة تفعيل المتجر بنجاح.');
     } catch (error) {
-      setFeatureNotice(
+      setFeatureError(
         extractSubmissionError(error, 'تعذر إعادة تفعيل المتجر حاليًا.').message,
       );
     }
@@ -159,14 +163,24 @@ export function StoreDashboardPage() {
       label: 'المنتجات',
       icon: <ShoppingBagIcon size={24} />,
       onSelect: () =>
-        setFeatureNotice('ميزة إدارة منتجات المتجر ستتوفر في الإصدار القادم v0.3.'),
+        setInfoDialog({
+          title: 'إدارة المنتجات',
+          icon: <ShoppingBagIcon size={22} />,
+          description:
+            'شاشة إضافة وتعديل منتجات المتجر ستتوفر في الإصدار القادم v0.3.',
+        }),
     },
     {
       id: 'offers',
       label: 'العروض',
       icon: <TagIcon size={24} />,
       onSelect: () =>
-        setFeatureNotice('ميزة العروض والتخفيضات ستتوفر في الإصدار v0.4.'),
+        setInfoDialog({
+          title: 'العروض والتخفيضات',
+          icon: <TagIcon size={22} />,
+          description:
+            'شاشة إنشاء وإدارة العروض والحملات الموسمية ستتوفر في الإصدار v0.4.',
+        }),
     },
     {
       id: 'details',
@@ -191,7 +205,12 @@ export function StoreDashboardPage() {
       label: 'نشاطات المتجر',
       icon: <BarChartIcon size={24} />,
       onSelect: () =>
-        setFeatureNotice('ميزة تقارير ونشاطات المتجر ستتوفر في الإصدار v0.4.'),
+        setInfoDialog({
+          title: 'نشاطات المتجر',
+          icon: <BarChartIcon size={22} />,
+          description:
+            'شاشة التقارير وإحصائيات المبيعات والتفاعل ستتوفر في الإصدار v0.4.',
+        }),
     },
     {
       id: 'disable',
@@ -206,7 +225,13 @@ export function StoreDashboardPage() {
       id: 'support',
       label: 'الدعم والمساعدة',
       icon: <SupportIcon size={24} />,
-      onSelect: () => setSupportModalOpen(true),
+      onSelect: () =>
+        setInfoDialog({
+          title: 'الدعم والمساعدة',
+          icon: <SupportIcon size={22} />,
+          description:
+            'لأي استفسارات حول توثيق المتجر أو الصلاحيات، يمكنك التواصل مع فريق دعم منصة نتاج عبر البريد support@nataj.local.',
+        }),
     },
   ];
 
@@ -269,16 +294,9 @@ export function StoreDashboardPage() {
           </div>
         ) : null}
 
-        {featureNotice ? (
-          <div className="form-banner-info" role="status">
-            <span>{featureNotice}</span>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => setFeatureNotice(null)}
-            >
-              إخفاء
-            </button>
+        {featureError ? (
+          <div className="form-banner-error" role="alert">
+            {featureError}
           </div>
         ) : null}
 
@@ -376,13 +394,13 @@ export function StoreDashboardPage() {
       />
 
       <ActionConfirmModal
-        isOpen={supportModalOpen}
-        title="الدعم والمساعدة"
-        icon={<SupportIcon size={22} />}
-        description="لأي استفسارات حول توثيق المتجر أو الصلاحيات، يمكنك التواصل مع فريق دعم منصة نتاج عبر البريد support@nataj.local."
+        isOpen={Boolean(infoDialog)}
+        title={infoDialog?.title ?? ''}
+        icon={infoDialog?.icon}
+        description={infoDialog?.description ?? ''}
         infoOnly
         cancelLabel="إغلاق"
-        onClose={() => setSupportModalOpen(false)}
+        onClose={() => setInfoDialog(null)}
       />
     </div>
   );

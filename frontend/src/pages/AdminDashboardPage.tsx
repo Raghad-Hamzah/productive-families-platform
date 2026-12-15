@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
+  AddCircleIcon,
   CalendarIcon,
   ChevronLeftIcon,
   ClipboardOrdersIcon,
@@ -518,8 +519,11 @@ export function AdminDashboardPage() {
   const [reviewingStore, setReviewingStore] = useState<StoreDetails | null>(null);
   const [reviewingDoc, setReviewingDoc] =
     useState<VerificationDocumentItem | null>(null);
-  const [editingSupervisor, setEditingSupervisor] =
-    useState<SupervisorPermissionItem | null>(null);
+  const [supervisorModal, setSupervisorModal] = useState<
+    | { mode: 'add' }
+    | { mode: 'edit'; supervisor: SupervisorPermissionItem }
+    | null
+  >(null);
   const [adminActionBanner, setAdminActionBanner] = useState<string | null>(
     null,
   );
@@ -528,16 +532,29 @@ export function AdminDashboardPage() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
 
+  const [supervisorEmail, setSupervisorEmail] = useState('');
   const [supervisorCode, setSupervisorCode] =
     useState<AdminPermissionCode>('manage_stores');
   const [permFieldErrors, setPermFieldErrors] = useState<FieldErrorMap>({});
   const [permError, setPermError] = useState<string | null>(null);
   const [permSuccess, setPermSuccess] = useState<string | null>(null);
 
+  const allStoresSummaryQuery = useQuery({
+    queryKey: ['admin', 'stores', 'summary-all'],
+    queryFn: () => listAdminStores(),
+    enabled: Boolean(user && canManageStores),
+  });
+
   const storesQuery = useQuery({
     queryKey: ['admin', 'stores', storeStatusFilter],
     queryFn: () => listAdminStores(storeStatusFilter || undefined),
     enabled: Boolean(user && canManageStores),
+  });
+
+  const allDocsSummaryQuery = useQuery({
+    queryKey: ['admin', 'verification-documents', 'summary-all'],
+    queryFn: () => listAdminVerificationDocuments(),
+    enabled: Boolean(user && canManageDocs),
   });
 
   const docsQuery = useQuery({
@@ -598,17 +615,27 @@ export function AdminDashboardPage() {
     }
   }
 
-  async function handleGrantAdditionalPermission(
+  async function handleGrantSupervisorPermission(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
-    if (!editingSupervisor?.user_email) return;
+    if (!supervisorModal) return;
+
+    const targetEmail =
+      supervisorModal.mode === 'add'
+        ? supervisorEmail
+        : (supervisorModal.supervisor.user_email ?? '');
+
+    if (!targetEmail && supervisorModal.mode === 'edit') {
+      setPermError('تعذر تحديد البريد الإلكتروني للمشرف.');
+      return;
+    }
 
     setPermError(null);
     setPermSuccess(null);
 
     const parsed = grantSupervisorPermissionSchema.safeParse({
-      email: editingSupervisor.user_email,
+      email: targetEmail,
       permission_code: supervisorCode,
     });
 
@@ -627,12 +654,13 @@ export function AdminDashboardPage() {
       await queryClient.invalidateQueries({
         queryKey: ['admin', 'supervisor-permissions'],
       });
-      setEditingSupervisor(null);
+      setSupervisorEmail('');
+      setSupervisorModal(null);
       setPermSuccess('تم منح الصلاحية للمشرف بنجاح.');
     } catch (error) {
       const parsedError = extractSubmissionError(
         error,
-        'تعذر تحديث صلاحية المشرف.',
+        'تعذر منح الصلاحية. تأكد من البريد الإلكتروني وأن المستخدم ليس مديرًا رئيسيًا.',
       );
       setPermError(parsedError.message);
       setPermFieldErrors(parsedError.fieldErrors);
@@ -687,9 +715,18 @@ export function AdminDashboardPage() {
       .includes(q);
   });
 
-  const pendingStoresCount = storesList.filter((s) => s.status === 'pending').length;
-  const approvedStoresCount = storesList.filter((s) => s.status === 'approved').length;
-  const pendingDocsCount = docsList.filter((d) => d.status === 'pending').length;
+  const allStoresForSummary = allStoresSummaryQuery.data ?? storesList;
+  const allDocsForSummary = allDocsSummaryQuery.data ?? docsList;
+
+  const pendingStoresCount = allStoresForSummary.filter(
+    (s) => s.status === 'pending',
+  ).length;
+  const approvedStoresCount = allStoresForSummary.filter(
+    (s) => s.status === 'approved',
+  ).length;
+  const pendingDocsCount = allDocsForSummary.filter(
+    (d) => d.status === 'pending',
+  ).length;
 
   const filteredPermissions = (permissionsQuery.data ?? []).filter((perm) => {
     if (supervisorStateFilter === 'active' && !perm.is_active) return false;
@@ -723,6 +760,23 @@ export function AdminDashboardPage() {
               </p>
             </div>
           </div>
+
+          {isSuperuser ? (
+            <button
+              type="button"
+              className="nataj-primary-pill-btn"
+              onClick={() => {
+                setPermError(null);
+                setPermFieldErrors({});
+                setSupervisorEmail('');
+                setSupervisorCode('manage_stores');
+                setSupervisorModal({ mode: 'add' });
+              }}
+            >
+              <AddCircleIcon size={20} />
+              <span>إضافة مشرف جديد</span>
+            </button>
+          ) : null}
         </header>
       ) : activeTab === 'audit' ? (
         <header className="nataj-admin-stitch-heading centered">
@@ -782,7 +836,9 @@ export function AdminDashboardPage() {
                   <StoreApprovedIcon size={28} />
                 </span>
                 <div className="nataj-kpi-text">
-                  <strong>{storesQuery.isPending ? '—' : approvedStoresCount}</strong>
+                  <strong>
+                    {allStoresSummaryQuery.isPending ? '—' : approvedStoresCount}
+                  </strong>
                   <span>متجر معتمد</span>
                 </div>
               </article>
@@ -792,7 +848,9 @@ export function AdminDashboardPage() {
                   <StoreIcon size={28} />
                 </span>
                 <div className="nataj-kpi-text">
-                  <strong>{storesQuery.isPending ? '—' : pendingStoresCount}</strong>
+                  <strong>
+                    {allStoresSummaryQuery.isPending ? '—' : pendingStoresCount}
+                  </strong>
                   <span>متجر قيد المراجعة</span>
                 </div>
               </article>
@@ -805,7 +863,9 @@ export function AdminDashboardPage() {
                 <ClockIcon size={28} />
               </span>
               <div className="nataj-kpi-text">
-                <strong>{docsQuery.isPending ? '—' : pendingDocsCount}</strong>
+                <strong>
+                  {allDocsSummaryQuery.isPending ? '—' : pendingDocsCount}
+                </strong>
                 <span>وثيقة معلّقة</span>
               </div>
             </article>
@@ -1190,7 +1250,7 @@ export function AdminDashboardPage() {
             ) : filteredPermissions.length === 0 ? (
               <EmptyState
                 title="لا توجد صلاحيات مطابقة حاليًا"
-                description="ستظهر هنا قائمة المشرفين وصلاحياتهم بمجرد تسجيل صلاحيات المشرفين في النظام."
+                description="اضغط على زر «إضافة مشرف جديد» بالأعلى لمنح صلاحية لمستخدم مسجل."
               />
             ) : (
               <div className="nataj-table-scroll">
@@ -1262,7 +1322,7 @@ export function AdminDashboardPage() {
                                 setPermError(null);
                                 setPermFieldErrors({});
                                 setSupervisorCode(perm.permission_code);
-                                setEditingSupervisor(perm);
+                                setSupervisorModal({ mode: 'edit', supervisor: perm });
                               }}
                             >
                               <PencilIcon size={17} />
@@ -1400,15 +1460,15 @@ export function AdminDashboardPage() {
         />
       ) : null}
 
-      {editingSupervisor ? (
+      {supervisorModal ? (
         <div
           className="nataj-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="edit-supervisor-modal-title"
+          aria-labelledby="supervisor-modal-title"
           onClick={(event) => {
             if (event.target === event.currentTarget) {
-              setEditingSupervisor(null);
+              setSupervisorModal(null);
             }
           }}
         >
@@ -1419,21 +1479,25 @@ export function AdminDashboardPage() {
                   <GroupIcon size={22} />
                 </span>
                 <div>
-                  <h2 id="edit-supervisor-modal-title" className="nataj-confirm-dialog-title">
-                    تعديل صلاحيات المشرف
+                  <h2 id="supervisor-modal-title" className="nataj-confirm-dialog-title">
+                    {supervisorModal.mode === 'add'
+                      ? 'إضافة مشرف جديد'
+                      : 'تعديل صلاحيات المشرف'}
                   </h2>
-                  <p className="muted-line">
-                    {editingSupervisor.user_name ??
-                      editingSupervisor.user_email ??
-                      `مستخدم #${editingSupervisor.user_id}`}
-                  </p>
+                  {supervisorModal.mode === 'edit' ? (
+                    <p className="muted-line">
+                      {supervisorModal.supervisor.user_name ??
+                        supervisorModal.supervisor.user_email ??
+                        `مستخدم #${supervisorModal.supervisor.user_id}`}
+                    </p>
+                  ) : null}
                 </div>
               </div>
               <button
                 type="button"
                 className="nataj-modal-close-btn"
                 aria-label="إغلاق"
-                onClick={() => setEditingSupervisor(null)}
+                onClick={() => setSupervisorModal(null)}
               >
                 <CloseIcon size={20} />
               </button>
@@ -1447,9 +1511,30 @@ export function AdminDashboardPage() {
 
             <form
               className="form-stack"
-              onSubmit={(event) => void handleGrantAdditionalPermission(event)}
+              onSubmit={(event) => void handleGrantSupervisorPermission(event)}
               noValidate
             >
+              {supervisorModal.mode === 'add' ? (
+                <div className="form-field">
+                  <label htmlFor="supervisor_email">البريد الإلكتروني للمشرف</label>
+                  <input
+                    id="supervisor_email"
+                    type="email"
+                    dir="ltr"
+                    className="nataj-pill-input"
+                    placeholder="supervisor@example.com"
+                    value={supervisorEmail}
+                    onChange={(event) => setSupervisorEmail(event.target.value)}
+                    required
+                  />
+                  {permFieldErrors.email ? (
+                    <span className="field-error" role="alert">
+                      {permFieldErrors.email}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="form-field">
                 <label htmlFor="supervisor_permission_code">الصلاحية الإدارية</label>
                 <select
@@ -1477,7 +1562,7 @@ export function AdminDashboardPage() {
                 <button
                   type="button"
                   className="nataj-confirm-btn-cancel"
-                  onClick={() => setEditingSupervisor(null)}
+                  onClick={() => setSupervisorModal(null)}
                 >
                   إلغاء
                 </button>

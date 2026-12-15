@@ -1663,28 +1663,51 @@ button {
   background-color: #c5c8b5;
 }
 
-/* Inline Modal (Account Edit Modal) */
-.nataj-modal-overlay {
+/* Inline Modal (Account Edit Modal) & Global Floating Dialogs */
+.nataj-modal-overlay,
+.nataj-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: 120;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background-color: rgba(28, 28, 24, 0.35);
-  backdrop-filter: blur(4px);
+  background-color: rgba(28, 28, 24, 0.44);
+  backdrop-filter: blur(5px);
+  overflow-y: auto;
 }
 
-.nataj-inline-modal {
-  width: min(540px, 100%);
-  max-height: 90vh;
+.nataj-inline-modal,
+.nataj-modal-card {
+  width: 100%;
+  max-width: 540px;
+  max-height: calc(100vh - 3rem);
   overflow-y: auto;
   padding: 1.75rem;
   border-radius: 24px;
   background-color: #fdf9f3;
   border: 1px solid #dfd8ca;
-  box-shadow: 0 24px 48px rgba(45, 53, 45, 0.22);
+  box-shadow: 0 24px 48px rgba(45, 53, 45, 0.24);
+}
+
+.nataj-modal-close-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  border: 1px solid #dfd8ca;
+  background: #f1ede7;
+  color: #465f48;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease;
+}
+
+.nataj-modal-close-btn:hover {
+  background: #e1e6d8;
 }
 
 .nataj-inline-modal-header {

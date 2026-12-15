@@ -296,11 +296,18 @@ export function StoreDocumentsPage() {
           })}
         </nav>
 
-        <section aria-label="قائمة وثائق التحقق" className="nataj-docs-panel">
-          {preview ? (
-            <div className="doc-preview-box">
-              <div className="employee-row-header">
-                <strong>معاينة الوثيقة المحمية #{preview.docId}</strong>
+        {preview ? (
+          <div
+            className="nataj-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="doc-preview-modal-title"
+          >
+            <div className="nataj-modal-card nataj-emp-modal doc-preview-box">
+              <div className="nataj-emp-modal-head">
+                <strong id="doc-preview-modal-title">
+                  معاينة الوثيقة المحمية #{preview.docId}
+                </strong>
                 <button
                   type="button"
                   className="btn-secondary"
@@ -318,7 +325,7 @@ export function StoreDocumentsPage() {
                   alt={`وثيقة #${preview.docId}`}
                   style={{
                     maxWidth: '100%',
-                    maxHeight: '360px',
+                    maxHeight: '420px',
                     borderRadius: '0.75rem',
                     objectFit: 'contain',
                   }}
@@ -327,7 +334,7 @@ export function StoreDocumentsPage() {
                 <iframe
                   title={`معاينة وثيقة #${preview.docId}`}
                   src={preview.url}
-                  style={{ width: '100%', height: '380px', border: 0 }}
+                  style={{ width: '100%', height: '420px', border: 0 }}
                 />
               ) : (
                 <a
@@ -339,7 +346,10 @@ export function StoreDocumentsPage() {
                 </a>
               )}
             </div>
-          ) : null}
+          </div>
+        ) : null}
+
+        <section aria-label="قائمة وثائق التحقق" className="nataj-docs-panel">
 
           {docsQuery.isPending ? (
             <LoadingState label="جاري تحميل وثائق التحقق..." />
