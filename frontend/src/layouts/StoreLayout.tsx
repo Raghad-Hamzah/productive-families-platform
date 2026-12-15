@@ -1,6 +1,6 @@
-﻿import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+﻿import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
-import { LammaLogo, StoreIcon, UserIcon } from '../components/AppIcons';
+import { StoreIcon } from '../components/AppIcons';
 import '../pages/storeManagement.css';
 
 type AccessibleStoreOption = {
@@ -9,8 +9,9 @@ type AccessibleStoreOption = {
 };
 
 export function StoreLayout() {
-  const { user, profile, signOut } = useAuth();
+  const { user, profile } = useAuth();
   const { storeId } = useParams<{ storeId?: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
 
   const storeOptionsMap = new Map<number, AccessibleStoreOption>();
@@ -47,59 +48,43 @@ export function StoreLayout() {
       ? parsedParamId
       : (accessibleStores[0]?.id ?? 0);
 
+  const activeSubSection = location.pathname.endsWith('/details')
+    ? '/details'
+    : location.pathname.endsWith('/employees')
+      ? '/employees'
+      : location.pathname.endsWith('/documents')
+        ? '/documents'
+        : '';
+
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <Link to="/" className="brand" aria-label="لمّة — الرئيسية">
-          <LammaLogo compact showTagline={false} />
-        </Link>
-
-        <nav aria-label="تنقل لوحة المتجر">
-          <NavLink to="/store" end>
-            لوحة المتجر
-          </NavLink>
-          <NavLink to="/store/invitations">دعوات العمل</NavLink>
-          <NavLink to="/stores/new">متجر جديد</NavLink>
-          <NavLink to="/profile">حسابي</NavLink>
-        </nav>
-
-        <div className="header-actions">
-          {accessibleStores.length > 1 ? (
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-              <StoreIcon size={16} />
-              <select
-                aria-label="تبديل المتجر"
-                className="store-switcher-select"
-                value={String(activeStoreId)}
-                onChange={(event) => {
-                  const nextId = Number(event.target.value);
-                  if (Number.isInteger(nextId) && nextId > 0) {
-                    navigate(`/store/${nextId}`);
-                  }
-                }}
-              >
-                {accessibleStores.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-
-          <Link to="/profile" className="icon-circle-btn" aria-label={user?.name ?? 'حسابي'}>
-            <UserIcon size={18} />
-          </Link>
-
-          <button type="button" className="nav-button" onClick={signOut}>
-            تسجيل الخروج
-          </button>
+    <div className="nataj-store-stage">
+      {accessibleStores.length > 1 ? (
+        <div className="nataj-store-switcher-bar">
+          <label className="nataj-store-switcher-label">
+            <StoreIcon size={17} />
+            <span>المتجر النشط:</span>
+            <select
+              aria-label="تبديل المتجر"
+              className="store-switcher-select"
+              value={String(activeStoreId)}
+              onChange={(event) => {
+                const nextId = Number(event.target.value);
+                if (Number.isInteger(nextId) && nextId > 0) {
+                  navigate(`/store/${nextId}${activeSubSection}`);
+                }
+              }}
+            >
+              {accessibleStores.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      </header>
+      ) : null}
 
-      <main className="app-content">
-        <Outlet />
-      </main>
+      <Outlet />
     </div>
   );
 }

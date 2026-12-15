@@ -4,12 +4,12 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
   EyeIcon,
-  LammaLogo,
   LockIcon,
   MailIcon,
-  OliveSprigIcon,
   UserIcon,
 } from '../components/AppIcons';
+import { markGuestAuthDismissed } from '../app/guestGate';
+import { AuthModalShell } from '../components/AuthModalShell';
 import { LocationFields } from '../components/LocationFields';
 import { registerSchema } from '../schemas/authSchemas';
 import { getMe, register } from '../services/authService';
@@ -43,12 +43,19 @@ export function RegisterPage() {
     return <Navigate to="/" replace />;
   }
 
+  function handleDismiss() {
+    markGuestAuthDismissed();
+    navigate('/');
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
 
     if (!acceptedTerms) {
-      setSubmitError('يرجى الموافقة على الشروط والأحكام وسياسة الخصوصية للمتابعة.');
+      setSubmitError(
+        'يرجى الموافقة على الشروط والأحكام وسياسة الخصوصية للمتابعة.',
+      );
       return;
     }
 
@@ -100,148 +107,146 @@ export function RegisterPage() {
   }
 
   return (
-    <section className="auth-hero-container">
-      <div className="auth-hero-banner">
-        <LammaLogo />
-      </div>
+    <AuthModalShell
+      variant="register"
+      title="إنشاء حساب"
+      headingId="register-heading"
+      showOliveDivider
+      onDismiss={handleDismiss}
+    >
+      {submitError ? (
+        <div className="form-banner-error nataj-modal-banner" role="alert">
+          {submitError}
+        </div>
+      ) : null}
 
-      <div className="auth-sheet">
-        <div className="auth-sheet-handle" aria-hidden="true" />
-        <div className="auth-skip-row">
-          <Link to="/" className="auth-skip-link">
-            &lt; تخطي
-          </Link>
+      <form
+        className="nataj-auth-form is-compact"
+        onSubmit={(e) => void handleSubmit(e)}
+        noValidate
+      >
+        <div className="nataj-auth-field">
+          <div className="nataj-pill-input">
+            <span className="nataj-input-icon" aria-hidden="true">
+              <UserIcon size={18} />
+            </span>
+            <input
+              id="full_name"
+              name="full_name"
+              type="text"
+              autoComplete="name"
+              aria-label="الاسم الكامل"
+              value={fullName}
+              disabled={registerMutation.isPending}
+              onChange={(event) => setFullName(event.target.value)}
+              placeholder="الاسم الكامل"
+            />
+          </div>
+          {fieldErrors.full_name ? (
+            <p className="field-error" role="alert">
+              {fieldErrors.full_name}
+            </p>
+          ) : null}
         </div>
 
-        <h1 className="auth-title">إنشاء حساب جديد</h1>
-        <p className="auth-subtitle">انضم إلى لمّة واستمتع بتجربة مميزة</p>
-
-        <div className="botanical-divider" aria-hidden="true">
-          <OliveSprigIcon size={18} />
+        <div className="nataj-auth-field">
+          <div className="nataj-pill-input">
+            <span className="nataj-input-icon" aria-hidden="true">
+              <MailIcon size={18} />
+            </span>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              dir="ltr"
+              autoComplete="email"
+              aria-label="البريد الإلكتروني"
+              value={email}
+              disabled={registerMutation.isPending}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="البريد الإلكتروني"
+            />
+          </div>
+          {fieldErrors.email ? (
+            <p className="field-error" role="alert">
+              {fieldErrors.email}
+            </p>
+          ) : null}
         </div>
 
-        {submitError ? (
-          <div className="form-banner-error" role="alert">
-            {submitError}
+        <div className="nataj-auth-field">
+          <div className="nataj-pill-input">
+            <span className="nataj-input-icon" aria-hidden="true">
+              <LockIcon size={18} />
+            </span>
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              aria-label="كلمة المرور"
+              value={password}
+              disabled={registerMutation.isPending}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="كلمة المرور"
+            />
+            <button
+              type="button"
+              className="nataj-eye-btn"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={
+                showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
+              }
+              aria-pressed={showPassword}
+            >
+              <EyeIcon off={!showPassword} size={18} />
+            </button>
           </div>
-        ) : null}
+          {fieldErrors.password ? (
+            <p className="field-error" role="alert">
+              {fieldErrors.password}
+            </p>
+          ) : null}
+        </div>
 
-        <form
-          className="form-stack"
-          onSubmit={(e) => void handleSubmit(e)}
-          noValidate
-        >
-          <div className="form-field">
-            <label htmlFor="full_name">الاسم الكامل</label>
-            <div className="pill-input-wrap">
-              <span className="pill-input-icon">
-                <UserIcon size={18} />
-              </span>
-              <input
-                id="full_name"
-                name="full_name"
-                type="text"
-                value={fullName}
-                disabled={registerMutation.isPending}
-                onChange={(event) => setFullName(event.target.value)}
-                placeholder="مثال: عذاري عصام القفاف"
-              />
-            </div>
-            {fieldErrors.full_name ? (
-              <p className="field-error" role="alert">
-                {fieldErrors.full_name}
-              </p>
-            ) : null}
+        <div className="nataj-auth-field">
+          <div className="nataj-pill-input">
+            <span className="nataj-input-icon" aria-hidden="true">
+              <LockIcon size={18} />
+            </span>
+            <input
+              id="confirm_password"
+              name="confirm_password"
+              type={showConfirmPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              aria-label="تأكيد كلمة المرور"
+              value={confirmPassword}
+              disabled={registerMutation.isPending}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              placeholder="تأكيد كلمة المرور"
+            />
+            <button
+              type="button"
+              className="nataj-eye-btn"
+              onClick={() => setShowConfirmPassword((prev) => !prev)}
+              aria-label={
+                showConfirmPassword
+                  ? 'إخفاء تأكيد كلمة المرور'
+                  : 'إظهار تأكيد كلمة المرور'
+              }
+              aria-pressed={showConfirmPassword}
+            >
+              <EyeIcon off={!showConfirmPassword} size={18} />
+            </button>
           </div>
+          {fieldErrors.confirm_password ? (
+            <p className="field-error" role="alert">
+              {fieldErrors.confirm_password}
+            </p>
+          ) : null}
+        </div>
 
-          <div className="form-field">
-            <label htmlFor="email">البريد الإلكتروني</label>
-            <div className="pill-input-wrap">
-              <span className="pill-input-icon">
-                <MailIcon size={18} />
-              </span>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                dir="ltr"
-                value={email}
-                disabled={registerMutation.isPending}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="name@example.com"
-              />
-            </div>
-            {fieldErrors.email ? (
-              <p className="field-error" role="alert">
-                {fieldErrors.email}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="password">كلمة المرور</label>
-            <div className="pill-input-wrap has-end-action">
-              <span className="pill-input-icon">
-                <LockIcon size={18} />
-              </span>
-              <input
-                id="password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                disabled={registerMutation.isPending}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <button
-                type="button"
-                className="pill-input-action"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-              >
-                <EyeIcon off={!showPassword} size={18} />
-              </button>
-            </div>
-            {fieldErrors.password ? (
-              <p className="field-error" role="alert">
-                {fieldErrors.password}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="confirm_password">تأكيد كلمة المرور</label>
-            <div className="pill-input-wrap has-end-action">
-              <span className="pill-input-icon">
-                <LockIcon size={18} />
-              </span>
-              <input
-                id="confirm_password"
-                name="confirm_password"
-                type={showConfirmPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                disabled={registerMutation.isPending}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-              />
-              <button
-                type="button"
-                className="pill-input-action"
-                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                aria-label={
-                  showConfirmPassword
-                    ? 'إخفاء تأكيد كلمة المرور'
-                    : 'إظهار تأكيد كلمة المرور'
-                }
-              >
-                <EyeIcon off={!showConfirmPassword} size={18} />
-              </button>
-            </div>
-            {fieldErrors.confirm_password ? (
-              <p className="field-error" role="alert">
-                {fieldErrors.confirm_password}
-              </p>
-            ) : null}
-          </div>
-
+        <div className="nataj-register-locations">
           <LocationFields
             governorateId={governorateId}
             districtId={districtId}
@@ -254,33 +259,34 @@ export function RegisterPage() {
             }}
             onDistrictChange={setDistrictId}
           />
-
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={acceptedTerms}
-              onChange={(event) => setAcceptedTerms(event.target.checked)}
-            />
-            <span>أوافق على الشروط والأحكام وسياسة الخصوصية</span>
-          </label>
-
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={registerMutation.isPending}
-          >
-            {registerMutation.isPending ? 'جارٍ إنشاء الحساب...' : 'إنشاء الحساب'}
-          </button>
-        </form>
-
-        <div className="botanical-divider" aria-hidden="true">
-          <OliveSprigIcon size={16} />
         </div>
 
-        <p className="form-footer-links">
-          لديك حساب بالفعل؟ <Link to="/login">تسجيل الدخول</Link>
-        </p>
-      </div>
-    </section>
+        <label className="nataj-terms-row">
+          <input
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(event) => setAcceptedTerms(event.target.checked)}
+          />
+          <span>
+            أوافق على <strong>الشروط والأحكام</strong>{' '}
+            <u>وسياسة الخصوصية</u>
+          </span>
+        </label>
+
+        <button
+          type="submit"
+          className="nataj-auth-submit is-register-btn"
+          aria-label="إنشاء الحساب"
+          disabled={registerMutation.isPending}
+        >
+          {registerMutation.isPending ? 'جارٍ إنشاء الحساب...' : 'إنشاء حساب'}
+        </button>
+      </form>
+
+      <p className="nataj-auth-switch">
+        <span>لديك حساب بالفعل؟</span>{' '}
+        <Link to="/login">تسجيل الدخول</Link>
+      </p>
+    </AuthModalShell>
   );
 }

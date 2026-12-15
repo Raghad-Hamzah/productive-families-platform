@@ -2,7 +2,16 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
-import { LammaLogo, StoreIcon, UserIcon } from '../components/AppIcons';
+import {
+  BriefcaseIcon,
+  CloseIcon,
+  PencilIcon,
+  ShieldCheckIcon,
+  StoreIcon,
+  UserIcon,
+} from '../components/AppIcons';
+import { BotanicalCorners } from '../components/BotanicalCorners';
+import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFields } from '../components/LocationFields';
@@ -19,7 +28,9 @@ type ProfileFormProps = {
   onUpdated: (updated: AuthMeProfile) => void;
 };
 
-function ProfileForm({ activeProfile, onUpdated }: ProfileFormProps) {
+function ProfileContent({ activeProfile, onUpdated }: ProfileFormProps) {
+  const { signOut } = useAuth();
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [fullName, setFullName] = useState(activeProfile.fullName);
   const [governorateId, setGovernorateId] = useState(
     activeProfile.governorateId ?? 0,
@@ -52,10 +63,18 @@ function ProfileForm({ activeProfile, onUpdated }: ProfileFormProps) {
     ? `الموقع المحفوظ حاليًا: ${activeProfile.governorateName ? `${activeProfile.governorateName} - ` : ''}${activeProfile.districtName}`
     : undefined;
 
+  function handleOpenEdit() {
+    setFullName(activeProfile.fullName);
+    setGovernorateId(activeProfile.governorateId ?? 0);
+    setDistrictId(activeProfile.districtId);
+    setFieldErrors({});
+    setSubmitError(null);
+    setIsEditOpen(true);
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
-    setSuccessMessage(null);
 
     const parsed = profileUpdateSchema.safeParse({
       full_name: fullName,
@@ -81,6 +100,7 @@ function ProfileForm({ activeProfile, onUpdated }: ProfileFormProps) {
       setGovernorateId(updated.governorateId ?? governorateId);
       setDistrictId(updated.districtId);
       setSuccessMessage('تم تحديث بيانات الملف الشخصي بنجاح.');
+      setIsEditOpen(false);
     } catch (error) {
       const parsedError = extractSubmissionError(
         error,
@@ -91,152 +111,217 @@ function ProfileForm({ activeProfile, onUpdated }: ProfileFormProps) {
     }
   }
 
-  const avatarInitial = activeProfile.fullName.trim().charAt(0) || 'م';
+  const avatarInitial = activeProfile.fullName.trim().charAt(0) || 'ن';
 
   return (
-    <div className="profile-shell">
-      <section className="profile-header-card">
-        <div style={{ textAlign: 'center' }}>
-          <LammaLogo compact />
-        </div>
+    <div className="nataj-botanical-page">
+      <BotanicalCorners />
 
-        <div className="profile-identity-row">
-          <div className="profile-avatar" aria-hidden="true">
-            {avatarInitial}
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--accent-primary-dark)' }}>
-              {activeProfile.fullName}
-            </h1>
-            <div style={{ marginTop: '0.4rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              <span className="role-pill">
-                <StoreIcon size={15} />
-                <span>{accountBadgeLabel}</span>
-              </span>
-              {activeProfile.districtName ? (
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-                  {activeProfile.governorateName
-                    ? `${activeProfile.governorateName} — `
-                    : ''}
-                  {activeProfile.districtName}
-                </span>
-              ) : null}
+      <div className="nataj-page-container">
+        <section aria-label="بيانات الحساب" className="nataj-profile-hero">
+          <div className="nataj-profile-top-row">
+            <div className="nataj-profile-identity">
+              <div className="nataj-profile-avatar" aria-hidden="true">
+                {avatarInitial}
+              </div>
+
+              <div className="nataj-profile-meta">
+                <h1>{activeProfile.fullName}</h1>
+
+                <div className="nataj-profile-badges">
+                  <span className="nataj-sage-badge">
+                    <StoreIcon size={18} />
+                    <span>{accountBadgeLabel}</span>
+                  </span>
+
+                  {activeProfile.districtName ? (
+                    <span className="nataj-profile-location">
+                      {activeProfile.governorateName
+                        ? `${activeProfile.governorateName} — `
+                        : ''}
+                      {activeProfile.districtName}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             </div>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={signOut}
+            >
+              تسجيل الخروج
+            </button>
           </div>
-        </div>
 
-        <div className="profile-actions-row">
-          {ownsStore ? (
-            <Link to="/store" className="btn-secondary">
-              <StoreIcon size={16} />
-              <span>المتجر</span>
-            </Link>
-          ) : (
-            <Link to="/stores/new" className="btn-secondary">
-              <StoreIcon size={16} />
-              <span>فتح متجر</span>
-            </Link>
-          )}
+          {successMessage ? (
+            <div className="form-banner-success" role="status">
+              {successMessage}
+            </div>
+          ) : null}
 
-          {worksAtStore ? (
-            <Link to="/store" className="btn-secondary">
-              <StoreIcon size={16} />
+          <div className="nataj-profile-actions">
+            {ownsStore ? (
+              <>
+                <Link
+                  to={`/stores/${sessionUser.ownedStoreIds[0]}`}
+                  className="nataj-sage-pill"
+                >
+                  <StoreIcon size={19} />
+                  <span>متجري</span>
+                </Link>
+                <Link to="/store" className="nataj-sage-pill">
+                  <span>لوحة المتجر</span>
+                </Link>
+              </>
+            ) : (
+              <Link to="/stores/new" className="nataj-sage-pill">
+                <StoreIcon size={19} />
+                <span>فتح متجر</span>
+              </Link>
+            )}
+
+            <Link to="/store/my-work" className="nataj-sage-pill">
+              <BriefcaseIcon size={19} />
               <span>متاجر عملي</span>
             </Link>
-          ) : null}
 
-          <Link to="/store/invitations" className="btn-secondary">
-            <span>دعوات العمل</span>
-          </Link>
-
-          {hasAdminAccess ? (
-            <Link to={adminTargetPath} className="btn-secondary">
-              <span>لوحة الإدارة</span>
-            </Link>
-          ) : null}
-        </div>
-      </section>
-
-      <section className="form-card" style={{ maxWidth: '100%', width: '100%' }}>
-        <h2>الملف الشخصي وتعديل البيانات</h2>
-        <p className="form-subtitle">
-          يمكنك تحديث اسمك الكامل وموقعك الجغرافي من هنا.
-        </p>
-
-        {successMessage ? (
-          <div className="form-banner-success" role="status">
-            {successMessage}
-          </div>
-        ) : null}
-
-        {submitError ? (
-          <div className="form-banner-error" role="alert">
-            {submitError}
-          </div>
-        ) : null}
-
-        <form
-          className="form-stack"
-          onSubmit={(e) => void handleSubmit(e)}
-          noValidate
-        >
-          <div className="form-field">
-            <label htmlFor="profile_email">البريد الإلكتروني</label>
-            <input
-              id="profile_email"
-              type="email"
-              dir="ltr"
-              value={activeProfile.email}
-              disabled
-              readOnly
-            />
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="profile_full_name">الاسم الكامل</label>
-            <div className="pill-input-wrap">
-              <span className="pill-input-icon">
-                <UserIcon size={18} />
-              </span>
-              <input
-                id="profile_full_name"
-                name="full_name"
-                type="text"
-                value={fullName}
-                disabled={updateMutation.isPending}
-                onChange={(event) => setFullName(event.target.value)}
-              />
-            </div>
-            {fieldErrors.full_name ? (
-              <p className="field-error" role="alert">
-                {fieldErrors.full_name}
-              </p>
+            {hasAdminAccess ? (
+              <Link to={adminTargetPath} className="nataj-olive-pill">
+                <ShieldCheckIcon size={19} />
+                <span>لوحة الإدارة</span>
+              </Link>
             ) : null}
+
+            <button
+              type="button"
+              className="nataj-icon-pill"
+              aria-label="تعديل بيانات الحساب"
+              title="تعديل بيانات الحساب والتسجيل"
+              onClick={handleOpenEdit}
+            >
+              <PencilIcon size={19} />
+            </button>
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="followed-stores-heading"
+          className="nataj-followed-section"
+        >
+          <div className="nataj-section-line-header">
+            <h2 id="followed-stores-heading">المتاجر التي أتابعها</h2>
+            <div className="nataj-hairline" aria-hidden="true" />
           </div>
 
-          <LocationFields
-            governorateId={governorateId}
-            districtId={districtId}
-            governorateError={fieldErrors.governorate_id}
-            districtError={fieldErrors.district_id}
-            currentLocationHint={currentLocationHint}
-            disabled={updateMutation.isPending}
-            onGovernorateChange={(nextGovernorateId) => {
-              setGovernorateId(nextGovernorateId);
-              setDistrictId(0);
-            }}
-            onDistrictChange={setDistrictId}
+          <EmptyState
+            title="لا توجد متاجر متابَعة بعد"
+            description="ستتوفر ميزة متابعة المتاجر وعرضها هنا في الإصدار v0.4."
           />
+        </section>
+      </div>
 
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={updateMutation.isPending}
+      {isEditOpen ? (
+        <div className="nataj-modal-overlay" role="presentation">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-profile-heading"
+            className="nataj-inline-modal"
           >
-            {updateMutation.isPending ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
-          </button>
-        </form>
-      </section>
+            <div className="nataj-inline-modal-header">
+              <h2 id="edit-profile-heading">تعديل بيانات الحساب</h2>
+              <button
+                type="button"
+                className="nataj-inline-modal-close"
+                aria-label="إغلاق نافذة التعديل"
+                onClick={() => setIsEditOpen(false)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            {submitError ? (
+              <div className="form-banner-error" role="alert">
+                {submitError}
+              </div>
+            ) : null}
+
+            <form
+              className="form-stack"
+              onSubmit={(e) => void handleSubmit(e)}
+              noValidate
+            >
+              <div className="form-field">
+                <label htmlFor="profile_email">البريد الإلكتروني</label>
+                <input
+                  id="profile_email"
+                  type="email"
+                  dir="ltr"
+                  value={activeProfile.email}
+                  disabled
+                  readOnly
+                />
+              </div>
+
+              <div className="form-field">
+                <label htmlFor="profile_full_name">الاسم الكامل</label>
+                <div className="pill-input-wrap">
+                  <span className="pill-input-icon">
+                    <UserIcon size={18} />
+                  </span>
+                  <input
+                    id="profile_full_name"
+                    name="full_name"
+                    type="text"
+                    value={fullName}
+                    disabled={updateMutation.isPending}
+                    onChange={(event) => setFullName(event.target.value)}
+                  />
+                </div>
+                {fieldErrors.full_name ? (
+                  <p className="field-error" role="alert">
+                    {fieldErrors.full_name}
+                  </p>
+                ) : null}
+              </div>
+
+              <LocationFields
+                governorateId={governorateId}
+                districtId={districtId}
+                governorateError={fieldErrors.governorate_id}
+                districtError={fieldErrors.district_id}
+                currentLocationHint={currentLocationHint}
+                disabled={updateMutation.isPending}
+                onGovernorateChange={(nextGovernorateId) => {
+                  setGovernorateId(nextGovernorateId);
+                  setDistrictId(0);
+                }}
+                onDistrictChange={setDistrictId}
+              />
+
+              <div className="nataj-modal-actions">
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={updateMutation.isPending}
+                >
+                  {updateMutation.isPending ? 'جارٍ الحفظ...' : 'حفظ التعديلات'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={updateMutation.isPending}
+                  onClick={() => setIsEditOpen(false)}
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -278,7 +363,7 @@ export function ProfilePage() {
   }
 
   return (
-    <ProfileForm
+    <ProfileContent
       key={activeProfile.id}
       activeProfile={activeProfile}
       onUpdated={setSessionProfile}

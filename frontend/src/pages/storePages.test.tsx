@@ -283,8 +283,9 @@ describe('Store pages (List, Details, Create)', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'لوحة المتجر: مخبز سارة' }),
+        screen.getByRole('heading', { name: 'لوحة تحكم المتجر' }),
       ).toBeTruthy();
+      expect(screen.getByText('لوحة المتجر: مخبز سارة')).toBeTruthy();
     });
 
     const postCall = fetchSpy.mock.calls.find(

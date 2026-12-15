@@ -2,10 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
-import { LammaLogo, PinIcon, SearchIcon, StoreIcon } from '../components/AppIcons';
+import {
+  ChevronDownIcon,
+  FollowPersonIcon,
+  SearchIcon,
+  StoreIcon,
+} from '../components/AppIcons';
+import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { StoreListRow } from '../components/StoreListRow';
 import { getGovernorates } from '../services/locationsService';
 import { listStores } from '../services/storesService';
 import type { StoreStatus } from '../types/stores';
@@ -25,6 +32,7 @@ export function StoresListPage() {
   const [searchInput, setSearchInput] = useState(initialSearch);
   const [appliedSearch, setAppliedSearch] = useState(initialSearch);
   const [selectedGovernorateId, setSelectedGovernorateId] = useState<number>(0);
+  const [isMoreGovOpen, setIsMoreGovOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const governoratesQuery = useQuery({
@@ -66,149 +74,201 @@ export function StoresListPage() {
   function handleSelectGovernorate(governorateId: number) {
     setSelectedGovernorateId(governorateId);
     setPage(1);
+    setIsMoreGovOpen(false);
   }
 
   const governorates = governoratesQuery.data ?? [];
+  const primaryGovs = governorates.slice(0, 3);
+  const extraGovs = governorates.slice(3);
+  const selectedExtraGov = extraGovs.find((g) => g.id === selectedGovernorateId);
+
   const paginated = storesQuery.data;
   const stores = paginated?.results ?? [];
 
   return (
-    <section className="stores-shell">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
-        <div>
-          <LammaLogo compact showTagline={false} />
-          <h1 style={{ margin: '0.35rem 0 0', color: 'var(--accent-primary-dark)' }}>
-            تصفح المتاجر
-          </h1>
-        </div>
+    <div className="nataj-botanical-page">
+      <BotanicalCorners />
 
-        {isAuthenticated ? (
-          <Link to="/stores/new" className="btn-secondary">
-            <StoreIcon size={17} />
-            <span>إنشاء متجر جديد</span>
-          </Link>
-        ) : null}
-      </div>
-
-      <form
-        className="home-search-pill"
-        style={{ margin: 0, maxWidth: '100%' }}
-        onSubmit={handleSearchSubmit}
-      >
-        <input
-          type="search"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="ابحث عن متجر..."
-          aria-label="ابحث عن متجر"
-        />
-        <button
-          type="submit"
-          className="home-search-submit"
-          aria-label="بحث عن متجر"
+      <div className="nataj-page-container">
+        <section
+          aria-label="البحث وتصفية المتاجر"
+          className="nataj-stores-filter-section"
         >
-          <SearchIcon size={18} />
-        </button>
-      </form>
+          <div className="nataj-stores-search-row">
+            <form
+              className="nataj-stores-searchbar"
+              onSubmit={handleSearchSubmit}
+            >
+              <button
+                type="submit"
+                className="nataj-stores-search-btn"
+                aria-label="بحث عن متجر"
+              >
+                <SearchIcon size={22} />
+              </button>
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="ابحث عن متجر..."
+                aria-label="ابحث عن متجر"
+              />
+            </form>
 
-      <div className="filter-chips" aria-label="تصفية حسب المحافظة">
-        <button
-          type="button"
-          className={`chip-btn${selectedGovernorateId === 0 ? ' active' : ''}`}
-          onClick={() => handleSelectGovernorate(0)}
-        >
-          الكل
-        </button>
-        {governorates.map((gov) => (
-          <button
-            key={gov.id}
-            type="button"
-            className={`chip-btn${selectedGovernorateId === gov.id ? ' active' : ''}`}
-            onClick={() => handleSelectGovernorate(gov.id)}
-          >
-            {gov.name}
-          </button>
-        ))}
-      </div>
-
-      {storesQuery.isLoading ? (
-        <LoadingState label="جارٍ تحميل المتاجر..." />
-      ) : storesQuery.isError ? (
-        <ErrorState
-          message="تعذر تحميل قائمة المتاجر."
-          onRetry={() => {
-            void storesQuery.refetch();
-          }}
-        />
-      ) : stores.length === 0 ? (
-        <EmptyState
-          title="لا توجد متاجر مطابقة"
-          description="جرّب تعديل عبارة البحث أو اختيار محافظة أخرى."
-        />
-      ) : (
-        <>
-          <div className="stores-grid">
-            {stores.map((store) => (
-              <article key={store.id} className="store-card">
-                <div className="store-card-main">
-                  <div className="store-avatar" aria-hidden="true">
-                    {store.logo ? (
-                      <img src={store.logo} alt={store.name} />
-                    ) : (
-                      store.name.trim().charAt(0) || 'م'
-                    )}
-                  </div>
-
-                  <div className="store-meta">
-                    <h2>{store.name}</h2>
-                    {store.description ? <p>{store.description}</p> : null}
-                    <div style={{ marginTop: '0.45rem', display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                      <span className={`status-badge ${store.status}`}>
-                        {STATUS_LABELS[store.status]}
-                      </span>
-                      {store.district_name ? (
-                        <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
-                          <PinIcon size={14} />
-                          {store.governorate_name
-                            ? `${store.governorate_name} - `
-                            : ''}
-                          {store.district_name}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-
-                <Link to={`/stores/${store.id}`} className="btn-secondary">
-                  عرض المتجر
-                </Link>
-              </article>
-            ))}
+            {isAuthenticated ? (
+              <Link to="/stores/new" className="nataj-sage-pill">
+                <StoreIcon size={18} />
+                <span>إنشاء متجر جديد</span>
+              </Link>
+            ) : null}
           </div>
 
-          {paginated && (paginated.previous || paginated.next) ? (
-            <div className="pagination-row">
+          <div
+            className="nataj-gov-chips-bar"
+            role="group"
+            aria-label="تصفية حسب المحافظة"
+          >
+            <button
+              type="button"
+              className={`nataj-gov-chip${selectedGovernorateId === 0 ? ' active' : ''}`}
+              onClick={() => handleSelectGovernorate(0)}
+            >
+              الكل
+            </button>
+
+            {primaryGovs.map((gov) => (
               <button
+                key={gov.id}
                 type="button"
-                className="btn-secondary"
-                disabled={!paginated.previous}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                className={`nataj-gov-chip${selectedGovernorateId === gov.id ? ' active' : ''}`}
+                onClick={() => handleSelectGovernorate(gov.id)}
               >
-                السابق
+                {gov.name}
               </button>
-              <span>صفحة {page}</span>
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={!paginated.next}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                التالي
-              </button>
-            </div>
-          ) : null}
-        </>
-      )}
-    </section>
+            ))}
+
+            {extraGovs.length > 0 ? (
+              <div className="nataj-gov-more-wrap">
+                <button
+                  type="button"
+                  aria-expanded={isMoreGovOpen}
+                  aria-haspopup="listbox"
+                  className={`nataj-gov-chip nataj-gov-more-btn${selectedExtraGov ? ' active' : ''}`}
+                  onClick={() => setIsMoreGovOpen((prev) => !prev)}
+                >
+                  <span>
+                    {selectedExtraGov ? selectedExtraGov.name : 'محافظات أخرى'}
+                  </span>
+                  <ChevronDownIcon size={18} />
+                </button>
+
+                {isMoreGovOpen ? (
+                  <div className="nataj-gov-dropdown" role="listbox">
+                    {extraGovs.map((gov) => (
+                      <button
+                        key={gov.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selectedGovernorateId === gov.id}
+                        className="nataj-gov-dropdown-item"
+                        onClick={() => handleSelectGovernorate(gov.id)}
+                      >
+                        {gov.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        {storesQuery.isLoading ? (
+          <LoadingState label="جارٍ تحميل المتاجر..." />
+        ) : storesQuery.isError ? (
+          <ErrorState
+            message="تعذر تحميل قائمة المتاجر."
+            onRetry={() => {
+              void storesQuery.refetch();
+            }}
+          />
+        ) : stores.length === 0 ? (
+          <EmptyState
+            title="لا توجد متاجر مطابقة"
+            description="جرّب تعديل عبارة البحث أو اختيار محافظة أخرى."
+          />
+        ) : (
+          <>
+            <section
+              aria-label="قائمة المتاجر"
+              className="nataj-stores-rows-list"
+            >
+              {stores.map((store) => {
+                const locationText = store.district_name
+                  ? `${store.governorate_name ? `${store.governorate_name} — ` : ''}${store.district_name}`
+                  : undefined;
+
+                return (
+                  <StoreListRow
+                    key={store.id}
+                    name={store.name}
+                    description={store.description}
+                    logo={store.logo}
+                    locationText={locationText}
+                    badge={{
+                      label: STATUS_LABELS[store.status],
+                      className: store.status,
+                    }}
+                    linkTo={`/stores/${store.id}`}
+                    actions={
+                      <>
+                        <Link
+                          to={`/stores/${store.id}`}
+                          className="nataj-sage-pill"
+                        >
+                          عرض المتجر
+                        </Link>
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          className="nataj-sage-pill nataj-follow-disabled"
+                          title="ستتوفر المتابعة في v0.4"
+                        >
+                          <FollowPersonIcon size={18} />
+                          <span>متابعة</span>
+                        </button>
+                      </>
+                    }
+                  />
+                );
+              })}
+            </section>
+
+            {paginated && (paginated.previous || paginated.next) ? (
+              <div className="pagination-row">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!paginated.previous}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  السابق
+                </button>
+                <span>صفحة {page}</span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!paginated.next}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  التالي
+                </button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

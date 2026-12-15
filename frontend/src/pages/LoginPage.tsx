@@ -2,13 +2,9 @@ import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
-import {
-  EyeIcon,
-  LammaLogo,
-  LockIcon,
-  MailIcon,
-  OliveSprigIcon,
-} from '../components/AppIcons';
+import { EyeIcon, LockIcon, MailIcon } from '../components/AppIcons';
+import { markGuestAuthDismissed } from '../app/guestGate';
+import { AuthModalShell } from '../components/AuthModalShell';
 import { loginSchema } from '../schemas/authSchemas';
 import { getMe, login } from '../services/authService';
 import {
@@ -24,7 +20,15 @@ type LoginLocationState = {
   successMessage?: string;
 };
 
-export function LoginPage() {
+type LoginPageProps = {
+  isGateOverlay?: boolean;
+  onDismissGate?: () => void;
+};
+
+export function LoginPage({
+  isGateOverlay = false,
+  onDismissGate,
+}: LoginPageProps) {
   const { isAuthenticated, user, signIn } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -35,7 +39,6 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -43,7 +46,7 @@ export function LoginPage() {
     mutationFn: login,
   });
 
-  if (isAuthenticated && user) {
+  if (isAuthenticated && user && !isGateOverlay) {
     const wantsAdmin = requestedPath?.startsWith('/admin');
     const canEnterAdmin = user.isSuperuser || user.adminPermissions.length > 0;
 
@@ -52,6 +55,15 @@ export function LoginPage() {
     }
 
     return <Navigate to={requestedPath || '/'} replace />;
+  }
+
+  function handleDismiss() {
+    markGuestAuthDismissed();
+    if (onDismissGate) {
+      onDismissGate();
+      return;
+    }
+    navigate('/');
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -79,6 +91,11 @@ export function LoginPage() {
       const me = result.me ?? (await getMe());
       signIn(me.sessionUser, me);
 
+      if (isGateOverlay && onDismissGate) {
+        onDismissGate();
+        return;
+      }
+
       const canEnterAdmin =
         me.sessionUser.isSuperuser ||
         me.sessionUser.adminPermissions.length > 0;
@@ -101,119 +118,108 @@ export function LoginPage() {
   }
 
   return (
-    <section className="auth-hero-container">
-      <div className="auth-hero-banner">
-        <LammaLogo />
-      </div>
-
-      <div className="auth-sheet">
-        <div className="auth-sheet-handle" aria-hidden="true" />
-        <div className="auth-skip-row">
-          <Link to="/" className="auth-skip-link">
-            &lt; تخطي
-          </Link>
+    <AuthModalShell
+      variant="login"
+      title="تسجيل الدخول"
+      headingId="login-heading"
+      showBackdrop={!isGateOverlay}
+      onDismiss={handleDismiss}
+    >
+      {state?.successMessage ? (
+        <div className="form-banner-success nataj-modal-banner" role="status">
+          {state.successMessage}
         </div>
+      ) : null}
 
-        <h1 className="auth-title">تسجيل الدخول</h1>
-        <p className="auth-subtitle">مرحبًا بك في لمّة — سعداء بعودتك مجددًا</p>
-
-        <div className="botanical-divider" aria-hidden="true">
-          <OliveSprigIcon size={18} />
+      {submitError ? (
+        <div className="form-banner-error nataj-modal-banner" role="alert">
+          {submitError}
         </div>
+      ) : null}
 
-        {state?.successMessage ? (
-          <div className="form-banner-success" role="status">
-            {state.successMessage}
-          </div>
-        ) : null}
-
-        {submitError ? (
-          <div className="form-banner-error" role="alert">
-            {submitError}
-          </div>
-        ) : null}
-
-        <form
-          className="form-stack"
-          onSubmit={(e) => void handleSubmit(e)}
-          noValidate
-        >
-          <div className="form-field">
-            <label htmlFor="login_email">البريد الإلكتروني</label>
-            <div className="pill-input-wrap">
-              <span className="pill-input-icon">
-                <MailIcon size={18} />
-              </span>
-              <input
-                id="login_email"
-                name="email"
-                type="email"
-                dir="ltr"
-                value={email}
-                disabled={loginMutation.isPending}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="name@example.com"
-              />
-            </div>
-            {fieldErrors.email ? (
-              <p className="field-error" role="alert">
-                {fieldErrors.email}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="form-field">
-            <label htmlFor="login_password">كلمة المرور</label>
-            <div className="pill-input-wrap has-end-action">
-              <span className="pill-input-icon">
-                <LockIcon size={18} />
-              </span>
-              <input
-                id="login_password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                disabled={loginMutation.isPending}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              <button
-                type="button"
-                className="pill-input-action"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
-              >
-                <EyeIcon off={!showPassword} size={18} />
-              </button>
-            </div>
-            {fieldErrors.password ? (
-              <p className="field-error" role="alert">
-                {fieldErrors.password}
-              </p>
-            ) : null}
-          </div>
-
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(event) => setRememberMe(event.target.checked)}
-            />
-            <span>تذكرني</span>
+      <form
+        className="nataj-auth-form"
+        onSubmit={(e) => void handleSubmit(e)}
+        noValidate
+      >
+        <div className="nataj-auth-field">
+          <label htmlFor="login_email" className="nataj-auth-label">
+            البريد الإلكتروني
           </label>
+          <div className="nataj-rect-input">
+            <span className="nataj-input-icon" aria-hidden="true">
+              <MailIcon size={20} />
+            </span>
+            <input
+              id="login_email"
+              name="email"
+              type="email"
+              dir="ltr"
+              autoComplete="email"
+              value={email}
+              disabled={loginMutation.isPending}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="أدخل بريدك الإلكتروني"
+            />
+          </div>
+          {fieldErrors.email ? (
+            <p className="field-error" role="alert">
+              {fieldErrors.email}
+            </p>
+          ) : null}
+        </div>
 
-          <button
-            type="submit"
-            className="btn-primary"
-            disabled={loginMutation.isPending}
-          >
-            {loginMutation.isPending ? 'جارٍ تسجيل الدخول...' : 'تسجيل الدخول'}
-          </button>
-        </form>
+        <div className="nataj-auth-field">
+          <label htmlFor="login_password" className="nataj-auth-label">
+            كلمة المرور
+          </label>
+          <div className="nataj-rect-input">
+            <span className="nataj-input-icon" aria-hidden="true">
+              <LockIcon size={20} />
+            </span>
+            <input
+              id="login_password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              value={password}
+              disabled={loginMutation.isPending}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="أدخل كلمة المرور"
+            />
+            <button
+              type="button"
+              className="nataj-eye-btn"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={
+                showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
+              }
+              aria-pressed={showPassword}
+            >
+              <EyeIcon off={!showPassword} size={20} />
+            </button>
+          </div>
+          {fieldErrors.password ? (
+            <p className="field-error" role="alert">
+              {fieldErrors.password}
+            </p>
+          ) : null}
+        </div>
 
-        <p className="form-footer-links">
-          ليس لديك حساب؟ <Link to="/register">إنشاء حساب</Link>
-        </p>
-      </div>
-    </section>
+        <button
+          type="submit"
+          className="nataj-auth-submit"
+          aria-label="تسجيل الدخول"
+          disabled={loginMutation.isPending}
+        >
+          {loginMutation.isPending ? 'جارٍ الدخول...' : 'دخول'}
+        </button>
+      </form>
+
+      <p className="nataj-auth-switch">
+        <span>ليس لديك حساب؟</span>{' '}
+        <Link to="/register">إنشاء حساب</Link>
+      </p>
+    </AuthModalShell>
   );
 }
