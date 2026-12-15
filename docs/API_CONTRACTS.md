@@ -181,7 +181,54 @@ internal_error
 مديرية المستخدم ← محافظته ← المحافظات الأخرى
 ```
 
-أما الزائر فيستطيع البحث في جميع المحافظات.
+أما الزائر فيستطيع البحث في جميع المحافظات
+### أمثلة مسارات التصنيفات
+
+#### إنشاء تصنيف
+
+```http
+POST /api/v1/categories
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "مخبوزات",
+  "description": "منتجات المخبوزات"
+}
+```
+
+يتطلب إنشاء التصنيف صلاحية إدارية `manage_products` مع اجتياز 2FA، وتُسجل العملية في `AuditLog`.
+
+#### عرض التصنيفات
+
+```http
+GET /api/v1/categories
+```
+
+#### عرض تصنيف واحد
+
+```http
+GET /api/v1/categories/{category_id}
+```
+
+#### تعديل تصنيف
+
+```http
+PATCH /api/v1/categories/{category_id}
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "مخبوزات منزلية",
+  "description": "منتجات المخبوزات المنزلية"
+}
+```
+
+يتطلب التعديل صلاحية إدارية `manage_products` مع اجتياز 2FA، وتُسجل العملية في `AuditLog`.
 
 ### العروض والحملات والتفاعل — v0.4
 
