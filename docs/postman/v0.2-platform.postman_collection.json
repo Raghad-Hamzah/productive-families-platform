@@ -1023,6 +1023,364 @@
           }
         }
       ]
-    }
+    },
+    {
+  "name": "v0.3 Catalog and Search",
+  "item": [
+    {
+      "name": "List Categories",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/categories"
+        }
+      }
+    },
+    {
+      "name": "Create Category",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"مخبوزات\",\n  \"description\": \"منتجات المخبوزات\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/categories"
+        },
+        "description": "يتطلب manage_products مع اجتياز 2FA وتسجيل AuditLog."
+      }
+    },
+    {
+      "name": "Update Category",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"مخبوزات منزلية\",\n  \"description\": \"وصف محدث\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/categories/{{category_id}}"
+        }
+      }
+    },
+    {
+      "name": "List Products",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products"
+        },
+        "description": "تعرض المنتجات التي تحقق شروط الظهور العامة."
+      }
+    },
+    {
+      "name": "Create Product",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"store_id\": {{store_id}},\n  \"category_id\": {{category_id}},\n  \"name\": \"كعك منزلي\",\n  \"description\": \"كعك طازج\",\n  \"price\": \"25.00\",\n  \"currency\": \"YER\",\n  \"quantity\": 10,\n  \"availability_status\": \"draft\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products"
+        },
+        "description": "يتطلب مالك المتجر أو موظفًا نشطًا بصلاحية manage_products."
+      }
+    },
+    {
+      "name": "List My Products",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/my"
+        }
+      }
+    },
+    {
+      "name": "Update Product",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"كعك منزلي فاخر\",\n  \"price\": \"30.00\",\n  \"currency\": \"YER\",\n  \"quantity\": 8,\n  \"availability_status\": \"active\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}"
+        }
+      }
+    },
+    {
+      "name": "Upload Product Image",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": ""
+            },
+            {
+              "key": "is_primary",
+              "value": "true",
+              "type": "text"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/images"
+        },
+        "description": "يقبل JPG وJPEG وPNG وWebP بحد أقصى 5MB."
+      }
+    },
+    {
+      "name": "Geographic Text Search",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/search?q=كعك&currency=YER"
+        },
+        "description": "يدعم ترتيب النتائج جغرافيًا ويمنع خلط SAR وYER دون تحديد العملة."
+      }
+    },
+    {
+      "name": "Image Search",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "image",
+              "type": "file",
+              "src": ""
+            },
+            {
+              "key": "top_k",
+              "value": "20",
+              "type": "text"
+            },
+            {
+              "key": "score_threshold",
+              "value": "0.5",
+              "type": "text"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/image-search"
+        },
+        "description": "يعيد 503 أو 504 عند تعطل خدمة البحث بالصورة."
+      }
+    },
+    {
+  "name": "Negative - Create Product Without Permission",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      },
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ],
+    "body": {
+      "mode": "raw",
+      "raw": "{\n  \"store_id\": {{store_id}},\n  \"category_id\": {{category_id}},\n  \"name\": \"اختبار دون صلاحية\",\n  \"price\": \"10.00\",\n  \"currency\": \"YER\",\n  \"quantity\": 1\n}",
+      "options": {
+        "raw": {
+          "language": "json"
+        }
+      }
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/products"
+    },
+    "description": "النتيجة المتوقعة: 403 Forbidden."
+  }
+},
+    {
+  "name": "Negative - Upload Image Over 5MB",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      }
+    ],
+    "body": {
+      "mode": "formdata",
+      "formdata": [
+        {
+          "key": "image",
+          "type": "file",
+          "src": "oversize-image.jpg"
+        },
+        {
+          "key": "is_primary",
+          "value": "false",
+          "type": "text"
+        }
+      ]
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/products/{{product_id}}/images"
+    },
+    "description": "النتيجة المتوقعة: رفض الطلب لأن حجم الصورة أكبر من 5MB."
+  }
+},
+    {
+  "name": "Negative - Unsupported Currency",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      },
+      {
+        "key": "Content-Type",
+        "value": "application/json"
+      }
+    ],
+    "body": {
+      "mode": "raw",
+      "raw": "{\n  \"store_id\": {{store_id}},\n  \"category_id\": {{category_id}},\n  \"name\": \"اختبار عملة غير مدعومة\",\n  \"price\": \"10.00\",\n  \"currency\": \"USD\",\n  \"quantity\": 1\n}",
+      "options": {
+        "raw": {
+          "language": "json"
+        }
+      }
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/products"
+    },
+    "description": "النتيجة المتوقعة: 400 Bad Request لأن العملات المدعومة هي SAR وYER فقط."
+  }
+},
+    {
+  "name": "Negative - Image Search Without File",
+  "request": {
+    "method": "POST",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      }
+    ],
+    "body": {
+      "mode": "formdata",
+      "formdata": []
+    },
+    "url": {
+      "raw": "{{base_url}}/api/v1/image-search"
+    },
+    "description": "النتيجة المتوقعة: 400 Bad Request لعدم إرسال ملف الصورة."
+  }
+},
+    {
+  "name": "Negative - Product Not Found",
+  "request": {
+    "method": "GET",
+    "header": [
+      {
+        "key": "Authorization",
+        "value": "Bearer {{access_token}}"
+      }
+    ],
+    "url": {
+      "raw": "{{base_url}}/api/v1/products/999999999"
+    },
+    "description": "النتيجة المتوقعة: 404 Not Found."
+  }
+}
+  ]
+}
   ]
 }
