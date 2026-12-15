@@ -229,6 +229,119 @@ Content-Type: application/json
 ```
 
 يتطلب التعديل صلاحية إدارية `manage_products` مع اجتياز 2FA، وتُسجل العملية في `AuditLog`.
+### أمثلة مسارات المنتجات
+
+#### عرض المنتجات
+
+```http
+GET /api/v1/products
+```
+
+الوصول:
+
+```text
+زائر أو مستخدم مسجل
+```
+
+تعرض النتائج المنتجات التي تحقق شروط الظهور العامة:
+
+- `availability_status = active`
+- المنتج فعال.
+- المتجر معتمد وفعال.
+- التصنيف فعال.
+- توجد صورة رئيسية للمنتج.
+
+#### إنشاء منتج
+
+```http
+POST /api/v1/products
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "store_id": 1,
+  "category_id": 1,
+  "name": "كعك منزلي",
+  "description": "كعك منزلي طازج",
+  "price": "25.00",
+  "currency": "YER",
+  "quantity": 10,
+  "availability_status": "draft"
+}
+```
+
+يتطلب إنشاء المنتج أن يكون المستخدم مالك المتجر أو موظفًا نشطًا يملك صلاحية `manage_products`.
+
+#### عرض منتجات المستخدم
+
+```http
+GET /api/v1/products/my
+Authorization: Bearer <access_token>
+```
+
+يعرض المنتجات التي يملك المستخدم صلاحية إدارتها حسب ملكية المتجر أو صلاحيات الموظف.
+
+#### عرض منتج محدد
+
+```http
+GET /api/v1/products/{product_id}
+```
+
+#### تعديل منتج
+
+```http
+PATCH /api/v1/products/{product_id}
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "كعك منزلي فاخر",
+  "description": "وصف محدث",
+  "price": "30.00",
+  "currency": "YER",
+  "quantity": 8,
+  "availability_status": "active"
+}
+```
+
+يتطلب التعديل أن يكون المستخدم مالك المتجر أو موظفًا نشطًا يملك صلاحية `manage_products`.
+
+يتحقق Backend من أن:
+
+- العملة إما `SAR` أو `YER`.
+- السعر أكبر من أو يساوي صفرًا.
+- التصنيف فعال.
+- المستخدم يملك الصلاحية على المتجر نفسه.
+
+#### أرشفة منتج
+
+```http
+DELETE /api/v1/products/{product_id}
+Authorization: Bearer <access_token>
+```
+
+لا يحذف Backend المنتج حذفًا نهائيًا عند ارتباطه ببيانات أخرى، بل يستخدم الأرشفة أو التعطيل حسب القواعد المعتمدة.
+
+عند أرشفة المنتج، تُحذف متجهات صوره من خدمة البحث بالصورة عبر مسار الحذف الفردي لكل صورة:
+
+```http
+DELETE /api/v1/image-search/images/{product_image_id}
+```
+
+#### أخطاء الصلاحيات والتحقق
+
+```text
+400 validation_error
+403 permission_denied
+404 not_found
+```
+
+يرفض Backend المستخدم غير المخول أو موظف متجر آخر، ويرفض العملات غير المعتمدة والأسعار السالبة والتصنيفات غير الفعالة.
+
 
 ### العروض والحملات والتفاعل — v0.4
 
