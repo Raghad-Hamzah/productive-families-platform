@@ -4,6 +4,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 
+from config.uploads import RandomUploadPath
 from stores.models import Store
 
 
@@ -18,6 +19,10 @@ class Category(models.Model):
         ordering = ["name"]
         verbose_name = "Category"
         verbose_name_plural = "Categories"
+
+    def save(self, *args, **kwargs):
+        self.name = " ".join(self.name.split())
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
@@ -86,9 +91,11 @@ class ProductImage(models.Model):
         on_delete=models.CASCADE,
         related_name="images",
     )
-    image = models.ImageField(upload_to="products/images/")
+    image = models.ImageField(
+        upload_to=RandomUploadPath("products/images"),
+    )
     thumbnail = models.ImageField(
-        upload_to="products/thumbnails/",
+        upload_to=RandomUploadPath("products/thumbnails"),
         blank=True,
         null=True,
     )
