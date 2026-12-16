@@ -1,0 +1,429 @@
+import { apiClient } from '../api/apiClient';
+import { tokenStorage } from '../api/tokenStorage';
+import { mapAuthMeToProfile, type AuthMeProfile } from './authService';
+import type { AdminPermissionCode, SupervisorPermission } from '../types/auth';
+import type { PaginatedResponse } from '../types/common';
+import type { StoreStatus } from '../types/stores';
+import type { VerificationDocumentItem } from './storeManagementService';
+import type { StoreDetails } from './storesService';
+
+const VALID_ADMIN_PERMISSIONS: readonly AdminPermissionCode[] = [
+  'manage_users',
+  'manage_stores',
+  'manage_verification_documents',
+  'manage_products',
+  'manage_comments',
+  'manage_reports',
+  'manage_subscriptions',
+  'manage_campaigns',
+  'view_platform_analytics',
+];
+
+const VALID_STORE_STATUSES: readonly StoreStatus[] = [
+  'pending',
+  'approved',
+  'rejected',
+  'suspended',
+];
+
+export type TwoFactorSetupResponse = {
+  provisioning_uri: string;
+  manual_secret: string;
+  is_enabled: boolean;
+};
+
+export type TwoFactorChallengeResponse = {
+  challenge_id: number;
+  expires_at?: string;
+};
+
+export type TwoFactorVerifyResponse = {
+  accessToken: string | null;
+  refreshToken: string | null;
+  me: AuthMeProfile | null;
+  verified: boolean;
+  isEnabled?: boolean;
+};
+
+export type SupervisorPermissionItem = SupervisorPermission & {
+  user_email?: string;
+  user_name?: string;
+  granted_by_email?: string;
+};
+
+export type AuditLogItem = {
+  id: number;
+  actor_id: number | null;
+  actor_name?: string;
+  actor_email?: string;
+  action: string;
+  target_type: string;
+  target_id: number | null;
+  metadata?: Record<string, unknown> | null;
+  ip_address?: string | null;
+  created_at: string;
+};
+
+type RawRecord = Record<string, unknown>;
+
+function unwrapObject(payload: unknown): RawRecord {
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'data' in payload &&
+    typeof (payload as { data?: unknown }).data === 'object' &&
+    (payload as { data?: unknown }).data !== null &&
+    !Array.isArray((payload as { data?: unknown }).data)
+  ) {
+    return (payload as { data: RawRecord }).data;
+  }
+  return (typeof payload === 'object' && payload !== null ? payload : {}) as RawRecord;
+}
+
+function unwrapList<T>(payload: unknown): T[] {
+  if (Array.isArray(payload)) {
+    return payload as T[];
+  }
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'results' in payload &&
+    Array.isArray((payload as PaginatedResponse<T>).results)
+  ) {
+    return (payload as PaginatedResponse<T>).results;
+  }
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    'data' in payload &&
+    Array.isArray((payload as { data?: unknown }).data)
+  ) {
+    return (payload as { data: T[] }).data;
+  }
+  return [];
+}
+
+function extractTwoFactorAuthSession(
+  raw: RawRecord,
+): TwoFactorVerifyResponse {
+  const accessToken =
+    typeof raw.access === 'string'
+      ? raw.access
+      : typeof raw.access_token === 'string'
+        ? raw.access_token
+        : null;
+
+  const refreshToken =
+    typeof raw.refresh === 'string'
+      ? raw.refresh
+      : typeof raw.refresh_token === 'string'
+        ? raw.refresh_token
+        : null;
+
+  if (accessToken) {
+    tokenStorage.setAccess(accessToken);
+  }
+  if (refreshToken) {
+    tokenStorage.setRefresh(refreshToken);
+  }
+
+  const me =
+    raw.user && typeof (raw.user as { id?: unknown }).id === 'number'
+      ? mapAuthMeToProfile(raw.user)
+      : null;
+
+  return {
+    accessToken,
+    refreshToken,
+    me,
+    verified:
+      me?.sessionUser.adminTwoFactorVerified ??
+      Boolean(raw.admin_two_factor_verified ?? true),
+    isEnabled:
+      typeof raw.is_enabled === 'boolean' ? raw.is_enabled : undefined,
+  };
+}
+
+function normalizeAdminStore(input: unknown): StoreDetails {
+  const raw = unwrapObject(input);
+  const status =
+    typeof raw.status === 'string' &&
+    (VALID_STORE_STATUSES as readonly string[]).includes(raw.status)
+      ? (raw.status as StoreStatus)
+      : 'pending';
+
+  return {
+    id: typeof raw.id === 'number' ? raw.id : 0,
+    owner_id:
+      typeof raw.owner_id === 'number'
+        ? raw.owner_id
+        : typeof raw.owner === 'number'
+          ? raw.owner
+          : 0,
+    owner_name: typeof raw.owner_name === 'string' ? raw.owner_name : undefined,
+    name: typeof raw.name === 'string' ? raw.name : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    logo: typeof raw.logo === 'string' ? raw.logo : null,
+    cover_image: typeof raw.cover_image === 'string' ? raw.cover_image : null,
+    district_id: typeof raw.district_id === 'number' ? raw.district_id : 0,
+    district_name:
+      typeof raw.district_name === 'string' ? raw.district_name : undefined,
+    governorate_id:
+      typeof raw.governorate_id === 'number' ? raw.governorate_id : undefined,
+    governorate_name:
+      typeof raw.governorate_name === 'string' ? raw.governorate_name : undefined,
+    address: typeof raw.address === 'string' ? raw.address : '',
+    status,
+    is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : '',
+  };
+}
+
+function normalizeAdminDoc(input: unknown): VerificationDocumentItem {
+  const raw = unwrapObject(input);
+  const docType =
+    raw.document_type === 'identity' ||
+    raw.document_type === 'license' ||
+    raw.document_type === 'other'
+      ? raw.document_type
+      : 'other';
+  const status =
+    raw.status === 'pending' ||
+    raw.status === 'approved' ||
+    raw.status === 'rejected'
+      ? raw.status
+      : 'pending';
+
+  return {
+    id: typeof raw.id === 'number' ? raw.id : 0,
+    store_id:
+      typeof raw.store_id === 'number'
+        ? raw.store_id
+        : typeof raw.store === 'number'
+          ? raw.store
+          : 0,
+    store_name: typeof raw.store_name === 'string' ? raw.store_name : undefined,
+    document_type: docType,
+    file: typeof raw.file === 'string' ? raw.file : '',
+    status,
+    reviewed_by_id:
+      typeof raw.reviewed_by_id === 'number' ? raw.reviewed_by_id : null,
+    review_note: typeof raw.review_note === 'string' ? raw.review_note : null,
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    reviewed_at: typeof raw.reviewed_at === 'string' ? raw.reviewed_at : null,
+  };
+}
+
+function normalizeSupervisorPermission(
+  input: unknown,
+): SupervisorPermissionItem {
+  const raw = unwrapObject(input);
+  const permissionCode =
+    typeof raw.permission_code === 'string' &&
+    (VALID_ADMIN_PERMISSIONS as readonly string[]).includes(raw.permission_code)
+      ? (raw.permission_code as AdminPermissionCode)
+      : 'manage_stores';
+
+  return {
+    id: typeof raw.id === 'number' ? raw.id : 0,
+    user_id:
+      typeof raw.user_id === 'number'
+        ? raw.user_id
+        : typeof raw.user === 'number'
+          ? raw.user
+          : 0,
+    user_email: typeof raw.user_email === 'string' ? raw.user_email : undefined,
+    user_name: typeof raw.user_name === 'string' ? raw.user_name : undefined,
+    permission_code: permissionCode,
+    granted_by_id:
+      typeof raw.granted_by_id === 'number' ? raw.granted_by_id : 0,
+    granted_by_email:
+      typeof raw.granted_by_email === 'string'
+        ? raw.granted_by_email
+        : undefined,
+    is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : '',
+  };
+}
+
+function normalizeAuditLog(input: unknown): AuditLogItem {
+  const raw = unwrapObject(input);
+  return {
+    id: typeof raw.id === 'number' ? raw.id : 0,
+    actor_id: typeof raw.actor_id === 'number' ? raw.actor_id : null,
+    actor_name: typeof raw.actor_name === 'string' ? raw.actor_name : undefined,
+    actor_email:
+      typeof raw.actor_email === 'string' ? raw.actor_email : undefined,
+    action: typeof raw.action === 'string' ? raw.action : '',
+    target_type: typeof raw.target_type === 'string' ? raw.target_type : '',
+    target_id: typeof raw.target_id === 'number' ? raw.target_id : null,
+    metadata:
+      typeof raw.metadata === 'object' && raw.metadata !== null
+        ? (raw.metadata as Record<string, unknown>)
+        : null,
+    ip_address: typeof raw.ip_address === 'string' ? raw.ip_address : null,
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+  };
+}
+
+export async function setupAdminTwoFactor(): Promise<TwoFactorSetupResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/2fa/setup', {
+    method: 'POST',
+  });
+  const raw = unwrapObject(response);
+  return {
+    provisioning_uri:
+      typeof raw.provisioning_uri === 'string' ? raw.provisioning_uri : '',
+    manual_secret:
+      typeof raw.manual_secret === 'string' ? raw.manual_secret : '',
+    is_enabled: Boolean(raw.is_enabled),
+  };
+}
+
+export async function enableAdminTwoFactor(
+  code: string,
+): Promise<TwoFactorVerifyResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/2fa/enable', {
+    method: 'POST',
+    body: JSON.stringify({ code: code.trim() }),
+  });
+  const raw = unwrapObject(response);
+  return extractTwoFactorAuthSession(raw);
+}
+
+export async function createAdminTwoFactorChallenge(): Promise<TwoFactorChallengeResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/2fa/challenge', {
+    method: 'POST',
+    body: JSON.stringify({ purpose: 'admin_panel' }),
+  });
+  const raw = unwrapObject(response);
+  return {
+    challenge_id: typeof raw.challenge_id === 'number' ? raw.challenge_id : 0,
+    expires_at:
+      typeof raw.expires_at === 'string' ? raw.expires_at : undefined,
+  };
+}
+
+export async function verifyAdminTwoFactorChallenge(
+  challengeId: number,
+  code: string,
+): Promise<TwoFactorVerifyResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/2fa/verify', {
+    method: 'POST',
+    body: JSON.stringify({
+      challenge_id: challengeId,
+      code: code.trim(),
+    }),
+  });
+  const raw = unwrapObject(response);
+  return extractTwoFactorAuthSession(raw);
+}
+
+export async function listAdminStores(
+  status?: StoreStatus,
+): Promise<StoreDetails[]> {
+  const path = status
+    ? `/api/v1/admin/stores?status=${encodeURIComponent(status)}`
+    : '/api/v1/admin/stores';
+  const response = await apiClient<unknown>(path);
+  return unwrapList<unknown>(response).map(normalizeAdminStore);
+}
+
+export async function reviewAdminStore(
+  storeId: number,
+  payload: {
+    status: 'approved' | 'rejected' | 'suspended';
+    review_note?: string;
+  },
+): Promise<StoreDetails> {
+  const body: Record<string, string> = { status: payload.status };
+  if (payload.review_note && payload.review_note.trim()) {
+    body.review_note = payload.review_note.trim();
+  }
+
+  const response = await apiClient<unknown>(
+    `/api/v1/admin/stores/${storeId}/review`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
+  return normalizeAdminStore(response);
+}
+
+export async function listAdminVerificationDocuments(
+  status?: 'pending' | 'approved' | 'rejected',
+): Promise<VerificationDocumentItem[]> {
+  const path = status
+    ? `/api/v1/admin/verification-documents?status=${encodeURIComponent(status)}`
+    : '/api/v1/admin/verification-documents';
+  const response = await apiClient<unknown>(path);
+  return unwrapList<unknown>(response).map(normalizeAdminDoc);
+}
+
+export async function reviewAdminVerificationDocument(
+  documentId: number,
+  payload: {
+    status: 'approved' | 'rejected';
+    review_note?: string;
+  },
+): Promise<VerificationDocumentItem> {
+  const body: Record<string, string> = { status: payload.status };
+  if (payload.review_note && payload.review_note.trim()) {
+    body.review_note = payload.review_note.trim();
+  }
+
+  const response = await apiClient<unknown>(
+    `/api/v1/admin/verification-documents/${documentId}/review`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
+  return normalizeAdminDoc(response);
+}
+
+export async function listSupervisorPermissions(): Promise<
+  SupervisorPermissionItem[]
+> {
+  const response = await apiClient<unknown>('/api/v1/admin/supervisor-permissions');
+  return unwrapList<unknown>(response).map(normalizeSupervisorPermission);
+}
+
+export async function grantSupervisorPermission(payload: {
+  email: string;
+  permission_code: AdminPermissionCode;
+}): Promise<SupervisorPermissionItem> {
+  const response = await apiClient<unknown>(
+    '/api/v1/admin/supervisor-permissions',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        email: payload.email.trim().toLowerCase(),
+        permission_code: payload.permission_code,
+      }),
+    },
+  );
+  return normalizeSupervisorPermission(response);
+}
+
+export async function updateSupervisorPermission(
+  permissionId: number,
+  isActive: boolean,
+): Promise<SupervisorPermissionItem> {
+  const response = await apiClient<unknown>(
+    `/api/v1/admin/supervisor-permissions/${permissionId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: isActive }),
+    },
+  );
+  return normalizeSupervisorPermission(response);
+}
+
+export async function listAuditLogs(): Promise<AuditLogItem[]> {
+  const response = await apiClient<unknown>('/api/v1/admin/audit-logs');
+  return unwrapList<unknown>(response).map(normalizeAuditLog);
+}

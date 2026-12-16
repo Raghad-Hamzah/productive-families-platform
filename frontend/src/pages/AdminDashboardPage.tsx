@@ -1,0 +1,1583 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useAuth } from '../app/useAuth';
+import {
+  AddCircleIcon,
+  CalendarIcon,
+  ChevronLeftIcon,
+  ClipboardOrdersIcon,
+  ClockIcon,
+  CloseIcon,
+  EyeIcon,
+  GroupIcon,
+  PencilIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  StoreApprovedIcon,
+  StoreIcon,
+  TagIcon,
+  TrashIcon,
+  UserIcon,
+} from '../components/AppIcons';
+import { EmptyState } from '../components/EmptyState';
+import { ErrorState } from '../components/ErrorState';
+import { LoadingState } from '../components/LoadingState';
+import {
+  ADMIN_PERMISSION_VALUES,
+  adminReviewDecisionSchema,
+  documentReviewDecisionSchema,
+  grantSupervisorPermissionSchema,
+} from '../schemas/adminSchemas';
+import {
+  grantSupervisorPermission,
+  listAdminStores,
+  listAdminVerificationDocuments,
+  listAuditLogs,
+  listSupervisorPermissions,
+  reviewAdminStore,
+  reviewAdminVerificationDocument,
+  updateSupervisorPermission,
+  type SupervisorPermissionItem,
+} from '../services/adminService';
+import {
+  fetchProtectedDocumentBlob,
+  type VerificationDocumentItem,
+} from '../services/storeManagementService';
+import type { StoreDetails } from '../services/storesService';
+import type { AdminPermissionCode } from '../types/auth';
+import type {
+  StoreStatus,
+  VerificationDocumentStatus,
+  VerificationDocumentType,
+} from '../types/stores';
+import {
+  extractSubmissionError,
+  mapZodErrorToFieldErrors,
+  type FieldErrorMap,
+} from '../utils/formErrors';
+import { STORE_STATUS_LABELS } from './storeLabels';
+import './storeManagement.css';
+
+type AdminTab = 'stores' | 'documents' | 'supervisors' | 'audit';
+
+type DocumentPreviewState = {
+  docId: number;
+  url: string;
+  mimeType: string;
+};
+
+const ADMIN_PERMISSION_LABELS: Record<AdminPermissionCode, string> = {
+  manage_users: 'إدارة المستخدمين',
+  manage_stores: 'إدارة ومراجعة المتاجر',
+  manage_verification_documents: 'مراجعة وثائق التحقق',
+  manage_products: 'إدارة المنتجات',
+  manage_comments: 'إدارة التعليقات',
+  manage_reports: 'إدارة البلاغات',
+  manage_subscriptions: 'إدارة الاشتراكات',
+  manage_campaigns: 'إدارة الحملات',
+  view_platform_analytics: 'عرض تحليلات المنصة',
+};
+
+const ADMIN_ROLE_BADGE_LABELS: Record<AdminPermissionCode, string> = {
+  manage_users: 'مشرف مستخدمين',
+  manage_stores: 'مشرف متاجر',
+  manage_verification_documents: 'مشرف وثائق',
+  manage_products: 'مشرف محتوى',
+  manage_comments: 'مشرف تعليقات',
+  manage_reports: 'مشرف بلاغات',
+  manage_subscriptions: 'مشرف اشتراكات',
+  manage_campaigns: 'مشرف حملات',
+  view_platform_analytics: 'مشرف تقارير',
+};
+
+const ADMIN_DOC_TYPE_LABELS: Record<VerificationDocumentType, string> = {
+  identity: 'هوية وطنية',
+  license: 'رخصة / تصريح',
+  other: 'وثيقة أخرى',
+};
+
+const ADMIN_DOC_STATUS_LABELS: Record<VerificationDocumentStatus, string> = {
+  pending: 'قيد المراجعة',
+  approved: 'مقبولة',
+  rejected: 'مرفوضة',
+};
+
+function StoreReviewModal({
+  store,
+  currentUserId,
+  onReviewed,
+  onClose,
+}: {
+  store: StoreDetails;
+  currentUserId: number;
+  onReviewed: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [reviewNote, setReviewNote] = useState('');
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const reviewMutation = useMutation({
+    mutationFn: (payload: {
+      status: 'approved' | 'rejected' | 'suspended';
+      review_note?: string;
+    }) => reviewAdminStore(store.id, payload),
+  });
+
+  const isOwnStore = store.owner_id === currentUserId;
+
+  async function submitDecision(status: 'approved' | 'rejected' | 'suspended') {
+    setNoteError(null);
+    setActionError(null);
+
+    const parsed = adminReviewDecisionSchema.safeParse({
+      status,
+      review_note: reviewNote,
+    });
+
+    if (!parsed.success) {
+      const errors = mapZodErrorToFieldErrors(parsed.error);
+      setNoteError(errors.review_note ?? 'يرجى التحقق من ملاحظة المراجعة.');
+      return;
+    }
+
+    try {
+      await reviewMutation.mutateAsync({
+        status: parsed.data.status,
+        review_note: parsed.data.review_note,
+      });
+      await onReviewed();
+      setReviewNote('');
+    } catch (error) {
+      setActionError(
+        extractSubmissionError(error, 'تعذر حفظ قرار مراجعة المتجر.').message,
+      );
+    }
+  }
+
+  return (
+    <div
+      className="nataj-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-store-modal-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div className="nataj-modal-card nataj-emp-modal">
+        <div className="nataj-emp-modal-head">
+          <div className="nataj-confirm-dialog-title-wrap">
+            <span className="nataj-confirm-icon-badge">
+              <StoreIcon size={22} />
+            </span>
+            <div>
+              <h3 id="review-store-modal-title" className="nataj-confirm-dialog-title">
+                مراجعة المتجر: {store.name}
+              </h3>
+              <p className="muted-line">
+                المالك: {store.owner_name ?? `#${store.owner_id}`}
+                {store.district_name
+                  ? ` — ${store.governorate_name ? `${store.governorate_name} / ` : ''}${store.district_name}`
+                  : ''}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="nataj-modal-close-btn"
+            aria-label="إغلاق"
+            onClick={onClose}
+          >
+            <CloseIcon size={20} />
+          </button>
+        </div>
+
+        {store.description ? (
+          <p className="nataj-confirm-dialog-desc">{store.description}</p>
+        ) : null}
+
+        {actionError ? (
+          <div className="form-banner-error" role="alert">
+            {actionError}
+          </div>
+        ) : null}
+
+        {isOwnStore ? (
+          <div className="form-banner-info" role="note">
+            لا يمكن للمشرف أو المدير مراجعة أو اعتماد متجره الشخصي.
+          </div>
+        ) : (
+          <div className="form-stack">
+            <div className="form-field">
+              <label htmlFor={`store_note_${store.id}`}>
+                ملاحظة المراجعة (إجبارية عند الرفض)
+              </label>
+              <input
+                id={`store_note_${store.id}`}
+                type="text"
+                className="nataj-pill-input"
+                placeholder="اكتب سبب الرفض أو ملاحظة التوثيق..."
+                value={reviewNote}
+                disabled={reviewMutation.isPending}
+                onChange={(event) => setReviewNote(event.target.value)}
+              />
+              {noteError ? (
+                <span className="field-error" role="alert">
+                  {noteError}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="nataj-confirm-dialog-actions">
+              <button
+                type="button"
+                className="nataj-confirm-btn-primary"
+                disabled={reviewMutation.isPending}
+                onClick={() => void submitDecision('approved')}
+              >
+                اعتماد المتجر
+              </button>
+              <button
+                type="button"
+                className="nataj-confirm-btn-danger"
+                disabled={reviewMutation.isPending}
+                onClick={() => void submitDecision('rejected')}
+              >
+                رفض المتجر
+              </button>
+              <button
+                type="button"
+                className="nataj-confirm-btn-cancel"
+                disabled={reviewMutation.isPending}
+                onClick={() => void submitDecision('suspended')}
+              >
+                إيقاف المتجر
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DocumentReviewModal({
+  doc,
+  isPreviewLoading,
+  preview,
+  previewError,
+  onClearPreview,
+  onPreview,
+  onReviewed,
+  onClose,
+}: {
+  doc: VerificationDocumentItem;
+  isPreviewLoading: boolean;
+  preview: DocumentPreviewState | null;
+  previewError: string | null;
+  onClearPreview: () => void;
+  onPreview: (doc: VerificationDocumentItem) => Promise<void>;
+  onReviewed: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [reviewNote, setReviewNote] = useState('');
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const reviewMutation = useMutation({
+    mutationFn: (payload: { status: 'approved' | 'rejected'; review_note?: string }) =>
+      reviewAdminVerificationDocument(doc.id, payload),
+  });
+
+  async function submitDecision(status: 'approved' | 'rejected') {
+    setNoteError(null);
+    setActionError(null);
+
+    const parsed = documentReviewDecisionSchema.safeParse({
+      status,
+      review_note: reviewNote,
+    });
+
+    if (!parsed.success) {
+      const errors = mapZodErrorToFieldErrors(parsed.error);
+      setNoteError(errors.review_note ?? 'يرجى كتابة سبب الرفض.');
+      return;
+    }
+
+    try {
+      await reviewMutation.mutateAsync({
+        status: parsed.data.status,
+        review_note: parsed.data.review_note,
+      });
+      await onReviewed();
+      setReviewNote('');
+    } catch (error) {
+      setActionError(
+        extractSubmissionError(error, 'تعذر مراجعة وثيقة التحقق.').message,
+      );
+    }
+  }
+
+  return (
+    <div
+      className="nataj-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-doc-modal-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div className="nataj-modal-card nataj-emp-modal">
+        <div className="nataj-emp-modal-head">
+          <div className="nataj-confirm-dialog-title-wrap">
+            <span className="nataj-confirm-icon-badge">
+              <ShieldCheckIcon size={22} />
+            </span>
+            <div>
+              <h3 id="review-doc-modal-title" className="nataj-confirm-dialog-title">
+                {ADMIN_DOC_TYPE_LABELS[doc.document_type]} —{' '}
+                {doc.store_name ?? `متجر #${doc.store_id}`}
+              </h3>
+              <p className="muted-line">رقم الوثيقة: #{doc.id}</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="nataj-modal-close-btn"
+            aria-label="إغلاق"
+            onClick={onClose}
+          >
+            <CloseIcon size={20} />
+          </button>
+        </div>
+
+        {doc.review_note ? (
+          <div className="form-banner-info" role="note">
+            الملاحظة المحفوظة: {doc.review_note}
+          </div>
+        ) : null}
+
+        {actionError ? (
+          <div className="form-banner-error" role="alert">
+            {actionError}
+          </div>
+        ) : null}
+
+        <div>
+          <button
+            type="button"
+            className="nataj-tune-btn"
+            disabled={isPreviewLoading}
+            onClick={() => void onPreview(doc)}
+          >
+            <EyeIcon size={17} />
+            <span>
+              {isPreviewLoading ? 'جاري التحميل الآمن...' : 'معاينة الملف المحمي'}
+            </span>
+          </button>
+        </div>
+
+        {previewError ? (
+          <div className="form-banner-error" role="alert">
+            {previewError}
+          </div>
+        ) : null}
+
+        {preview && preview.docId === doc.id ? (
+          <div className="doc-preview-box">
+            <div className="employee-row-header">
+              <strong>معاينة الوثيقة المحمية #{preview.docId}</strong>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={onClearPreview}
+              >
+                إغلاق المعاينة
+              </button>
+            </div>
+            {preview.mimeType.startsWith('image/') ? (
+              <img
+                src={preview.url}
+                alt={`وثيقة رقم ${preview.docId}`}
+                style={{
+                  maxWidth: '100%',
+                  maxHeight: '320px',
+                  borderRadius: '0.85rem',
+                  objectFit: 'contain',
+                }}
+              />
+            ) : (
+              <a
+                href={preview.url}
+                download={`verification-document-${preview.docId}`}
+                className="btn-primary"
+              >
+                فتح / تحميل الملف المحمي
+              </a>
+            )}
+          </div>
+        ) : null}
+
+        <div className="form-stack">
+          <div className="form-field">
+            <label htmlFor={`doc_note_${doc.id}`}>
+              ملاحظة المراجعة (إجبارية عند الرفض)
+            </label>
+            <input
+              id={`doc_note_${doc.id}`}
+              type="text"
+              className="nataj-pill-input"
+              placeholder="مثال: الصورة غير واضحة أو منتهية الصلاحية..."
+              value={reviewNote}
+              disabled={reviewMutation.isPending}
+              onChange={(event) => setReviewNote(event.target.value)}
+            />
+            {noteError ? (
+              <span className="field-error" role="alert">
+                {noteError}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="nataj-confirm-dialog-actions">
+            <button
+              type="button"
+              className="nataj-confirm-btn-primary"
+              disabled={reviewMutation.isPending}
+              onClick={() => void submitDecision('approved')}
+            >
+              اعتماد الوثيقة
+            </button>
+            <button
+              type="button"
+              className="nataj-confirm-btn-danger"
+              disabled={reviewMutation.isPending}
+              onClick={() => void submitDecision('rejected')}
+            >
+              رفض الوثيقة
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AdminDashboardPage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const isSuperuser = Boolean(user?.isSuperuser);
+  const permissions = user?.adminPermissions ?? [];
+
+  const canManageStores = isSuperuser || permissions.includes('manage_stores');
+  const canManageDocs =
+    isSuperuser || permissions.includes('manage_verification_documents');
+
+  const availableTabs: AdminTab[] = [
+    ...(canManageStores ? (['stores'] as const) : []),
+    ...(canManageDocs ? (['documents'] as const) : []),
+    ...(isSuperuser ? (['supervisors', 'audit'] as const) : []),
+  ];
+
+  const tabFromUrl = searchParams.get('tab') as AdminTab | null;
+  const activeTab: AdminTab =
+    tabFromUrl && availableTabs.includes(tabFromUrl)
+      ? tabFromUrl
+      : (availableTabs[0] ?? 'stores');
+
+  const [storeStatusFilter, setStoreStatusFilter] = useState<StoreStatus | ''>(
+    'pending',
+  );
+  const [dateRangeFilter, setDateRangeFilter] = useState<'all' | '7d' | '30d'>(
+    'all',
+  );
+  const [referenceNow, setReferenceNow] = useState(() => Date.now());
+  const [storeSearch, setStoreSearch] = useState('');
+  const [docStatusFilter, setDocStatusFilter] = useState<
+    VerificationDocumentStatus | ''
+  >('pending');
+  const [docSearch, setDocSearch] = useState('');
+  const [supervisorSearch, setSupervisorSearch] = useState('');
+  const [supervisorStateFilter, setSupervisorStateFilter] = useState<
+    'all' | 'active' | 'inactive'
+  >('all');
+  const [supervisorPermFilter, setSupervisorPermFilter] = useState<
+    AdminPermissionCode | ''
+  >('');
+
+  const [reviewingStore, setReviewingStore] = useState<StoreDetails | null>(null);
+  const [reviewingDoc, setReviewingDoc] =
+    useState<VerificationDocumentItem | null>(null);
+  const [supervisorModal, setSupervisorModal] = useState<
+    | { mode: 'add' }
+    | { mode: 'edit'; supervisor: SupervisorPermissionItem }
+    | null
+  >(null);
+  const [adminActionBanner, setAdminActionBanner] = useState<string | null>(
+    null,
+  );
+
+  const [preview, setPreview] = useState<DocumentPreviewState | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
+
+  const [supervisorEmail, setSupervisorEmail] = useState('');
+  const [supervisorCode, setSupervisorCode] =
+    useState<AdminPermissionCode>('manage_stores');
+  const [permFieldErrors, setPermFieldErrors] = useState<FieldErrorMap>({});
+  const [permError, setPermError] = useState<string | null>(null);
+  const [permSuccess, setPermSuccess] = useState<string | null>(null);
+
+  const allStoresSummaryQuery = useQuery({
+    queryKey: ['admin', 'stores', 'summary-all'],
+    queryFn: () => listAdminStores(),
+    enabled: Boolean(user && canManageStores),
+  });
+
+  const storesQuery = useQuery({
+    queryKey: ['admin', 'stores', storeStatusFilter],
+    queryFn: () => listAdminStores(storeStatusFilter || undefined),
+    enabled: Boolean(user && canManageStores),
+  });
+
+  const allDocsSummaryQuery = useQuery({
+    queryKey: ['admin', 'verification-documents', 'summary-all'],
+    queryFn: () => listAdminVerificationDocuments(),
+    enabled: Boolean(user && canManageDocs),
+  });
+
+  const docsQuery = useQuery({
+    queryKey: ['admin', 'verification-documents', docStatusFilter],
+    queryFn: () => listAdminVerificationDocuments(docStatusFilter || undefined),
+    enabled: Boolean(user && canManageDocs),
+  });
+
+  const permissionsQuery = useQuery({
+    queryKey: ['admin', 'supervisor-permissions'],
+    queryFn: listSupervisorPermissions,
+    enabled: Boolean(user && isSuperuser && activeTab === 'supervisors'),
+  });
+
+  const auditLogsQuery = useQuery({
+    queryKey: ['admin', 'audit-logs'],
+    queryFn: listAuditLogs,
+    enabled: Boolean(user && isSuperuser && activeTab === 'audit'),
+  });
+
+  const grantMutation = useMutation({
+    mutationFn: grantSupervisorPermission,
+  });
+
+  const togglePermMutation = useMutation({
+    mutationFn: ({ id, nextActive }: { id: number; nextActive: boolean }) =>
+      updateSupervisorPermission(id, nextActive),
+  });
+
+  useEffect(() => {
+    return () => {
+      if (preview?.url) {
+        URL.revokeObjectURL(preview.url);
+      }
+    };
+  }, [preview?.url]);
+
+  async function handlePreviewDocument(doc: VerificationDocumentItem) {
+    setPreviewError(null);
+    setPreviewLoadingId(doc.id);
+
+    try {
+      const blob = await fetchProtectedDocumentBlob(doc.id);
+      if (preview?.url) {
+        URL.revokeObjectURL(preview.url);
+      }
+      setPreview({
+        docId: doc.id,
+        url: URL.createObjectURL(blob),
+        mimeType: blob.type || 'application/octet-stream',
+      });
+    } catch (error) {
+      setPreviewError(
+        extractSubmissionError(error, 'تعذر فتح ملف الوثيقة المحمي.').message,
+      );
+    } finally {
+      setPreviewLoadingId(null);
+    }
+  }
+
+  async function handleGrantSupervisorPermission(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    if (!supervisorModal) return;
+
+    const targetEmail =
+      supervisorModal.mode === 'add'
+        ? supervisorEmail
+        : (supervisorModal.supervisor.user_email ?? '');
+
+    if (!targetEmail && supervisorModal.mode === 'edit') {
+      setPermError('تعذر تحديد البريد الإلكتروني للمشرف.');
+      return;
+    }
+
+    setPermError(null);
+    setPermSuccess(null);
+
+    const parsed = grantSupervisorPermissionSchema.safeParse({
+      email: targetEmail,
+      permission_code: supervisorCode,
+    });
+
+    if (!parsed.success) {
+      setPermFieldErrors(mapZodErrorToFieldErrors(parsed.error));
+      return;
+    }
+
+    setPermFieldErrors({});
+
+    try {
+      await grantMutation.mutateAsync({
+        email: parsed.data.email,
+        permission_code: parsed.data.permission_code,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['admin', 'supervisor-permissions'],
+      });
+      setSupervisorEmail('');
+      setSupervisorModal(null);
+      setPermSuccess('تم منح الصلاحية للمشرف بنجاح.');
+    } catch (error) {
+      const parsedError = extractSubmissionError(
+        error,
+        'تعذر منح الصلاحية. تأكد من البريد الإلكتروني وأن المستخدم ليس مديرًا رئيسيًا.',
+      );
+      setPermError(parsedError.message);
+      setPermFieldErrors(parsedError.fieldErrors);
+    }
+  }
+
+  async function handleTogglePermission(id: number, currentActive: boolean) {
+    setPermError(null);
+    setPermSuccess(null);
+
+    try {
+      await togglePermMutation.mutateAsync({
+        id,
+        nextActive: !currentActive,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['admin', 'supervisor-permissions'],
+      });
+      setPermSuccess(
+        currentActive ? 'تم تعطيل الصلاحية بنجاح.' : 'تم تفعيل الصلاحية بنجاح.',
+      );
+    } catch (error) {
+      setPermError(
+        extractSubmissionError(error, 'تعذر تحديث حالة الصلاحية.').message,
+      );
+    }
+  }
+
+  const matchesDateRange = (createdAt?: string) => {
+    if (dateRangeFilter === 'all' || !createdAt) return true;
+    const createdMs = Date.parse(createdAt);
+    if (Number.isNaN(createdMs)) return true;
+    const days = dateRangeFilter === '7d' ? 7 : 30;
+    return referenceNow - createdMs <= days * 24 * 60 * 60 * 1000;
+  };
+
+  const storesList = storesQuery.data ?? [];
+  const filteredStores = storesList.filter((store) => {
+    if (!matchesDateRange(store.created_at)) return false;
+    const q = storeSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${store.name} ${store.owner_name ?? ''}`.toLowerCase().includes(q);
+  });
+
+  const docsList = docsQuery.data ?? [];
+  const filteredDocs = docsList.filter((doc) => {
+    if (!matchesDateRange(doc.created_at)) return false;
+    const q = docSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${doc.store_name ?? ''} ${ADMIN_DOC_TYPE_LABELS[doc.document_type]}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const allStoresForSummary = allStoresSummaryQuery.data ?? storesList;
+  const allDocsForSummary = allDocsSummaryQuery.data ?? docsList;
+
+  const pendingStoresCount = allStoresForSummary.filter(
+    (s) => s.status === 'pending',
+  ).length;
+  const approvedStoresCount = allStoresForSummary.filter(
+    (s) => s.status === 'approved',
+  ).length;
+  const pendingDocsCount = allDocsForSummary.filter(
+    (d) => d.status === 'pending',
+  ).length;
+
+  const filteredPermissions = (permissionsQuery.data ?? []).filter((perm) => {
+    if (supervisorStateFilter === 'active' && !perm.is_active) return false;
+    if (supervisorStateFilter === 'inactive' && perm.is_active) return false;
+    if (supervisorPermFilter && perm.permission_code !== supervisorPermFilter) {
+      return false;
+    }
+    const q = supervisorSearch.trim().toLowerCase();
+    if (!q) return true;
+    const permLabel = ADMIN_PERMISSION_LABELS[perm.permission_code] ?? '';
+    return `${perm.user_name ?? ''} ${perm.user_email ?? ''} ${permLabel}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const formatDateCell = (iso?: string | null) =>
+    iso ? iso.slice(0, 10).replace(/-/g, '/') : '—';
+
+  return (
+    <div className="nataj-admin-dashboard">
+      {activeTab === 'supervisors' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <ShieldCheckIcon size={32} />
+            </span>
+            <div>
+              <h1>إدارة صلاحيات المشرفين</h1>
+              <p className="nataj-admin-heading-sub">
+                إدارة الصلاحيات وتحديد صلاحيات المشرفين في النظام
+              </p>
+            </div>
+          </div>
+
+          {isSuperuser ? (
+            <button
+              type="button"
+              className="nataj-primary-pill-btn"
+              onClick={() => {
+                setPermError(null);
+                setPermFieldErrors({});
+                setSupervisorEmail('');
+                setSupervisorCode('manage_stores');
+                setSupervisorModal({ mode: 'add' });
+              }}
+            >
+              <AddCircleIcon size={20} />
+              <span>إضافة مشرف جديد</span>
+            </button>
+          ) : null}
+        </header>
+      ) : activeTab === 'audit' ? (
+        <header className="nataj-admin-stitch-heading centered">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <ClipboardOrdersIcon size={32} />
+            </span>
+            <h1>سجل التدقيق الأمني</h1>
+          </div>
+        </header>
+      ) : (
+        <header className="nataj-admin-stitch-heading centered">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <ClipboardOrdersIcon size={32} />
+            </span>
+            <h1>مراجعة المتاجر والوثائق المعلّقة</h1>
+          </div>
+        </header>
+      )}
+
+      {!isSuperuser && permissions.length > 0 ? (
+        <div className="filter-chips">
+          {permissions.map((perm) => (
+            <span key={perm} className="status-badge approved">
+              <TagIcon size={12} />
+              <span style={{ marginInlineStart: '0.25rem' }}>
+                {ADMIN_PERMISSION_LABELS[perm] ?? perm}
+              </span>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {availableTabs.length === 0 ? (
+        <section className="dashboard-card">
+          <EmptyState
+            title="صلاحياتك جاهزة للإصدارات القادمة"
+            description="صلاحياتك الحالية مخصصة لوحدات المنتجات والتعليقات والبلاغات أو الاشتراكات القادمة في v0.3–v0.5."
+          />
+        </section>
+      ) : null}
+
+      {adminActionBanner ? (
+        <div className="form-banner-success" role="status">
+          {adminActionBanner}
+        </div>
+      ) : null}
+
+      {(activeTab === 'stores' || activeTab === 'documents') &&
+      (canManageStores || canManageDocs) ? (
+        <section aria-label="ملخص الحالة الحية" className="nataj-admin-kpi-grid">
+          {canManageStores ? (
+            <>
+              <article className="nataj-kpi-card nataj-kpi-sage">
+                <span className="nataj-kpi-corner-icon">
+                  <StoreApprovedIcon size={28} />
+                </span>
+                <div className="nataj-kpi-text">
+                  <strong>
+                    {allStoresSummaryQuery.isPending ? '—' : approvedStoresCount}
+                  </strong>
+                  <span>متجر معتمد</span>
+                </div>
+              </article>
+
+              <article className="nataj-kpi-card nataj-kpi-beige">
+                <span className="nataj-kpi-corner-icon warm">
+                  <StoreIcon size={28} />
+                </span>
+                <div className="nataj-kpi-text">
+                  <strong>
+                    {allStoresSummaryQuery.isPending ? '—' : pendingStoresCount}
+                  </strong>
+                  <span>متجر قيد المراجعة</span>
+                </div>
+              </article>
+            </>
+          ) : null}
+
+          {canManageDocs ? (
+            <article className="nataj-kpi-card nataj-kpi-sage">
+              <span className="nataj-kpi-corner-icon">
+                <ClockIcon size={28} />
+              </span>
+              <div className="nataj-kpi-text">
+                <strong>
+                  {allDocsSummaryQuery.isPending ? '—' : pendingDocsCount}
+                </strong>
+                <span>وثيقة معلّقة</span>
+              </div>
+            </article>
+          ) : null}
+        </section>
+      ) : null}
+
+      {activeTab === 'stores' && canManageStores ? (
+        <>
+          <div className="nataj-admin-white-filters">
+            <div className="nataj-white-select-wrap">
+              <CalendarIcon size={18} />
+              <select
+                aria-label="من - إلى"
+                className="nataj-white-select-pill"
+                value={dateRangeFilter}
+                onChange={(event) => {
+                  setReferenceNow(Date.now());
+                  setDateRangeFilter(
+                    event.target.value as 'all' | '7d' | '30d',
+                  );
+                }}
+              >
+                <option value="all">من - إلى</option>
+                <option value="7d">آخر 7 أيام</option>
+                <option value="30d">آخر 30 يومًا</option>
+              </select>
+            </div>
+
+            {canManageDocs ? (
+              <div className="nataj-white-select-wrap">
+                <select
+                  aria-label="جميع الأنواع"
+                  className="nataj-white-select-pill"
+                  value="stores"
+                  onChange={(event) => {
+                    if (event.target.value === 'documents') {
+                      setSearchParams({ tab: 'documents' });
+                    }
+                  }}
+                >
+                  <option value="stores">جميع الأنواع (المتاجر)</option>
+                  <option value="documents">وثائق التحقق</option>
+                </select>
+              </div>
+            ) : null}
+
+            <div className="nataj-white-select-wrap">
+              <select
+                aria-label="جميع الطلبات"
+                className="nataj-white-select-pill"
+                value={storeStatusFilter}
+                onChange={(event) =>
+                  setStoreStatusFilter(event.target.value as StoreStatus | '')
+                }
+              >
+                <option value="pending">قيد المراجعة</option>
+                <option value="approved">معتمد</option>
+                <option value="rejected">مرفوض</option>
+                <option value="suspended">موقوف</option>
+                <option value="">جميع الطلبات</option>
+              </select>
+            </div>
+
+            <div className="nataj-white-search-pill">
+              <input
+                type="search"
+                placeholder="ابحث باسم المتجر أو التاجر..."
+                aria-label="ابحث باسم المتجر أو التاجر"
+                value={storeSearch}
+                onChange={(event) => setStoreSearch(event.target.value)}
+              />
+              <SearchIcon size={18} />
+            </div>
+          </div>
+
+          <section className="nataj-table-card" aria-label="جدول مراجعة المتاجر">
+            {storesQuery.isPending ? (
+              <LoadingState label="جاري تحميل قائمة المتاجر..." />
+            ) : storesQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل متاجر المراجعة."
+                onRetry={() => void storesQuery.refetch()}
+              />
+            ) : filteredStores.length === 0 ? (
+              <EmptyState
+                title="لا توجد متاجر مطابقة للتصفية"
+                description="جرّب اختيار حالة أخرى أو اعرض جميع الطلبات."
+              />
+            ) : (
+              <div className="nataj-table-scroll">
+                <table className="nataj-emp-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">المتجر</th>
+                      <th scope="col">صاحب المتجر</th>
+                      <th scope="col">الموقع</th>
+                      <th scope="col">تاريخ الطلب</th>
+                      <th scope="col" className="text-center">الحالة</th>
+                      <th scope="col" className="text-center">الإجراءات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStores.map((store) => (
+                      <tr key={store.id}>
+                        <td>
+                          <div className="nataj-work-card-main">
+                            {store.logo ? (
+                              <img
+                                src={store.logo}
+                                alt={store.name}
+                                className="nataj-admin-store-avatar"
+                              />
+                            ) : (
+                              <span className="nataj-admin-store-avatar-fallback">
+                                {store.name.trim().charAt(0) || 'م'}
+                              </span>
+                            )}
+                            <div className="nataj-emp-name-cell">
+                              <strong>{store.name}</strong>
+                              {store.description ? <span>{store.description}</span> : null}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td>
+                          <span className="nataj-inline-user-cell">
+                            <UserIcon size={16} />
+                            <span>{store.owner_name ?? `#${store.owner_id}`}</span>
+                          </span>
+                        </td>
+
+                        <td>
+                          <span>
+                            {store.district_name
+                              ? `${store.governorate_name ? `${store.governorate_name} / ` : ''}${store.district_name}`
+                              : '—'}
+                          </span>
+                        </td>
+
+                        <td className="tabular-nums">
+                          {formatDateCell(store.created_at)}
+                        </td>
+
+                        <td className="text-center">
+                          <span className={`status-badge ${store.status}`}>
+                            {STORE_STATUS_LABELS[store.status]}
+                          </span>
+                        </td>
+
+                        <td className="text-center">
+                          <button
+                            type="button"
+                            className="nataj-review-pill-btn"
+                            onClick={() => setReviewingStore(store)}
+                          >
+                            <ChevronLeftIcon size={16} />
+                            <span>مراجعة</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      ) : null}
+
+      {activeTab === 'documents' && canManageDocs ? (
+        <>
+          <div className="nataj-admin-white-filters">
+            <div className="nataj-white-select-wrap">
+              <CalendarIcon size={18} />
+              <select
+                aria-label="من - إلى"
+                className="nataj-white-select-pill"
+                value={dateRangeFilter}
+                onChange={(event) => {
+                  setReferenceNow(Date.now());
+                  setDateRangeFilter(
+                    event.target.value as 'all' | '7d' | '30d',
+                  );
+                }}
+              >
+                <option value="all">من - إلى</option>
+                <option value="7d">آخر 7 أيام</option>
+                <option value="30d">آخر 30 يومًا</option>
+              </select>
+            </div>
+
+            {canManageStores ? (
+              <div className="nataj-white-select-wrap">
+                <select
+                  aria-label="جميع الأنواع"
+                  className="nataj-white-select-pill"
+                  value="documents"
+                  onChange={(event) => {
+                    if (event.target.value === 'stores') {
+                      setSearchParams({ tab: 'stores' });
+                    }
+                  }}
+                >
+                  <option value="documents">جميع الأنواع (الوثائق)</option>
+                  <option value="stores">طلبات المتاجر</option>
+                </select>
+              </div>
+            ) : null}
+
+            <div className="nataj-white-select-wrap">
+              <select
+                aria-label="جميع الطلبات"
+                className="nataj-white-select-pill"
+                value={docStatusFilter}
+                onChange={(event) =>
+                  setDocStatusFilter(
+                    event.target.value as VerificationDocumentStatus | '',
+                  )
+                }
+              >
+                <option value="pending">قيد المراجعة</option>
+                <option value="approved">مقبولة</option>
+                <option value="rejected">مرفوضة</option>
+                <option value="">جميع الطلبات</option>
+              </select>
+            </div>
+
+            <div className="nataj-white-search-pill">
+              <input
+                type="search"
+                placeholder="ابحث باسم المتجر أو نوع الوثيقة..."
+                aria-label="ابحث في الوثائق"
+                value={docSearch}
+                onChange={(event) => setDocSearch(event.target.value)}
+              />
+              <SearchIcon size={18} />
+            </div>
+          </div>
+
+          <section className="nataj-table-card" aria-label="جدول مراجعة وثائق التحقق">
+            {docsQuery.isPending ? (
+              <LoadingState label="جاري تحميل وثائق التحقق..." />
+            ) : docsQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل وثائق التحقق."
+                onRetry={() => void docsQuery.refetch()}
+              />
+            ) : filteredDocs.length === 0 ? (
+              <EmptyState
+                title="لا توجد وثائق مطابقة للتصفية"
+                description="لا توجد وثائق تحقق في هذه الحالة حاليًا."
+              />
+            ) : (
+              <div className="nataj-table-scroll">
+                <table className="nataj-emp-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">الوثيقة</th>
+                      <th scope="col">المتجر</th>
+                      <th scope="col">تاريخ الرفع</th>
+                      <th scope="col" className="text-center">الحالة</th>
+                      <th scope="col" className="text-center">الإجراءات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredDocs.map((doc) => (
+                      <tr key={doc.id}>
+                        <td>
+                          <div className="nataj-emp-name-cell">
+                            <strong>
+                              {ADMIN_DOC_TYPE_LABELS[doc.document_type]} —{' '}
+                              {doc.store_name ?? `متجر #${doc.store_id}`}
+                            </strong>
+                            <span>وثيقة رقم #{doc.id}</span>
+                          </div>
+                        </td>
+
+                        <td>{doc.store_name ?? `متجر #${doc.store_id}`}</td>
+
+                        <td className="tabular-nums">
+                          {formatDateCell(doc.created_at)}
+                        </td>
+
+                        <td className="text-center">
+                          <span className={`status-badge ${doc.status}`}>
+                            {ADMIN_DOC_STATUS_LABELS[doc.status]}
+                          </span>
+                        </td>
+
+                        <td className="text-center">
+                          <button
+                            type="button"
+                            className="nataj-review-pill-btn"
+                            onClick={() => setReviewingDoc(doc)}
+                          >
+                            <ChevronLeftIcon size={16} />
+                            <span>مراجعة</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      ) : null}
+
+      {activeTab === 'supervisors' && isSuperuser ? (
+        <>
+          {permSuccess ? (
+            <div className="form-banner-success" role="status">
+              {permSuccess}
+            </div>
+          ) : null}
+          {permError ? (
+            <div className="form-banner-error" role="alert">
+              {permError}
+            </div>
+          ) : null}
+
+          <div className="nataj-admin-beige-filters">
+            <div className="nataj-beige-select-wrap">
+              <select
+                aria-label="حالة الحساب"
+                className="nataj-beige-select-pill"
+                value={supervisorStateFilter}
+                onChange={(event) =>
+                  setSupervisorStateFilter(
+                    event.target.value as 'all' | 'active' | 'inactive',
+                  )
+                }
+              >
+                <option value="all">حالة الحساب</option>
+                <option value="active">مفعل</option>
+                <option value="inactive">موقوف</option>
+              </select>
+            </div>
+
+            <div className="nataj-beige-select-wrap">
+              <select
+                aria-label="جميع الأدوار"
+                className="nataj-beige-select-pill"
+                value={supervisorPermFilter}
+                onChange={(event) =>
+                  setSupervisorPermFilter(
+                    event.target.value as AdminPermissionCode | '',
+                  )
+                }
+              >
+                <option value="">جميع الأدوار</option>
+                {ADMIN_PERMISSION_VALUES.map((code) => (
+                  <option key={code} value={code}>
+                    {ADMIN_ROLE_BADGE_LABELS[code]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="nataj-beige-search-pill">
+              <input
+                type="search"
+                placeholder="البحث باسم المشرف..."
+                aria-label="البحث باسم المشرف"
+                value={supervisorSearch}
+                onChange={(event) => setSupervisorSearch(event.target.value)}
+              />
+              <SearchIcon size={18} />
+            </div>
+          </div>
+
+          <section className="nataj-table-card" aria-label="سجل صلاحيات المشرفين">
+            {permissionsQuery.isPending ? (
+              <LoadingState label="جاري تحميل صلاحيات المشرفين..." />
+            ) : permissionsQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل قائمة الصلاحيات."
+                onRetry={() => void permissionsQuery.refetch()}
+              />
+            ) : filteredPermissions.length === 0 ? (
+              <EmptyState
+                title="لا توجد صلاحيات مطابقة حاليًا"
+                description="اضغط على زر «إضافة مشرف جديد» بالأعلى لمنح صلاحية لمستخدم مسجل."
+              />
+            ) : (
+              <div className="nataj-table-scroll">
+                <table className="nataj-emp-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">المشرف</th>
+                      <th scope="col">الدور</th>
+                      <th scope="col">الصلاحيات</th>
+                      <th scope="col" className="text-center">حالة الحساب</th>
+                      <th scope="col">تاريخ الإضافة</th>
+                      <th scope="col" className="text-center">الإجراءات</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPermissions.map((perm) => (
+                      <tr key={perm.id}>
+                        <td>
+                          <div className="nataj-work-card-main">
+                            <span className="nataj-admin-store-avatar-fallback">
+                              <UserIcon size={18} />
+                            </span>
+                            <div className="nataj-emp-name-cell">
+                              <strong>
+                                {perm.user_name ??
+                                  perm.user_email ??
+                                  `مستخدم #${perm.user_id}`}
+                              </strong>
+                              {perm.user_email && perm.user_name ? (
+                                <span>{perm.user_email}</span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td>
+                          <span className="nataj-role-chip">
+                            {ADMIN_ROLE_BADGE_LABELS[perm.permission_code] ?? 'مشرف'}
+                          </span>
+                        </td>
+
+                        <td>
+                          <span className="nataj-perm-item-chip">
+                            {ADMIN_PERMISSION_LABELS[perm.permission_code]}
+                          </span>
+                        </td>
+
+                        <td className="text-center">
+                          <span
+                            className={`nataj-dot-status ${perm.is_active ? 'active' : 'ended'}`}
+                          >
+                            <span className="nataj-status-dot" />
+                            <span>{perm.is_active ? 'مفعل' : 'موقوف'}</span>
+                          </span>
+                        </td>
+
+                        <td className="tabular-nums">
+                          {formatDateCell(perm.created_at)}
+                        </td>
+
+                        <td className="text-center">
+                          <div className="nataj-emp-actions-cell">
+                            <button
+                              type="button"
+                              className="nataj-circle-soft-btn"
+                              aria-label="تعديل الصلاحيات"
+                              title="تعديل الصلاحيات"
+                              onClick={() => {
+                                setPermError(null);
+                                setPermFieldErrors({});
+                                setSupervisorCode(perm.permission_code);
+                                setSupervisorModal({ mode: 'edit', supervisor: perm });
+                              }}
+                            >
+                              <PencilIcon size={17} />
+                            </button>
+
+                            <button
+                              type="button"
+                              className="nataj-trash-icon-btn"
+                              aria-label={
+                                perm.is_active ? 'تعطيل الصلاحية' : 'تفعيل الصلاحية'
+                              }
+                              title={
+                                perm.is_active ? 'تعطيل الصلاحية' : 'تفعيل الصلاحية'
+                              }
+                              disabled={togglePermMutation.isPending}
+                              onClick={() =>
+                                void handleTogglePermission(perm.id, perm.is_active)
+                              }
+                            >
+                              <TrashIcon size={17} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {filteredPermissions.length > 0 ? (
+            <p className="nataj-table-count-footer">
+              عرض 1 – {filteredPermissions.length} من {filteredPermissions.length} مشرفين
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {activeTab === 'audit' && isSuperuser ? (
+        <section className="nataj-table-card" aria-label="سجل التدقيق الأمني">
+          {auditLogsQuery.isPending ? (
+            <LoadingState label="جاري تحميل سجل التدقيق..." />
+          ) : auditLogsQuery.isError ? (
+            <ErrorState
+              message="تعذر تحميل سجل التدقيق."
+              onRetry={() => void auditLogsQuery.refetch()}
+            />
+          ) : (auditLogsQuery.data?.length ?? 0) === 0 ? (
+            <EmptyState
+              title="لا توجد سجلات تدقيق بعد"
+              description="تُسجل هنا تلقائيًا العمليات الإدارية الحساسة ومحاولات 2FA."
+            />
+          ) : (
+            <div className="nataj-table-scroll">
+              <table className="nataj-emp-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">العملية</th>
+                    <th scope="col">المنفذ</th>
+                    <th scope="col">التاريخ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditLogsQuery.data?.map((log) => (
+                    <tr key={log.id}>
+                      <td>
+                        <span className="status-badge">#{log.id}</span>
+                      </td>
+                      <td>
+                        <strong>
+                          {log.action} — {log.target_type}
+                          {log.target_id !== null ? ` #${log.target_id}` : ''}
+                        </strong>
+                      </td>
+                      <td>
+                        <span>
+                          {log.actor_email ??
+                            log.actor_name ??
+                            `#${log.actor_id ?? '-'}`}
+                          {log.ip_address ? ` • IP: ${log.ip_address}` : ''}
+                        </span>
+                      </td>
+                      <td dir="ltr" style={{ textAlign: 'start' }}>
+                        {log.created_at}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {reviewingStore ? (
+        <StoreReviewModal
+          store={reviewingStore}
+          currentUserId={user?.id ?? 0}
+          onReviewed={async () => {
+            await queryClient.invalidateQueries({ queryKey: ['admin', 'stores'] });
+            setAdminActionBanner(
+              `تم حفظ قرار مراجعة المتجر «${reviewingStore.name}» بنجاح.`,
+            );
+            setReviewingStore(null);
+          }}
+          onClose={() => setReviewingStore(null)}
+        />
+      ) : null}
+
+      {reviewingDoc ? (
+        <DocumentReviewModal
+          doc={reviewingDoc}
+          isPreviewLoading={previewLoadingId === reviewingDoc.id}
+          preview={preview}
+          previewError={previewError}
+          onClearPreview={() => {
+            if (preview?.url) {
+              URL.revokeObjectURL(preview.url);
+            }
+            setPreview(null);
+          }}
+          onPreview={handlePreviewDocument}
+          onReviewed={async () => {
+            await queryClient.invalidateQueries({
+              queryKey: ['admin', 'verification-documents'],
+            });
+            setAdminActionBanner(
+              `تم تحديث حالة الوثيقة #${reviewingDoc.id} بنجاح.`,
+            );
+            setReviewingDoc(null);
+          }}
+          onClose={() => setReviewingDoc(null)}
+        />
+      ) : null}
+
+      {supervisorModal ? (
+        <div
+          className="nataj-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="supervisor-modal-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSupervisorModal(null);
+            }
+          }}
+        >
+          <div className="nataj-modal-card nataj-emp-modal">
+            <div className="nataj-emp-modal-head">
+              <div className="nataj-confirm-dialog-title-wrap">
+                <span className="nataj-confirm-icon-badge">
+                  <GroupIcon size={22} />
+                </span>
+                <div>
+                  <h2 id="supervisor-modal-title" className="nataj-confirm-dialog-title">
+                    {supervisorModal.mode === 'add'
+                      ? 'إضافة مشرف جديد'
+                      : 'تعديل صلاحيات المشرف'}
+                  </h2>
+                  {supervisorModal.mode === 'edit' ? (
+                    <p className="muted-line">
+                      {supervisorModal.supervisor.user_name ??
+                        supervisorModal.supervisor.user_email ??
+                        `مستخدم #${supervisorModal.supervisor.user_id}`}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="nataj-modal-close-btn"
+                aria-label="إغلاق"
+                onClick={() => setSupervisorModal(null)}
+              >
+                <CloseIcon size={20} />
+              </button>
+            </div>
+
+            {permError ? (
+              <div className="form-banner-error" role="alert">
+                {permError}
+              </div>
+            ) : null}
+
+            <form
+              className="form-stack"
+              onSubmit={(event) => void handleGrantSupervisorPermission(event)}
+              noValidate
+            >
+              {supervisorModal.mode === 'add' ? (
+                <div className="form-field">
+                  <label htmlFor="supervisor_email">البريد الإلكتروني للمشرف</label>
+                  <input
+                    id="supervisor_email"
+                    type="email"
+                    dir="ltr"
+                    className="nataj-pill-input"
+                    placeholder="supervisor@example.com"
+                    value={supervisorEmail}
+                    onChange={(event) => setSupervisorEmail(event.target.value)}
+                    required
+                  />
+                  {permFieldErrors.email ? (
+                    <span className="field-error" role="alert">
+                      {permFieldErrors.email}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="form-field">
+                <label htmlFor="supervisor_permission_code">الصلاحية الإدارية</label>
+                <select
+                  id="supervisor_permission_code"
+                  className="nataj-pill-input"
+                  value={supervisorCode}
+                  onChange={(event) =>
+                    setSupervisorCode(event.target.value as AdminPermissionCode)
+                  }
+                >
+                  {ADMIN_PERMISSION_VALUES.map((code) => (
+                    <option key={code} value={code}>
+                      {ADMIN_PERMISSION_LABELS[code]}
+                    </option>
+                  ))}
+                </select>
+                {permFieldErrors.permission_code ? (
+                  <span className="field-error" role="alert">
+                    {permFieldErrors.permission_code}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="nataj-confirm-dialog-actions">
+                <button
+                  type="button"
+                  className="nataj-confirm-btn-cancel"
+                  onClick={() => setSupervisorModal(null)}
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  className="nataj-confirm-btn-primary"
+                  disabled={grantMutation.isPending}
+                >
+                  {grantMutation.isPending ? 'جاري الحفظ...' : 'منح الصلاحية'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,22 +1,216 @@
-﻿import { Link, Outlet } from 'react-router-dom';
+﻿import { useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../app/useAuth';
+import {
+  BellIcon,
+  CartIcon,
+  ClipboardOrdersIcon,
+  DiscoverGridIcon,
+  HomeIcon,
+  NatajBrandMark,
+  StoreIcon,
+  TagIcon,
+  UserIcon,
+} from '../components/AppIcons';
+import {
+  isGuestAuthDismissed,
+  markGuestAuthDismissed,
+} from '../app/guestGate';
+import { LoginPage } from '../pages/LoginPage';
+import '../pages/homeDesign.css';
 
 export function PublicLayout() {
-  return (
-    <div className="app-shell">
-      <header className="app-header">
-        <Link to="/" className="brand">
-          سوق الأسر المنتجة
-        </Link>
+  const { user, isAuthenticated, signOut } = useAuth();
+  const location = useLocation();
+  const [guestDismissed, setGuestDismissed] = useState<boolean>(() =>
+    isGuestAuthDismissed(),
+  );
 
-        <nav aria-label="التنقل الرئيسي">
-          <Link to="/">الرئيسية</Link>
-          <Link to="/login">تسجيل الدخول</Link>
-        </nav>
+  const isHome = location.pathname === '/';
+  const isMerchant = Boolean(user && user.ownedStoreIds.length > 0);
+  const hasStoreAccess = Boolean(
+    user && (user.ownedStoreIds.length > 0 || user.employeeStores.length > 0),
+  );
+  const hasAdminAccess = Boolean(
+    user && (user.isSuperuser || user.adminPermissions.length > 0),
+  );
+  const adminTargetPath = user?.adminTwoFactorVerified
+    ? '/admin'
+    : '/admin/2fa';
+
+  const showGuestEntryGate =
+    isHome &&
+    !isAuthenticated &&
+    !guestDismissed &&
+    import.meta.env.MODE !== 'test';
+
+  function handleDismissGuestGate() {
+    markGuestAuthDismissed();
+    setGuestDismissed(true);
+  }
+
+  return (
+    <div className={`app-shell nataj-public-shell${isHome ? ' is-home-page' : ''}`}>
+      <header className="nataj-header">
+        <div className="nataj-header-inner">
+          <div className="nataj-header-right">
+            <Link
+              to="/"
+              className="nataj-brand-link"
+              aria-label="نتاج الرئيسية"
+            >
+              <NatajBrandMark size={48} />
+            </Link>
+
+            <span className="nataj-header-divider" aria-hidden="true" />
+
+            <nav className="nataj-header-nav" aria-label="التنقل الرئيسي">
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <HomeIcon size={18} filled={isActive} />
+                    <span>الرئيسية</span>
+                  </>
+                )}
+              </NavLink>
+
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="nataj-nav-link nataj-nav-disabled"
+                title="سيتوفر في v0.3"
+              >
+                <DiscoverGridIcon size={18} />
+                <span>اكتشف</span>
+              </button>
+
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="nataj-nav-link nataj-nav-disabled"
+                title="سيتوفر في v0.4"
+              >
+                <TagIcon size={18} />
+                <span>العروض</span>
+              </button>
+
+              <NavLink
+                to="/stores"
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
+              >
+                <StoreIcon size={18} />
+                <span>المتاجر</span>
+              </NavLink>
+
+              <NavLink
+                to={isAuthenticated ? '/profile' : '/login'}
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
+              >
+                <UserIcon size={18} />
+                <span>حسابي</span>
+              </NavLink>
+
+              {isAuthenticated && hasStoreAccess ? (
+                <NavLink
+                  to="/store"
+                  className={({ isActive }) =>
+                    `nataj-nav-link${isActive ? ' active' : ''}`
+                  }
+                >
+                  <span>لوحة المتجر</span>
+                </NavLink>
+              ) : null}
+
+              {isAuthenticated && hasAdminAccess ? (
+                <NavLink
+                  to={adminTargetPath}
+                  className={({ isActive }) =>
+                    `nataj-nav-link${isActive ? ' active' : ''}`
+                  }
+                >
+                  <span>لوحة الإدارة</span>
+                </NavLink>
+              ) : null}
+            </nav>
+          </div>
+
+          <div className="nataj-header-left">
+            {isAuthenticated ? (
+              <>
+                {isMerchant ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="nataj-icon-action"
+                      title="الطلبات — ستتوفر في v0.5"
+                      aria-label="الطلبات"
+                    >
+                      <ClipboardOrdersIcon size={22} />
+                    </button>
+                    <span className="nataj-header-divider" aria-hidden="true" />
+                  </>
+                ) : null}
+
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  className="nataj-icon-action"
+                  title="الإشعارات — ستتوفر لاحقًا"
+                  aria-label="الإشعارات"
+                >
+                  <BellIcon size={24} />
+                </button>
+
+                <span className="nataj-header-divider" aria-hidden="true" />
+
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  className="nataj-icon-action"
+                  title="سلة التسوق — ستتوفر لاحقًا"
+                  aria-label="سلة التسوق"
+                >
+                  <CartIcon size={24} />
+                </button>
+
+                <button
+                  type="button"
+                  className="nav-button nataj-logout-btn"
+                  onClick={signOut}
+                >
+                  خروج
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
       </header>
 
-      <main className="app-content">
+      <main
+        className={`app-content${isHome ? ' home-app-content' : ' nataj-page-content'}${showGuestEntryGate ? ' is-blurred-under-modal' : ''}`}
+      >
         <Outlet />
       </main>
+
+      {showGuestEntryGate ? (
+        <LoginPage isGateOverlay onDismissGate={handleDismissGuestGate} />
+      ) : null}
     </div>
   );
 }

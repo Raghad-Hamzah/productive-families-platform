@@ -1,0 +1,274 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../app/useAuth';
+import {
+  ChevronDownIcon,
+  FollowPersonIcon,
+  SearchIcon,
+  StoreIcon,
+} from '../components/AppIcons';
+import { BotanicalCorners } from '../components/BotanicalCorners';
+import { EmptyState } from '../components/EmptyState';
+import { ErrorState } from '../components/ErrorState';
+import { LoadingState } from '../components/LoadingState';
+import { StoreListRow } from '../components/StoreListRow';
+import { getGovernorates } from '../services/locationsService';
+import { listStores } from '../services/storesService';
+import type { StoreStatus } from '../types/stores';
+
+const STATUS_LABELS: Record<StoreStatus, string> = {
+  approved: 'معتمد',
+  pending: 'قيد المراجعة',
+  rejected: 'مرفوض',
+  suspended: 'موقوف',
+};
+
+export function StoresListPage() {
+  const { isAuthenticated } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const initialSearch = searchParams.get('search') ?? '';
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [appliedSearch, setAppliedSearch] = useState(initialSearch);
+  const [selectedGovernorateId, setSelectedGovernorateId] = useState<number>(0);
+  const [isMoreGovOpen, setIsMoreGovOpen] = useState(false);
+  const [page, setPage] = useState(1);
+
+  const governoratesQuery = useQuery({
+    queryKey: ['locations', 'governorates'],
+    queryFn: getGovernorates,
+  });
+
+  const storesQuery = useQuery({
+    queryKey: [
+      'stores',
+      'list',
+      {
+        page,
+        search: appliedSearch,
+        governorate_id: selectedGovernorateId,
+      },
+    ],
+    queryFn: () =>
+      listStores({
+        page,
+        search: appliedSearch || undefined,
+        governorate_id: selectedGovernorateId > 0 ? selectedGovernorateId : undefined,
+      }),
+  });
+
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = searchInput.trim();
+    setAppliedSearch(trimmed);
+    setPage(1);
+
+    if (trimmed) {
+      setSearchParams({ search: trimmed });
+    } else {
+      setSearchParams({});
+    }
+  }
+
+  function handleSelectGovernorate(governorateId: number) {
+    setSelectedGovernorateId(governorateId);
+    setPage(1);
+    setIsMoreGovOpen(false);
+  }
+
+  const governorates = governoratesQuery.data ?? [];
+  const primaryGovs = governorates.slice(0, 3);
+  const extraGovs = governorates.slice(3);
+  const selectedExtraGov = extraGovs.find((g) => g.id === selectedGovernorateId);
+
+  const paginated = storesQuery.data;
+  const stores = paginated?.results ?? [];
+
+  return (
+    <div className="nataj-botanical-page">
+      <BotanicalCorners />
+
+      <div className="nataj-page-container">
+        <section
+          aria-label="البحث وتصفية المتاجر"
+          className="nataj-stores-filter-section"
+        >
+          <div className="nataj-stores-search-row">
+            <form
+              className="nataj-stores-searchbar"
+              onSubmit={handleSearchSubmit}
+            >
+              <button
+                type="submit"
+                className="nataj-stores-search-btn"
+                aria-label="بحث عن متجر"
+              >
+                <SearchIcon size={22} />
+              </button>
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="ابحث عن متجر..."
+                aria-label="ابحث عن متجر"
+              />
+            </form>
+
+            {isAuthenticated ? (
+              <Link to="/stores/new" className="nataj-sage-pill">
+                <StoreIcon size={18} />
+                <span>إنشاء متجر جديد</span>
+              </Link>
+            ) : null}
+          </div>
+
+          <div
+            className="nataj-gov-chips-bar"
+            role="group"
+            aria-label="تصفية حسب المحافظة"
+          >
+            <button
+              type="button"
+              className={`nataj-gov-chip${selectedGovernorateId === 0 ? ' active' : ''}`}
+              onClick={() => handleSelectGovernorate(0)}
+            >
+              الكل
+            </button>
+
+            {primaryGovs.map((gov) => (
+              <button
+                key={gov.id}
+                type="button"
+                className={`nataj-gov-chip${selectedGovernorateId === gov.id ? ' active' : ''}`}
+                onClick={() => handleSelectGovernorate(gov.id)}
+              >
+                {gov.name}
+              </button>
+            ))}
+
+            {extraGovs.length > 0 ? (
+              <div className="nataj-gov-more-wrap">
+                <button
+                  type="button"
+                  aria-expanded={isMoreGovOpen}
+                  aria-haspopup="listbox"
+                  className={`nataj-gov-chip nataj-gov-more-btn${selectedExtraGov ? ' active' : ''}`}
+                  onClick={() => setIsMoreGovOpen((prev) => !prev)}
+                >
+                  <span>
+                    {selectedExtraGov ? selectedExtraGov.name : 'محافظات أخرى'}
+                  </span>
+                  <ChevronDownIcon size={18} />
+                </button>
+
+                {isMoreGovOpen ? (
+                  <div className="nataj-gov-dropdown" role="listbox">
+                    {extraGovs.map((gov) => (
+                      <button
+                        key={gov.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selectedGovernorateId === gov.id}
+                        className="nataj-gov-dropdown-item"
+                        onClick={() => handleSelectGovernorate(gov.id)}
+                      >
+                        {gov.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        {storesQuery.isLoading ? (
+          <LoadingState label="جارٍ تحميل المتاجر..." />
+        ) : storesQuery.isError ? (
+          <ErrorState
+            message="تعذر تحميل قائمة المتاجر."
+            onRetry={() => {
+              void storesQuery.refetch();
+            }}
+          />
+        ) : stores.length === 0 ? (
+          <EmptyState
+            title="لا توجد متاجر مطابقة"
+            description="جرّب تعديل عبارة البحث أو اختيار محافظة أخرى."
+          />
+        ) : (
+          <>
+            <section
+              aria-label="قائمة المتاجر"
+              className="nataj-stores-rows-list"
+            >
+              {stores.map((store) => {
+                const locationText = store.district_name
+                  ? `${store.governorate_name ? `${store.governorate_name} — ` : ''}${store.district_name}`
+                  : undefined;
+
+                return (
+                  <StoreListRow
+                    key={store.id}
+                    name={store.name}
+                    description={store.description}
+                    logo={store.logo}
+                    locationText={locationText}
+                    badge={{
+                      label: STATUS_LABELS[store.status],
+                      className: store.status,
+                    }}
+                    linkTo={`/stores/${store.id}`}
+                    actions={
+                      <>
+                        <Link
+                          to={`/stores/${store.id}`}
+                          className="nataj-sage-pill"
+                        >
+                          عرض المتجر
+                        </Link>
+                        <button
+                          type="button"
+                          disabled
+                          aria-disabled="true"
+                          className="nataj-sage-pill nataj-follow-disabled"
+                          title="ستتوفر المتابعة في v0.4"
+                        >
+                          <FollowPersonIcon size={18} />
+                          <span>متابعة</span>
+                        </button>
+                      </>
+                    }
+                  />
+                );
+              })}
+            </section>
+
+            {paginated && (paginated.previous || paginated.next) ? (
+              <div className="pagination-row">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!paginated.previous}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                >
+                  السابق
+                </button>
+                <span>صفحة {page}</span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!paginated.next}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  التالي
+                </button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
