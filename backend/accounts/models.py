@@ -1,5 +1,7 @@
+from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from locations.models import District
@@ -87,3 +89,36 @@ class User(AbstractBaseUser, PermissionsMixin):
         self.email = self.email.strip().lower()
         self.full_name = " ".join(self.full_name.split())
         super().save(*args, **kwargs)
+
+
+class PasswordResetOTP(models.Model):
+    class Purpose(models.TextChoices):
+        ACCOUNT_RESET = "account_reset", "Account reset"
+        ADMIN_RESET = "admin_reset", "Admin reset"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="password_reset_otps",
+    )
+    purpose = models.CharField(
+        max_length=30,
+        choices=Purpose.choices,
+        default=Purpose.ACCOUNT_RESET,
+    )
+    code_hash = models.CharField(max_length=128)
+    is_used = models.BooleanField(default=False)
+    attempts_count = models.PositiveIntegerField(
+        default=0,
+        validators=[MinValueValidator(0)],
+    )
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Password reset OTP"
+        verbose_name_plural = "Password reset OTPs"
+
+    def __str__(self):
+        return f"OTP ({self.purpose}) for {self.user.email}"

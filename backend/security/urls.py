@@ -1,7 +1,12 @@
-
 from django.urls import path
 
 from .views import (
+    AdminPasswordChangeView,
+    AdminPasswordResetRequestView,
+    AdminPasswordResetView,
+    AdminPasswordSetupView,
+    AdminPasswordStatusView,
+    AdminPasswordVerifyView,
     AdminSupervisorPermissionDetailUpdateView,
     AdminSupervisorPermissionListCreateView,
     AdminTwoFactorChallengeView,
@@ -30,6 +35,36 @@ urlpatterns = [
         "admin/2fa/verify",
         AdminTwoFactorVerifyView.as_view(),
         name="admin-2fa-verify",
+    ),
+    path(
+        "admin/password/status",
+        AdminPasswordStatusView.as_view(),
+        name="admin-password-status",
+    ),
+    path(
+        "admin/password/setup",
+        AdminPasswordSetupView.as_view(),
+        name="admin-password-setup",
+    ),
+    path(
+        "admin/password/verify",
+        AdminPasswordVerifyView.as_view(),
+        name="admin-password-verify",
+    ),
+    path(
+        "admin/password/change",
+        AdminPasswordChangeView.as_view(),
+        name="admin-password-change",
+    ),
+    path(
+        "admin/password/reset/request",
+        AdminPasswordResetRequestView.as_view(),
+        name="admin-password-reset-request",
+    ),
+    path(
+        "admin/password/reset",
+        AdminPasswordResetView.as_view(),
+        name="admin-password-reset",
     ),
     path(
         "admin/supervisor-permissions",
