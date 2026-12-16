@@ -1,3 +1,6 @@
+import re
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -6,6 +9,76 @@ from config.uploads import RandomUploadPath
 from locations.models import District
 
 from .storage import PrivateMediaStorage
+
+STORE_USERNAME_PATTERN = re.compile(r"^[a-z0-9_.]{3,50}$")
+RESERVED_STORE_USERNAMES = {
+    "my",
+    "map",
+    "admin",
+    "search",
+    "api",
+    "stores",
+    "store",
+    "auth",
+    "products",
+    "categories",
+    "offers",
+    "campaigns",
+    "favorites",
+    "orders",
+    "messages",
+    "notifications",
+    "subscriptions",
+    "coordinator",
+    "reports",
+    "followers",
+    "blocks",
+    "employees",
+    "verification-documents",
+    "payment-accounts",
+    "staff",
+    "support",
+    "system",
+    "root",
+    "null",
+    "undefined",
+    "new",
+    "create",
+    "edit",
+    "settings",
+}
+
+
+def normalize_and_validate_store_username(raw_username):
+    if raw_username is None:
+        return None
+
+    cleaned = str(raw_username).strip().lower()
+    if cleaned.startswith("@"):
+        cleaned = cleaned[1:].strip()
+
+    if not cleaned:
+        return None
+
+    if not STORE_USERNAME_PATTERN.match(cleaned):
+        raise ValidationError(
+            "اسم المستخدم للمتجر يجب أن يكون بين 3 و50 حرفاً إنجليزياً صغيراً أو أرقاماً أو _ أو . فقط."
+        )
+
+    if cleaned.startswith(".") or cleaned.endswith(".") or ".." in cleaned:
+        raise ValidationError(
+            "اسم المستخدم للمتجر لا يمكن أن يبدأ أو ينتهي بنقطة أو يحتوي على نقطتين متتاليتين."
+        )
+
+    if not re.search(r"[a-z]", cleaned):
+        raise ValidationError(
+            "اسم المستخدم للمتجر لا يمكن أن يكون أرقاماً فقط؛ يجب أن يحتوي على حرف إنجليزي واحد على الأقل."
+        )
+
+    if cleaned in RESERVED_STORE_USERNAMES:
+        raise ValidationError("اسم المستخدم المختار محجوز للنظام.")
+
+    return cleaned
 
 
 class Store(models.Model):
@@ -21,6 +94,12 @@ class Store(models.Model):
         related_name="stores",
     )
     name = models.CharField(max_length=255)
+    username = models.CharField(
+        max_length=50,
+        null=True,
+        blank=True,
+        unique=True,
+    )
     description = models.TextField(blank=True)
     logo = models.ImageField(
         upload_to=RandomUploadPath("stores/logos"),
@@ -36,6 +115,19 @@ class Store(models.Model):
         related_name="stores",
     )
     address = models.TextField(blank=True)
+    latitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+    )
+    longitude = models.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+    )
+    show_on_map = models.BooleanField(default=False)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -50,8 +142,71 @@ class Store(models.Model):
         verbose_name = "Store"
         verbose_name_plural = "Stores"
 
+    def clean(self):
+        super().clean()
+
+        if self.username is not None:
+            try:
+                self.username = normalize_and_validate_store_username(
+                    self.username
+                )
+            except ValidationError as exc:
+                raise ValidationError({"username": exc.messages})
+
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValidationError(
+                "يجب إدخال خط العرض (latitude) وخط الطول (longitude) معاً."
+            )
+
+        if self.latitude is not None and not (
+            Decimal("-90") <= self.latitude <= Decimal("90")
+        ):
+            raise ValidationError(
+                {"latitude": "خط العرض يجب أن يكون بين -90 و90."}
+            )
+
+        if self.longitude is not None and not (
+            Decimal("-180") <= self.longitude <= Decimal("180")
+        ):
+            raise ValidationError(
+                {"longitude": "خط الطول يجب أن يكون بين -180 و180."}
+            )
+
+        if self.show_on_map and (
+            self.latitude is None or self.longitude is None
+        ):
+            raise ValidationError(
+                {
+                    "show_on_map": (
+                        "يلزم تحديد إحداثيات صالحة (latitude وlongitude) لإظهار المتجر على الخريطة."
+                    )
+                }
+            )
+
     def __str__(self):
         return self.name
+
+
+class StorePaymentAccount(models.Model):
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.PROTECT,
+        related_name="payment_accounts",
+    )
+    provider_name = models.CharField(max_length=100)
+    account_name = models.CharField(max_length=255)
+    account_number = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Store payment account"
+        verbose_name_plural = "Store payment accounts"
+
+    def __str__(self):
+        return f"{self.store.name} - {self.provider_name}"
 
 
 class VerificationDocument(models.Model):
@@ -59,6 +214,8 @@ class VerificationDocument(models.Model):
         IDENTITY = "identity", "Identity"
         LICENSE = "license", "License"
         OTHER = "other", "Other"
+        SOCIAL_LINK = "social_link", "Social link"
+        TEXT_NOTE = "text_note", "Text note"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -77,7 +234,11 @@ class VerificationDocument(models.Model):
     file = models.FileField(
         upload_to=RandomUploadPath("verification_documents"),
         storage=PrivateMediaStorage(),
+        null=True,
+        blank=True,
     )
+    external_url = models.URLField(max_length=500, blank=True)
+    note = models.TextField(blank=True)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -101,6 +262,14 @@ class VerificationDocument(models.Model):
 
     def clean(self):
         super().clean()
+
+        has_file = bool(self.file)
+        has_url = bool((self.external_url or "").strip())
+        has_note = bool((self.note or "").strip())
+        if not (has_file or has_url or has_note):
+            raise ValidationError(
+                "يجب تقديم ملف أو رابط خارجي أو ملاحظة نصية للوثيقة على الأقل."
+            )
 
         if self.status == self.Status.REJECTED and not self.review_note.strip():
             raise ValidationError(
@@ -186,3 +355,37 @@ class StoreEmployee(models.Model):
 
     def __str__(self):
         return f"{self.user.email} - {self.store.name}"
+
+
+class StoreBlockedUser(models.Model):
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.PROTECT,
+        related_name="blocked_users",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="store_blocks",
+    )
+    blocked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="issued_store_blocks",
+    )
+    reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["store", "user"],
+                name="unique_blocked_user_per_store",
+            ),
+        ]
+        verbose_name = "Store blocked user"
+        verbose_name_plural = "Store blocked users"
+
+    def __str__(self):
+        return f"{self.user.email} blocked from {self.store.name}"

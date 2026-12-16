@@ -1,6 +1,8 @@
+from decimal import Decimal
 
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.urls import reverse
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import User
@@ -13,15 +15,31 @@ from config.uploads import (
     validate_image_file,
     validate_verification_document_file,
 )
+from interactions.models import StoreFollow
 
-from .models import Store, StoreEmployee, VerificationDocument
+from .models import (
+    Store,
+    StoreBlockedUser,
+    StoreEmployee,
+    StorePaymentAccount,
+    VerificationDocument,
+    normalize_and_validate_store_username,
+)
+
+MAX_ACTIVE_VERIFICATION_DOCUMENTS = 5
 
 FORBIDDEN_STORE_FIELDS = {
     "status",
     "owner",
     "owner_id",
     "phone",
+    "whatsapp",
+    "whatsapp_number",
     "governorate",
+    "is_verified_store",
+    "share_path",
+    "has_bank_transfer",
+    "accepted_payment_methods",
 }
 
 FORBIDDEN_DOCUMENT_FIELDS = {
@@ -48,6 +66,47 @@ def _validate_employee_permissions(permissions):
     return list(dict.fromkeys(permissions))
 
 
+def _validate_store_coordinates(latitude, longitude, show_on_map):
+    if (latitude is None) != (longitude is None):
+        raise serializers.ValidationError(
+            "يجب إدخال خط العرض (latitude) وخط الطول (longitude) معاً."
+        )
+
+    if latitude is not None and not (
+        Decimal("-90") <= latitude <= Decimal("90")
+    ):
+        raise serializers.ValidationError(
+            {"latitude": "خط العرض يجب أن يكون بين -90 و90."}
+        )
+
+    if longitude is not None and not (
+        Decimal("-180") <= longitude <= Decimal("180")
+    ):
+        raise serializers.ValidationError(
+            {"longitude": "خط الطول يجب أن يكون بين -180 و180."}
+        )
+
+    if show_on_map and (latitude is None or longitude is None):
+        raise serializers.ValidationError(
+            {
+                "show_on_map": (
+                    "يلزم تحديد إحداثيات صالحة لإظهار المتجر على الخريطة."
+                )
+            }
+        )
+
+
+def _store_has_verified_document(store):
+    return any(
+        doc.status == VerificationDocument.Status.APPROVED
+        for doc in store.verification_documents.all()
+    )
+
+
+def _store_has_bank_transfer(store):
+    return any(acc.is_active for acc in store.payment_accounts.all())
+
+
 class StoreSerializer(serializers.ModelSerializer):
     owner_id = serializers.IntegerField(read_only=True)
     owner_name = serializers.CharField(
@@ -67,6 +126,10 @@ class StoreSerializer(serializers.ModelSerializer):
         source="district.governorate.name",
         read_only=True,
     )
+    share_path = serializers.SerializerMethodField()
+    is_verified_store = serializers.SerializerMethodField()
+    has_bank_transfer = serializers.SerializerMethodField()
+    accepted_payment_methods = serializers.SerializerMethodField()
 
     class Meta:
         model = Store
@@ -75,6 +138,7 @@ class StoreSerializer(serializers.ModelSerializer):
             "owner_id",
             "owner_name",
             "name",
+            "username",
             "description",
             "logo",
             "cover_image",
@@ -83,15 +147,87 @@ class StoreSerializer(serializers.ModelSerializer):
             "governorate_id",
             "governorate_name",
             "address",
+            "latitude",
+            "longitude",
+            "show_on_map",
+            "share_path",
+            "is_verified_store",
+            "has_bank_transfer",
+            "accepted_payment_methods",
             "status",
             "is_active",
             "created_at",
             "updated_at",
         ]
 
+    @extend_schema_field(serializers.CharField())
+    def get_share_path(self, obj):
+        if obj.username:
+            return f"/stores/@{obj.username}"
+        return f"/stores/{obj.id}"
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_is_verified_store(self, obj):
+        return _store_has_verified_document(obj)
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_bank_transfer(self, obj):
+        return _store_has_bank_transfer(obj)
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_accepted_payment_methods(self, obj):
+        methods = ["cash_on_delivery"]
+        if _store_has_bank_transfer(obj):
+            methods.append("bank_transfer")
+        return methods
+
+
+class StoreMapSerializer(serializers.ModelSerializer):
+    governorate_name = serializers.CharField(
+        source="district.governorate.name",
+        read_only=True,
+    )
+    district_name = serializers.CharField(
+        source="district.name",
+        read_only=True,
+    )
+    share_path = serializers.SerializerMethodField()
+    is_verified_store = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Store
+        fields = [
+            "id",
+            "name",
+            "username",
+            "logo",
+            "governorate_name",
+            "district_name",
+            "latitude",
+            "longitude",
+            "share_path",
+            "is_verified_store",
+        ]
+
+    @extend_schema_field(serializers.CharField())
+    def get_share_path(self, obj):
+        if obj.username:
+            return f"/stores/@{obj.username}"
+        return f"/stores/{obj.id}"
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_is_verified_store(self, obj):
+        return _store_has_verified_document(obj)
+
 
 class StoreCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255)
+    username = serializers.CharField(
+        max_length=50,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
     description = serializers.CharField(
         required=False,
         allow_blank=True,
@@ -119,6 +255,19 @@ class StoreCreateSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
     )
+    latitude = serializers.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        required=False,
+        allow_null=True,
+    )
+    longitude = serializers.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        required=False,
+        allow_null=True,
+    )
+    show_on_map = serializers.BooleanField(required=False, default=False)
 
     def validate_name(self, value):
         cleaned = " ".join(value.split())
@@ -126,35 +275,70 @@ class StoreCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError("اسم المتجر مطلوب.")
         return cleaned
 
+    def validate_username(self, value):
+        try:
+            normalized = normalize_and_validate_store_username(value)
+        except Exception as exc:
+            msg = getattr(exc, "messages", [str(exc)])[0]
+            raise serializers.ValidationError(msg) from exc
+
+        if normalized and Store.objects.filter(username=normalized).exists():
+            raise ConflictError(
+                {"username": ["اسم المستخدم للمتجر مستخدم مسبقاً."]}
+            )
+        return normalized
+
     def validate(self, attrs):
         _reject_forbidden_fields(self.initial_data, FORBIDDEN_STORE_FIELDS)
         attrs["district"] = _resolve_active_district(
             district_id=attrs["district_id"],
             governorate_id=attrs.get("governorate_id"),
         )
+        _validate_store_coordinates(
+            attrs.get("latitude"),
+            attrs.get("longitude"),
+            attrs.get("show_on_map", False),
+        )
         return attrs
 
     def create(self, validated_data):
         owner = self.context["request"].user
-        store = Store.objects.create(
-            owner=owner,
-            name=validated_data["name"],
-            description=validated_data.get("description", ""),
-            logo=validated_data.get("logo") or "",
-            cover_image=validated_data.get("cover_image") or "",
-            district=validated_data["district"],
-            address=validated_data.get("address", ""),
-            status=Store.Status.PENDING,
-            is_active=True,
+        try:
+            store = Store.objects.create(
+                owner=owner,
+                name=validated_data["name"],
+                username=validated_data.get("username"),
+                description=validated_data.get("description", ""),
+                logo=validated_data.get("logo") or "",
+                cover_image=validated_data.get("cover_image") or "",
+                district=validated_data["district"],
+                address=validated_data.get("address", ""),
+                latitude=validated_data.get("latitude"),
+                longitude=validated_data.get("longitude"),
+                show_on_map=validated_data.get("show_on_map", False),
+                status=Store.Status.PENDING,
+                is_active=True,
+            )
+        except IntegrityError as exc:
+            raise ConflictError(
+                {"username": ["اسم المستخدم للمتجر مستخدم مسبقاً."]}
+            ) from exc
+
+        return (
+            Store.objects.select_related("owner", "district__governorate")
+            .prefetch_related("verification_documents", "payment_accounts")
+            .get(pk=store.pk)
         )
-        return Store.objects.select_related(
-            "owner",
-            "district__governorate",
-        ).get(pk=store.pk)
 
 
 class StoreUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=255, required=False)
+    username = serializers.CharField(
+        max_length=50,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
     description = serializers.CharField(required=False, allow_blank=True)
     logo = serializers.ImageField(
         required=False,
@@ -174,6 +358,19 @@ class StoreUpdateSerializer(serializers.Serializer):
         write_only=True,
     )
     address = serializers.CharField(required=False, allow_blank=True)
+    latitude = serializers.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        required=False,
+        allow_null=True,
+    )
+    longitude = serializers.DecimalField(
+        max_digits=9,
+        decimal_places=6,
+        required=False,
+        allow_null=True,
+    )
+    show_on_map = serializers.BooleanField(required=False)
     is_active = serializers.BooleanField(required=False)
 
     def validate_name(self, value):
@@ -183,6 +380,23 @@ class StoreUpdateSerializer(serializers.Serializer):
                 "اسم المتجر لا يمكن أن يكون فارغاً."
             )
         return cleaned
+
+    def validate_username(self, value):
+        try:
+            normalized = normalize_and_validate_store_username(value)
+        except Exception as exc:
+            msg = getattr(exc, "messages", [str(exc)])[0]
+            raise serializers.ValidationError(msg) from exc
+
+        if normalized:
+            qs = Store.objects.filter(username=normalized)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise ConflictError(
+                    {"username": ["اسم المستخدم للمتجر مستخدم مسبقاً."]}
+                )
+        return normalized
 
     def validate(self, attrs):
         _reject_forbidden_fields(self.initial_data, FORBIDDEN_STORE_FIELDS)
@@ -201,10 +415,40 @@ class StoreUpdateSerializer(serializers.Serializer):
                     {"district_id": "يجب اختيار مديرية تتبع المحافظة المحددة."}
                 )
 
+        resulting_lat = (
+            attrs["latitude"]
+            if "latitude" in attrs
+            else self.instance.latitude
+        )
+        resulting_lng = (
+            attrs["longitude"]
+            if "longitude" in attrs
+            else self.instance.longitude
+        )
+        resulting_show_on_map = (
+            attrs["show_on_map"]
+            if "show_on_map" in attrs
+            else self.instance.show_on_map
+        )
+        _validate_store_coordinates(
+            resulting_lat,
+            resulting_lng,
+            resulting_show_on_map,
+        )
+
         return attrs
 
     def update(self, instance, validated_data):
-        for field in ("name", "description", "address", "is_active"):
+        for field in (
+            "name",
+            "username",
+            "description",
+            "address",
+            "latitude",
+            "longitude",
+            "show_on_map",
+            "is_active",
+        ):
             if field in validated_data:
                 setattr(instance, field, validated_data[field])
 
@@ -217,11 +461,81 @@ class StoreUpdateSerializer(serializers.Serializer):
         if "cover_image" in validated_data:
             instance.cover_image = validated_data["cover_image"] or ""
 
+        try:
+            instance.save()
+        except IntegrityError as exc:
+            raise ConflictError(
+                {"username": ["اسم المستخدم للمتجر مستخدم مسبقاً."]}
+            ) from exc
+
+        return (
+            Store.objects.select_related("owner", "district__governorate")
+            .prefetch_related("verification_documents", "payment_accounts")
+            .get(pk=instance.pk)
+        )
+
+
+class StorePaymentAccountSerializer(serializers.ModelSerializer):
+    store_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = StorePaymentAccount
+        fields = [
+            "id",
+            "store_id",
+            "provider_name",
+            "account_name",
+            "account_number",
+            "is_active",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class StorePaymentAccountWriteSerializer(serializers.Serializer):
+    provider_name = serializers.CharField(max_length=100)
+    account_name = serializers.CharField(max_length=255)
+    account_number = serializers.CharField(max_length=100)
+    is_active = serializers.BooleanField(required=False, default=True)
+
+    def _clean_required_text(self, value, label):
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise serializers.ValidationError(f"حقل {label} مطلوب.")
+        return cleaned
+
+    def validate_provider_name(self, value):
+        return self._clean_required_text(value, "مزود الخدمة")
+
+    def validate_account_name(self, value):
+        return self._clean_required_text(value, "اسم الحساب")
+
+    def validate_account_number(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("رقم الحساب مطلوب.")
+        return cleaned
+
+    def create(self, validated_data):
+        return StorePaymentAccount.objects.create(
+            store=self.context["store"],
+            provider_name=validated_data["provider_name"],
+            account_name=validated_data["account_name"],
+            account_number=validated_data["account_number"],
+            is_active=validated_data.get("is_active", True),
+        )
+
+    def update(self, instance, validated_data):
+        for field in (
+            "provider_name",
+            "account_name",
+            "account_number",
+            "is_active",
+        ):
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
         instance.save()
-        return Store.objects.select_related(
-            "owner",
-            "district__governorate",
-        ).get(pk=instance.pk)
+        return instance
 
 
 class VerificationDocumentSerializer(serializers.ModelSerializer):
@@ -238,6 +552,8 @@ class VerificationDocumentSerializer(serializers.ModelSerializer):
             "store_name",
             "document_type",
             "file",
+            "external_url",
+            "note",
             "status",
             "reviewed_by_id",
             "review_note",
@@ -245,7 +561,10 @@ class VerificationDocumentSerializer(serializers.ModelSerializer):
             "reviewed_at",
         ]
 
-    def get_file(self, obj) -> str:
+    @extend_schema_field(serializers.URLField(allow_null=True))
+    def get_file(self, obj):
+        if not obj.file:
+            return None
         path = reverse(
             "verification-document-file",
             kwargs={"document_id": obj.pk},
@@ -261,18 +580,74 @@ class VerificationDocumentCreateSerializer(serializers.Serializer):
         choices=VerificationDocument.DocumentType.choices,
     )
     file = serializers.FileField(
+        required=False,
+        allow_null=True,
         validators=[validate_verification_document_file],
+    )
+    external_url = serializers.URLField(
+        max_length=500,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    note = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
     )
 
     def validate(self, attrs):
         _reject_forbidden_fields(self.initial_data, FORBIDDEN_DOCUMENT_FIELDS)
+        store = self.context["store"]
+
+        active_docs_count = (
+            VerificationDocument.objects.filter(store=store)
+            .exclude(status=VerificationDocument.Status.REJECTED)
+            .count()
+        )
+        if active_docs_count >= MAX_ACTIVE_VERIFICATION_DOCUMENTS:
+            raise serializers.ValidationError(
+                f"الحد الأقصى هو {MAX_ACTIVE_VERIFICATION_DOCUMENTS} وثائق تحقق نشطة أو قيد المراجعة للمتجر."
+            )
+
+        file_obj = attrs.get("file")
+        external_url = (attrs.get("external_url") or "").strip()
+        note = (attrs.get("note") or "").strip()
+
+        if not (file_obj or external_url or note):
+            raise serializers.ValidationError(
+                "يجب إرفاق ملف أو إدخال رابط خارجي أو ملاحظة نصية للوثيقة."
+            )
+
+        if (
+            attrs["document_type"]
+            == VerificationDocument.DocumentType.SOCIAL_LINK
+            and not external_url
+        ):
+            raise serializers.ValidationError(
+                {"external_url": "يجب إدخال الرابط عند اختيار نوع رابط تواصل."}
+            )
+
+        if (
+            attrs["document_type"]
+            == VerificationDocument.DocumentType.TEXT_NOTE
+            and not note
+        ):
+            raise serializers.ValidationError(
+                {"note": "يجب إدخال نص الملاحظة عند اختيار نوع ملاحظة نصية."}
+            )
+
+        attrs["external_url"] = external_url
+        attrs["note"] = note
         return attrs
 
     def create(self, validated_data):
         document = VerificationDocument.objects.create(
             store=self.context["store"],
             document_type=validated_data["document_type"],
-            file=validated_data["file"],
+            file=validated_data.get("file") or "",
+            external_url=validated_data.get("external_url", ""),
+            note=validated_data.get("note", ""),
             status=VerificationDocument.Status.PENDING,
         )
         return VerificationDocument.objects.select_related("store").get(
@@ -491,3 +866,90 @@ class VerificationDocumentReviewSerializer(serializers.Serializer):
                 {"review_note": "ملاحظة المراجعة إجبارية عند رفض الوثيقة."}
             )
         return attrs
+
+
+class StoreBlockedUserSerializer(serializers.ModelSerializer):
+    store_id = serializers.IntegerField(read_only=True)
+    user_id = serializers.IntegerField(read_only=True)
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+    user_name = serializers.CharField(source="user.full_name", read_only=True)
+    blocked_by_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = StoreBlockedUser
+        fields = [
+            "id",
+            "store_id",
+            "user_id",
+            "user_email",
+            "user_name",
+            "blocked_by_id",
+            "reason",
+            "created_at",
+        ]
+
+
+class StoreBlockedUserCreateSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField(min_value=1, required=False)
+    email = serializers.EmailField(required=False)
+    reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+    def validate(self, attrs):
+        store = self.context["store"]
+        user_id = attrs.get("user_id")
+        email = (attrs.get("email") or "").strip().lower()
+
+        if user_id is None and not email:
+            raise serializers.ValidationError(
+                "يجب تحديد user_id أو email للمستخدم المراد حظره."
+            )
+
+        if user_id is not None:
+            target_user = User.objects.filter(
+                pk=user_id,
+                is_active=True,
+            ).first()
+        else:
+            target_user = User.objects.filter(
+                email=email,
+                is_active=True,
+            ).first()
+
+        if target_user is None:
+            raise serializers.ValidationError(
+                "المستخدم المحدد غير موجود أو غير فعّال."
+            )
+
+        if target_user.id == store.owner_id:
+            raise serializers.ValidationError(
+                "لا يمكن حظر مالك المتجر من متجره."
+            )
+
+        if StoreBlockedUser.objects.filter(
+            store=store,
+            user=target_user,
+        ).exists():
+            raise ConflictError("هذا المستخدم محظور من المتجر مسبقاً.")
+
+        attrs["target_user"] = target_user
+        attrs["reason"] = attrs.get("reason", "").strip()
+        return attrs
+
+    def create(self, validated_data):
+        store = self.context["store"]
+        target_user = validated_data["target_user"]
+
+        with transaction.atomic():
+            block = StoreBlockedUser.objects.create(
+                store=store,
+                user=target_user,
+                blocked_by=self.context["request"].user,
+                reason=validated_data.get("reason", ""),
+            )
+            StoreFollow.objects.filter(store=store, user=target_user).delete()
+
+        return StoreBlockedUser.objects.select_related("user").get(pk=block.pk)
