@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/v1/", include("stores.urls")),
     path("api/v1/", include("security.urls")),
     path("api/v1/", include("audit.urls")),
+    path("api/v1/", include("catalog.urls")),
 ]
 
 if settings.DEBUG:
