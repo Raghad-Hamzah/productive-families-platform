@@ -1,0 +1,73 @@
+from django.urls import path
+
+from .views import (
+    AdminReportListView,
+    AdminReportReviewView,
+    FavoriteProductListView,
+    FavoritesSyncView,
+    FollowingStoresListView,
+    ProductCommentDeleteView,
+    ProductCommentListCreateView,
+    ProductFavoriteToggleView,
+    ProductLikeToggleView,
+    ReportCreateView,
+    StoreFollowToggleView,
+)
+
+urlpatterns = [
+    path(
+        "favorites",
+        FavoriteProductListView.as_view(),
+        name="favorite-list",
+    ),
+    path(
+        "favorites/sync",
+        FavoritesSyncView.as_view(),
+        name="favorite-sync",
+    ),
+    path(
+        "products/<int:product_id>/favorite",
+        ProductFavoriteToggleView.as_view(),
+        name="product-favorite",
+    ),
+    path(
+        "products/<int:product_id>/like",
+        ProductLikeToggleView.as_view(),
+        name="product-like",
+    ),
+    path(
+        "stores/following",
+        FollowingStoresListView.as_view(),
+        name="store-following-list",
+    ),
+    path(
+        "stores/<int:store_id>/follow",
+        StoreFollowToggleView.as_view(),
+        name="store-follow",
+    ),
+    path(
+        "products/<int:product_id>/comments",
+        ProductCommentListCreateView.as_view(),
+        name="product-comment-list-create",
+    ),
+    path(
+        "products/<int:product_id>/comments/<int:comment_id>",
+        ProductCommentDeleteView.as_view(),
+        name="product-comment-delete",
+    ),
+    path(
+        "reports",
+        ReportCreateView.as_view(),
+        name="report-create",
+    ),
+    path(
+        "admin/reports",
+        AdminReportListView.as_view(),
+        name="admin-report-list",
+    ),
+    path(
+        "admin/reports/<int:report_id>/review",
+        AdminReportReviewView.as_view(),
+        name="admin-report-review",
+    ),
+]

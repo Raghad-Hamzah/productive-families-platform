@@ -46,6 +46,7 @@ RESERVED_STORE_USERNAMES = {
     "create",
     "edit",
     "settings",
+    "following",
 }
 
 
