@@ -1,4 +1,3 @@
-
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
@@ -8,7 +7,11 @@ from rest_framework.exceptions import AuthenticationFailed
 
 from config.exceptions import ConflictError
 from locations.models import District
-from security.models import SupervisorPermission, TwoFactorAuth
+from security.models import (
+    AdminPanelSecurity,
+    SupervisorPermission,
+    TwoFactorAuth,
+)
 from stores.models import Store, StoreEmployee
 
 from .models import User
@@ -95,6 +98,9 @@ class UserSessionSerializer(serializers.ModelSerializer):
     employee_stores = serializers.SerializerMethodField()
     has_two_factor_enabled = serializers.SerializerMethodField()
     admin_two_factor_verified = serializers.SerializerMethodField()
+    has_admin_access = serializers.SerializerMethodField()
+    has_admin_password = serializers.SerializerMethodField()
+    admin_password_verified = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -115,6 +121,9 @@ class UserSessionSerializer(serializers.ModelSerializer):
             "employee_stores",
             "has_two_factor_enabled",
             "admin_two_factor_verified",
+            "has_admin_access",
+            "has_admin_password",
+            "admin_password_verified",
             "last_login",
             "created_at",
             "updated_at",
@@ -185,11 +194,18 @@ class UserSessionSerializer(serializers.ModelSerializer):
         ).exists()
 
     @extend_schema_field(serializers.BooleanField())
-    def get_admin_two_factor_verified(self, obj):
-        has_admin_access = obj.is_superuser or bool(
-            self._get_admin_permissions_list(obj)
+    def get_has_admin_access(self, obj):
+        return bool(
+            obj.is_superuser or bool(self._get_admin_permissions_list(obj))
         )
-        if not has_admin_access:
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_admin_password(self, obj):
+        return AdminPanelSecurity.objects.filter(user=obj).exists()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_admin_two_factor_verified(self, obj):
+        if not self.get_has_admin_access(obj):
             return False
 
         if not self.get_has_two_factor_enabled(obj):
@@ -203,7 +219,23 @@ class UserSessionSerializer(serializers.ModelSerializer):
         if token is not None and hasattr(token, "get"):
             return bool(token.get("admin_2fa_verified", False))
         return False
-    
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_admin_password_verified(self, obj):
+        if not self.get_admin_two_factor_verified(obj):
+            return False
+        if not self.get_has_admin_password(obj):
+            return False
+        if self.context.get("force_admin_password_verified"):
+            return True
+
+        request = self.context.get("request")
+        token = getattr(request, "auth", None)
+        if token is not None and hasattr(token, "get"):
+            return bool(token.get("admin_password_verified", False))
+        return False
+
+
 class AuthTokenResponseSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()
@@ -357,3 +389,80 @@ class MeUpdateSerializer(serializers.Serializer):
         return User.objects.select_related("district__governorate").get(
             pk=instance.pk
         )
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp_code = serializers.CharField(min_length=6, max_length=6)
+    new_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+    totp_code = serializers.CharField(
+        min_length=6,
+        max_length=6,
+        required=False,
+        allow_blank=True,
+    )
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_otp_code(self, value):
+        cleaned = value.strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise serializers.ValidationError(
+                "رمز التحقق البريدي يجب أن يتكون من 6 أرقام."
+            )
+        return cleaned
+
+    def validate_totp_code(self, value):
+        cleaned = value.strip()
+        if cleaned and (not cleaned.isdigit() or len(cleaned) != 6):
+            raise serializers.ValidationError(
+                "رمز المصادقة الثنائية يجب أن يتكون من 6 أرقام."
+            )
+        return cleaned
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+    new_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if not user.check_password(attrs["current_password"]):
+            raise serializers.ValidationError(
+                {"current_password": ["كلمة المرور الحالية غير صحيحة."]}
+            )
+
+        if attrs["current_password"] == attrs["new_password"]:
+            raise serializers.ValidationError(
+                {"new_password": ["كلمة المرور الجديدة يجب أن تختلف عن الحالية."]}
+            )
+
+        try:
+            validate_password(attrs["new_password"], user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                {"new_password": list(exc.messages)}
+            ) from exc
+
+        return attrs
+
+
+class MessageDetailSerializer(serializers.Serializer):
+    detail = serializers.CharField()

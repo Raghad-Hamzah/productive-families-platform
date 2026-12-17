@@ -1,0 +1,554 @@
+
+import shutil
+import tempfile
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import override_settings
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from accounts.tokens import issue_tokens_for_user
+from interactions.models import StoreFollow
+from locations.models import District, Governorate
+from security.models import SupervisorPermission, TwoFactorAuth
+
+from .models import (
+    Store,
+    StoreBlockedUser,
+    StoreEmployee,
+    StorePaymentAccount,
+    VerificationDocument,
+)
+
+User = get_user_model()
+
+
+class StoreV04UpgradesAPITests(APITestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.mkdtemp()
+        self.override = override_settings(
+            MEDIA_ROOT=f"{self.temp_dir}/media",
+            PRIVATE_MEDIA_ROOT=f"{self.temp_dir}/private_media",
+        )
+        self.override.enable()
+
+        self.gov = Governorate.objects.create(name="إب", is_active=True)
+        self.district = District.objects.create(
+            governorate=self.gov,
+            name="الظهار",
+            is_active=True,
+        )
+        self.owner = User.objects.create_user(
+            email="v04-owner@example.com",
+            full_name="Store Owner",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.other_user = User.objects.create_user(
+            email="v04-other@example.com",
+            full_name="Other User",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.emp_allowed = User.objects.create_user(
+            email="v04-emp-ok@example.com",
+            full_name="Allowed Employee",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.emp_analytics = User.objects.create_user(
+            email="v04-emp-no@example.com",
+            full_name="Analytics Employee",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.follower_user = User.objects.create_user(
+            email="v04-follower@example.com",
+            full_name="Follower User",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.supervisor = User.objects.create_user(
+            email="v04-supervisor@example.com",
+            full_name="Doc Supervisor",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        self.superuser = User.objects.create_user(
+            email="v04-super@example.com",
+            full_name="Super User",
+            district=self.district,
+            password="StrongPassword123!",
+            is_superuser=True,
+        )
+
+        self.store = Store.objects.create(
+            owner=self.owner,
+            name="مطبخ الخير",
+            username="khair_kitchen",
+            district=self.district,
+            latitude=Decimal("13.966700"),
+            longitude=Decimal("44.183300"),
+            show_on_map=True,
+            status=Store.Status.APPROVED,
+            is_active=True,
+        )
+
+        StoreEmployee.objects.create(
+            user=self.emp_allowed,
+            store=self.store,
+            employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+            permissions=["reply_to_conversations"],
+            invited_by=self.owner,
+        )
+        StoreEmployee.objects.create(
+            user=self.emp_analytics,
+            store=self.store,
+            employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+            permissions=["view_analytics"],
+            invited_by=self.owner,
+        )
+
+    def tearDown(self):
+        self.override.disable()
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    def _auth_jwt(self, user, admin_2fa_verified=False):
+        tokens = issue_tokens_for_user(
+            user,
+            admin_2fa_verified=admin_2fa_verified,
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+
+    def test_store_username_validation_share_path_and_lookup(self):
+        self.client.force_authenticate(user=self.owner)
+        create_url = reverse("store-list-create")
+
+        for bad_username in ("12345", "map", "my", "admin", ".bad", "a..b", "ab"):
+            resp = self.client.post(
+                create_url,
+                {
+                    "name": "متجر اختبار",
+                    "username": bad_username,
+                    "district_id": self.district.id,
+                },
+                format="json",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        phone_resp = self.client.post(
+            create_url,
+            {
+                "name": "متجر بهاتف",
+                "district_id": self.district.id,
+                "whatsapp": "777000111",
+            },
+            format="json",
+        )
+        self.assertEqual(phone_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        dup_resp = self.client.post(
+            create_url,
+            {
+                "name": "متجر مكرر",
+                "username": "@KHAIR_KITCHEN",
+                "district_id": self.district.id,
+            },
+            format="json",
+        )
+        self.assertEqual(dup_resp.status_code, status.HTTP_409_CONFLICT)
+
+        plain_resp = self.client.post(
+            create_url,
+            {
+                "name": "متجر بلا معرف",
+                "district_id": self.district.id,
+            },
+            format="json",
+        )
+        self.assertEqual(plain_resp.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(plain_resp.data["username"])
+        self.assertEqual(
+            plain_resp.data["share_path"],
+            f"/stores/{plain_resp.data['id']}",
+        )
+        self.assertFalse(plain_resp.data["is_verified_store"])
+
+        self.client.force_authenticate(user=None)
+        for lookup in (
+            str(self.store.id),
+            "khair_kitchen",
+            "@khair_kitchen",
+        ):
+            detail_resp = self.client.get(
+                reverse("store-detail", kwargs={"store_id": lookup})
+            )
+            self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(detail_resp.data["id"], self.store.id)
+            self.assertEqual(
+                detail_resp.data["share_path"],
+                "/stores/@khair_kitchen",
+            )
+            self.assertEqual(detail_resp.data["governorate_name"], "إب")
+            self.assertEqual(detail_resp.data["district_name"], "الظهار")
+
+    def test_store_map_coordinates_validation_and_public_map_endpoint(self):
+        self.client.force_authenticate(user=self.owner)
+        create_url = reverse("store-list-create")
+
+        partial_coords = self.client.post(
+            create_url,
+            {
+                "name": "متجر ناقص",
+                "district_id": self.district.id,
+                "latitude": "13.9",
+            },
+            format="json",
+        )
+        self.assertEqual(
+            partial_coords.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        show_without_coords = self.client.post(
+            create_url,
+            {
+                "name": "متجر بدون إحداثيات",
+                "district_id": self.district.id,
+                "show_on_map": True,
+            },
+            format="json",
+        )
+        self.assertEqual(
+            show_without_coords.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        hidden_store = Store.objects.create(
+            owner=self.owner,
+            name="متجر مخفي عن الخريطة",
+            district=self.district,
+            latitude=Decimal("13.950000"),
+            longitude=Decimal("44.170000"),
+            show_on_map=False,
+            status=Store.Status.APPROVED,
+            is_active=True,
+        )
+        pending_map_store = Store.objects.create(
+            owner=self.owner,
+            name="متجر معلق على الخريطة",
+            district=self.district,
+            latitude=Decimal("13.940000"),
+            longitude=Decimal("44.160000"),
+            show_on_map=True,
+            status=Store.Status.PENDING,
+            is_active=True,
+        )
+
+        self.client.force_authenticate(user=None)
+        map_resp = self.client.get(reverse("store-map-list"))
+        self.assertEqual(map_resp.status_code, status.HTTP_200_OK)
+        returned_ids = [item["id"] for item in map_resp.data["results"]]
+        self.assertEqual(returned_ids, [self.store.id])
+        self.assertNotIn(hidden_store.id, returned_ids)
+        self.assertNotIn(pending_map_store.id, returned_ids)
+        self.assertEqual(
+            set(map_resp.data["results"][0].keys()),
+            {
+                "id",
+                "name",
+                "username",
+                "logo",
+                "governorate_name",
+                "district_name",
+                "latitude",
+                "longitude",
+                "share_path",
+                "is_verified_store",
+            },
+        )
+
+    def test_payment_accounts_owner_management_and_public_hiding(self):
+        accounts_url = reverse(
+            "store-payment-accounts",
+            kwargs={"store_id": self.store.id},
+        )
+
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(
+            self.client.get(accounts_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.client.force_authenticate(user=self.owner)
+        add_resp = self.client.post(
+            accounts_url,
+            {
+                "provider_name": "الكريمي",
+                "account_name": "أبرار مطيع",
+                "account_number": "3001234567",
+            },
+            format="json",
+        )
+        self.assertEqual(add_resp.status_code, status.HTTP_201_CREATED)
+        acc_id = add_resp.data["id"]
+
+        self.client.force_authenticate(user=None)
+        public_detail = self.client.get(
+            reverse("store-detail", kwargs={"store_id": self.store.id})
+        )
+        self.assertEqual(public_detail.status_code, status.HTTP_200_OK)
+        self.assertTrue(public_detail.data["has_bank_transfer"])
+        self.assertEqual(
+            public_detail.data["accepted_payment_methods"],
+            ["cash_on_delivery", "bank_transfer"],
+        )
+        self.assertNotIn("payment_accounts", public_detail.data)
+        self.assertNotIn("3001234567", str(public_detail.data))
+
+        self.client.force_authenticate(user=self.owner)
+        del_resp = self.client.delete(
+            reverse(
+                "store-payment-account-detail",
+                kwargs={"store_id": self.store.id, "account_id": acc_id},
+            )
+        )
+        self.assertEqual(del_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(StorePaymentAccount.objects.filter(pk=acc_id).exists())
+
+        public_after = self.client.get(
+            reverse("store-detail", kwargs={"store_id": self.store.id})
+        )
+        self.assertFalse(public_after.data["has_bank_transfer"])
+        self.assertEqual(
+            public_after.data["accepted_payment_methods"],
+            ["cash_on_delivery"],
+        )
+
+    def test_optional_verification_documents_limit_delete_and_verified_badge(self):
+        docs_url = reverse(
+            "store-verification-documents",
+            kwargs={"store_id": self.store.id},
+        )
+        self.client.force_authenticate(user=self.owner)
+
+        empty_resp = self.client.post(
+            docs_url,
+            {"document_type": "text_note"},
+            format="json",
+        )
+        self.assertEqual(empty_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        social_resp = self.client.post(
+            docs_url,
+            {
+                "document_type": "social_link",
+                "external_url": "https://instagram.com/khair_kitchen",
+            },
+            format="json",
+        )
+        self.assertEqual(social_resp.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(social_resp.data["file"])
+
+        file_missing_resp = self.client.get(
+            reverse(
+                "verification-document-file",
+                kwargs={"document_id": social_resp.data["id"]},
+            )
+        )
+        self.assertEqual(file_missing_resp.status_code, status.HTTP_404_NOT_FOUND)
+
+        for idx in range(4):
+            note_resp = self.client.post(
+                docs_url,
+                {
+                    "document_type": "text_note",
+                    "note": f"تفصيل توثيق {idx}",
+                },
+                format="json",
+            )
+            self.assertEqual(note_resp.status_code, status.HTTP_201_CREATED)
+
+        limit_resp = self.client.post(
+            docs_url,
+            {"document_type": "text_note", "note": "السادس"},
+            format="json",
+        )
+        self.assertEqual(limit_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # اعتماد وثيقة يمنح المتجر شارة التوثيق ويمنع حذفها
+        SupervisorPermission.objects.create(
+            user=self.supervisor,
+            permission_code=(
+                SupervisorPermission.PermissionCode.MANAGE_VERIFICATION_DOCUMENTS
+            ),
+            granted_by=self.superuser,
+            is_active=True,
+        )
+        TwoFactorAuth.objects.create(
+            user=self.supervisor,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+        self.client.force_authenticate(user=None)
+        self._auth_jwt(self.supervisor, admin_2fa_verified=True)
+        approve_resp = self.client.post(
+            reverse(
+                "admin-verification-document-review",
+                kwargs={"document_id": social_resp.data["id"]},
+            ),
+            {"status": "approved"},
+            format="json",
+        )
+        self.assertEqual(approve_resp.status_code, status.HTTP_200_OK)
+
+        self.client.credentials()
+        store_detail = self.client.get(
+            reverse("store-detail", kwargs={"store_id": self.store.id})
+        )
+        self.assertTrue(store_detail.data["is_verified_store"])
+
+        self.client.force_authenticate(user=self.owner)
+        approved_del_resp = self.client.delete(
+            reverse(
+                "store-verification-document-detail",
+                kwargs={
+                    "store_id": self.store.id,
+                    "document_id": social_resp.data["id"],
+                },
+            )
+        )
+        self.assertEqual(approved_del_resp.status_code, status.HTTP_409_CONFLICT)
+
+        pending_doc = VerificationDocument.objects.filter(
+            store=self.store,
+            status=VerificationDocument.Status.PENDING,
+        ).first()
+        pending_del_resp = self.client.delete(
+            reverse(
+                "store-verification-document-detail",
+                kwargs={
+                    "store_id": self.store.id,
+                    "document_id": pending_doc.id,
+                },
+            )
+        )
+        self.assertEqual(
+            pending_del_resp.status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+    def test_store_blocks_follower_removal_and_employee_leave(self):
+        StoreFollow.objects.create(user=self.follower_user, store=self.store)
+        StoreFollow.objects.create(user=self.other_user, store=self.store)
+
+        blocks_url = reverse(
+            "store-blocks",
+            kwargs={"store_id": self.store.id},
+        )
+
+        # موظف بصلاحية view_analytics فقط يُرفض
+        self.client.force_authenticate(user=self.emp_analytics)
+        self.assertEqual(
+            self.client.post(
+                blocks_url,
+                {"user_id": self.follower_user.id},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # موظف بصلاحية reply_to_conversations يحظر المتابع -> تزول متابعته تلقائياً
+        self.client.force_authenticate(user=self.emp_allowed)
+        block_resp = self.client.post(
+            blocks_url,
+            {"user_id": self.follower_user.id, "reason": "إساءة متكررة"},
+            format="json",
+        )
+        self.assertEqual(block_resp.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(
+            StoreFollow.objects.filter(
+                store=self.store,
+                user=self.follower_user,
+            ).exists()
+        )
+        self.assertTrue(
+            StoreBlockedUser.objects.filter(
+                store=self.store,
+                user=self.follower_user,
+            ).exists()
+        )
+
+        # منع تكرار الحظر ومنع حظر المالك
+        self.assertEqual(
+            self.client.post(
+                blocks_url,
+                {"user_id": self.follower_user.id},
+                format="json",
+            ).status_code,
+            status.HTTP_409_CONFLICT,
+        )
+        self.assertEqual(
+            self.client.post(
+                blocks_url,
+                {"user_id": self.owner.id},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # إزالة متابع دون حظر
+        remove_follower_url = reverse(
+            "store-follower-remove",
+            kwargs={"store_id": self.store.id, "user_id": self.other_user.id},
+        )
+        self.client.force_authenticate(user=self.owner)
+        self.assertEqual(
+            self.client.delete(remove_follower_url).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+        self.assertFalse(
+            StoreFollow.objects.filter(
+                store=self.store,
+                user=self.other_user,
+            ).exists()
+        )
+        self.assertFalse(
+            StoreBlockedUser.objects.filter(
+                store=self.store,
+                user=self.other_user,
+            ).exists()
+        )
+
+        # فك الحظر
+        self.assertEqual(
+            self.client.delete(
+                reverse(
+                    "store-block-delete",
+                    kwargs={
+                        "store_id": self.store.id,
+                        "user_id": self.follower_user.id,
+                    },
+                )
+            ).status_code,
+            status.HTTP_204_NO_CONTENT,
+        )
+
+        # استقالة/خروج الموظف النشط لنفسه
+        leave_url = reverse(
+            "store-employee-leave",
+            kwargs={"store_id": self.store.id},
+        )
+        self.client.force_authenticate(user=self.emp_allowed)
+        leave_resp = self.client.post(leave_url, {}, format="json")
+        self.assertEqual(leave_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            leave_resp.data["employment_status"],
+            StoreEmployee.EmploymentStatus.ENDED,
+        )
+        self.assertEqual(
+            self.client.post(leave_url, {}, format="json").status_code,
+            status.HTTP_409_CONFLICT,
+        )

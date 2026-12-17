@@ -1,4 +1,7 @@
+from django.conf import settings
+from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -8,18 +11,27 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import User
-from accounts.serializers import UserSessionSerializer
+from accounts.models import PasswordResetOTP, User
+from accounts.serializers import MessageDetailSerializer, UserSessionSerializer
+from accounts.services import issue_email_otp, verify_and_consume_email_otp
 from accounts.tokens import issue_tokens_for_user
 from audit.services import record_audit_log
 from config.exceptions import ConflictError
+from notifications.models import Notification
 
-from .models import SupervisorPermission, TwoFactorAuth
+from .models import AdminPanelSecurity, SupervisorPermission, TwoFactorAuth
 from .permissions import (
     has_admin_permission,
     is_two_factor_verified_for_request,
 )
 from .serializers import (
+    AdminPasswordAuthResponseSerializer,
+    AdminPasswordChangeSerializer,
+    AdminPasswordResetConfirmSerializer,
+    AdminPasswordSetupSerializer,
+    AdminPasswordStatusSerializer,
+    AdminPasswordVerifyResponseSerializer,
+    AdminPasswordVerifySerializer,
     SupervisorPermissionCreateSerializer,
     SupervisorPermissionSerializer,
     SupervisorPermissionUpdateSerializer,
@@ -35,6 +47,7 @@ from .services import (
     create_two_factor_challenge,
     enable_two_factor_for_user,
     setup_two_factor_for_user,
+    verify_totp_code,
     verify_two_factor_challenge,
 )
 
@@ -43,6 +56,14 @@ def _require_admin_role(user):
     if not has_admin_permission(user):
         raise PermissionDenied(
             "هذا المسار مخصص للمدير الرئيسي أو المشرفين ذوي الصلاحيات الإدارية الفعالة فقط."
+        )
+
+
+def _require_admin_with_2fa(request):
+    _require_admin_role(request.user)
+    if not is_two_factor_verified_for_request(request):
+        raise PermissionDenied(
+            "يتطلب هذا المسار إتمام المصادقة الثنائية (2FA) أولاً."
         )
 
 
@@ -55,6 +76,26 @@ def _require_superuser_with_2fa(request):
         raise PermissionDenied(
             "يتطلب هذا المسار إتمام المصادقة الثنائية (2FA) للمدير الرئيسي."
         )
+
+
+def _notify_promoted_supervisor(permission):
+    target_user = permission.user
+    body = (
+        f"تم منحك صلاحية إدارية جديدة في منصة سوق الأسر المنتجة: "
+        f"{permission.permission_code}.\n\n"
+        "لتأمين دخولك إلى لوحة الإدارة (وفق مبدأ عدم معرفة الإدارة لكلمة سرك):\n"
+        "1. فعّل المصادقة الثنائية (2FA) عبر /api/v1/admin/2fa/setup و/api/v1/admin/2fa/enable.\n"
+        "2. أنشئ كلمة سر لوحة الإدارة المستقلة لأول مرة عبر /api/v1/admin/password/setup."
+    )
+    Notification.objects.create(
+        recipient=target_user,
+        notification_type=Notification.NotificationType.ADMIN_NOTICE,
+        title="ترقية صلاحيات الإدارة",
+        body=body,
+        related_object_type="SupervisorPermission",
+        related_object_id=permission.id,
+    )
+    return body
 
 
 class AdminTwoFactorSetupView(APIView):
@@ -263,6 +304,357 @@ class AdminTwoFactorVerifyView(APIView):
         )
 
 
+class AdminPasswordStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Password"],
+        summary="التحقق من حالة إعداد كلمة سر لوحة الإدارة المستقلة",
+        responses={200: AdminPasswordStatusSerializer},
+    )
+    def get(self, request):
+        _require_admin_with_2fa(request)
+
+        has_password = AdminPanelSecurity.objects.filter(
+            user=request.user
+        ).exists()
+        token = getattr(request, "auth", None)
+        is_verified = bool(
+            has_password
+            and token is not None
+            and hasattr(token, "get")
+            and token.get("admin_password_verified", False)
+        )
+        return Response(
+            {
+                "has_admin_password": has_password,
+                "admin_password_verified": is_verified,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminPasswordSetupView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Password"],
+        summary="إعداد كلمة سر لوحة الإدارة المستقلة لأول مرة (Zero-Knowledge)",
+        request=AdminPasswordSetupSerializer,
+        responses={201: AdminPasswordAuthResponseSerializer},
+    )
+    def post(self, request):
+        _require_admin_with_2fa(request)
+
+        if AdminPanelSecurity.objects.filter(user=request.user).exists():
+            raise ConflictError(
+                "تم إعداد كلمة سر لوحة الإدارة مسبقاً. استخدم مسار التحقق أو التغيير."
+            )
+
+        serializer = AdminPasswordSetupSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        with transaction.atomic():
+            sec = AdminPanelSecurity.objects.create(
+                user=request.user,
+                admin_password_hash=make_password(
+                    serializer.validated_data["admin_password"]
+                ),
+            )
+            record_audit_log(
+                actor=request.user,
+                action="setup_admin_password",
+                target_type="AdminPanelSecurity",
+                target_id=sec.id,
+                request=request,
+            )
+
+        tokens = issue_tokens_for_user(
+            request.user,
+            admin_2fa_verified=True,
+            admin_password_verified=True,
+        )
+        user = User.objects.select_related("district__governorate").get(
+            pk=request.user.pk
+        )
+        return Response(
+            {
+                "has_admin_password": True,
+                "admin_password_verified": True,
+                **tokens,
+                "user": UserSessionSerializer(
+                    user,
+                    context={
+                        "request": request,
+                        "force_admin_2fa_verified": True,
+                        "force_admin_password_verified": True,
+                    },
+                ).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminPasswordVerifyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Password"],
+        summary="التحقق من كلمة سر لوحة الإدارة المستقلة وتوثيق جلسة الإدارة",
+        request=AdminPasswordVerifySerializer,
+        responses={200: AdminPasswordVerifyResponseSerializer},
+    )
+    def post(self, request):
+        _require_admin_with_2fa(request)
+
+        sec = AdminPanelSecurity.objects.filter(user=request.user).first()
+        if sec is None:
+            raise serializers.ValidationError(
+                {"admin_password": ["لم يتم إعداد كلمة سر لوحة الإدارة بعد."]}
+            )
+
+        serializer = AdminPasswordVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        if not check_password(
+            serializer.validated_data["admin_password"],
+            sec.admin_password_hash,
+        ):
+            record_audit_log(
+                actor=request.user,
+                action="verify_admin_password_failed",
+                target_type="AdminPanelSecurity",
+                target_id=sec.id,
+                request=request,
+            )
+            raise serializers.ValidationError(
+                {"admin_password": ["كلمة سر لوحة الإدارة غير صحيحة."]}
+            )
+
+        record_audit_log(
+            actor=request.user,
+            action="verify_admin_password_success",
+            target_type="AdminPanelSecurity",
+            target_id=sec.id,
+            request=request,
+        )
+
+        tokens = issue_tokens_for_user(
+            request.user,
+            admin_2fa_verified=True,
+            admin_password_verified=True,
+        )
+        user = User.objects.select_related("district__governorate").get(
+            pk=request.user.pk
+        )
+        return Response(
+            {
+                "admin_password_verified": True,
+                **tokens,
+                "user": UserSessionSerializer(
+                    user,
+                    context={
+                        "request": request,
+                        "force_admin_2fa_verified": True,
+                        "force_admin_password_verified": True,
+                    },
+                ).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminPasswordChangeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Password"],
+        summary="تغيير كلمة سر لوحة الإدارة المستقلة",
+        request=AdminPasswordChangeSerializer,
+        responses={200: MessageDetailSerializer},
+    )
+    def post(self, request):
+        _require_admin_with_2fa(request)
+
+        sec = AdminPanelSecurity.objects.filter(user=request.user).first()
+        if sec is None:
+            raise serializers.ValidationError(
+                {"detail": "لم يتم إعداد كلمة سر لوحة الإدارة بعد."}
+            )
+
+        serializer = AdminPasswordChangeSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        if not check_password(
+            serializer.validated_data["current_admin_password"],
+            sec.admin_password_hash,
+        ):
+            record_audit_log(
+                actor=request.user,
+                action="change_admin_password_failed",
+                target_type="AdminPanelSecurity",
+                target_id=sec.id,
+                request=request,
+            )
+            raise serializers.ValidationError(
+                {"current_admin_password": ["كلمة سر الإدارة الحالية غير صحيحة."]}
+            )
+
+        with transaction.atomic():
+            sec.admin_password_hash = make_password(
+                serializer.validated_data["new_admin_password"]
+            )
+            sec.save(update_fields=["admin_password_hash", "updated_at"])
+            record_audit_log(
+                actor=request.user,
+                action="change_admin_password",
+                target_type="AdminPanelSecurity",
+                target_id=sec.id,
+                request=request,
+            )
+
+        return Response(
+            {"detail": "تم تغيير كلمة سر لوحة الإدارة بنجاح."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminPasswordResetRequestView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Password"],
+        summary="طلب رمز OTP بريدي لإعادة تعيين كلمة سر لوحة الإدارة",
+        request=None,
+        responses={200: MessageDetailSerializer},
+    )
+    def post(self, request):
+        _require_admin_with_2fa(request)
+
+        issue_email_otp(
+            user=request.user,
+            purpose=PasswordResetOTP.Purpose.ADMIN_RESET,
+            subject="إعادة تعيين كلمة سر لوحة الإدارة — سوق الأسر المنتجة",
+            body_intro="تم استلام طلب لإعادة تعيين كلمة سر لوحة الإدارة المستقلة.",
+        )
+        record_audit_log(
+            actor=request.user,
+            action="request_admin_password_reset",
+            target_type="User",
+            target_id=request.user.id,
+            request=request,
+        )
+        return Response(
+            {
+                "detail": (
+                    "تم إرسال رمز التحقق لإعادة تعيين كلمة سر لوحة الإدارة إلى بريدك الإلكتروني."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminPasswordResetView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Password"],
+        summary="إعادة تعيين كلمة سر لوحة الإدارة (يتطلب TOTP 2FA + OTP البريدي)",
+        request=AdminPasswordResetConfirmSerializer,
+        responses={200: AdminPasswordAuthResponseSerializer},
+    )
+    def post(self, request):
+        _require_admin_with_2fa(request)
+
+        serializer = AdminPasswordResetConfirmSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        otp_code = serializer.validated_data["otp_code"]
+        totp_code = serializer.validated_data["totp_code"]
+        new_admin_password = serializer.validated_data["new_admin_password"]
+
+        two_factor = TwoFactorAuth.objects.filter(
+            user=request.user,
+            is_enabled=True,
+        ).first()
+
+        def _validate_totp():
+            if two_factor is None or not verify_totp_code(
+                two_factor.secret,
+                totp_code,
+            ):
+                raise DjangoValidationError(
+                    {"totp_code": "رمز المصادقة الثنائية غير صحيح."}
+                )
+
+        try:
+            verify_and_consume_email_otp(
+                user=request.user,
+                purpose=PasswordResetOTP.Purpose.ADMIN_RESET,
+                otp_code=otp_code,
+                extra_validator=_validate_totp,
+            )
+        except DjangoValidationError as exc:
+            record_audit_log(
+                actor=request.user,
+                action="reset_admin_password_failed",
+                target_type="User",
+                target_id=request.user.id,
+                metadata={"errors": exc.message_dict},
+                request=request,
+            )
+            raise serializers.ValidationError(exc.message_dict) from exc
+
+        with transaction.atomic():
+            sec, _ = AdminPanelSecurity.objects.update_or_create(
+                user=request.user,
+                defaults={
+                    "admin_password_hash": make_password(new_admin_password),
+                },
+            )
+            record_audit_log(
+                actor=request.user,
+                action="reset_admin_password",
+                target_type="AdminPanelSecurity",
+                target_id=sec.id,
+                request=request,
+            )
+
+        tokens = issue_tokens_for_user(
+            request.user,
+            admin_2fa_verified=True,
+            admin_password_verified=True,
+        )
+        user = User.objects.select_related("district__governorate").get(
+            pk=request.user.pk
+        )
+        return Response(
+            {
+                "has_admin_password": True,
+                "admin_password_verified": True,
+                **tokens,
+                "user": UserSessionSerializer(
+                    user,
+                    context={
+                        "request": request,
+                        "force_admin_2fa_verified": True,
+                        "force_admin_password_verified": True,
+                    },
+                ).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class AdminSupervisorPermissionListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = SupervisorPermissionSerializer
@@ -319,7 +711,7 @@ class AdminSupervisorPermissionListCreateView(generics.ListCreateAPIView):
 
     @extend_schema(
         tags=["Admin Permissions"],
-        summary="منح صلاحية لمشرف (للمدير الرئيسي + 2FA فقط)",
+        summary="منح صلاحية لمشرف وإرسال إشعار الترقية وخطوات 2FA وكلمة سر الإدارة (للمدير الرئيسي + 2FA فقط)",
         request=SupervisorPermissionCreateSerializer,
         responses={201: SupervisorPermissionSerializer},
     )
@@ -332,6 +724,7 @@ class AdminSupervisorPermissionListCreateView(generics.ListCreateAPIView):
         )
         serializer.is_valid(raise_exception=True)
 
+        email_body = None
         with transaction.atomic():
             permission = serializer.save()
             action = (
@@ -350,6 +743,17 @@ class AdminSupervisorPermissionListCreateView(generics.ListCreateAPIView):
                     "is_active": permission.is_active,
                 },
                 request=request,
+            )
+            if permission.is_active:
+                email_body = _notify_promoted_supervisor(permission)
+
+        if email_body is not None:
+            send_mail(
+                subject="ترقية صلاحياتك في لوحة الإدارة — سوق الأسر المنتجة",
+                message=email_body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[permission.user.email],
+                fail_silently=False,
             )
 
         return Response(
@@ -382,6 +786,7 @@ class AdminSupervisorPermissionDetailUpdateView(APIView):
         serializer.is_valid(raise_exception=True)
 
         previous_is_active = permission.is_active
+        email_body = None
         with transaction.atomic():
             updated_permission = serializer.save()
             action = (
@@ -401,6 +806,17 @@ class AdminSupervisorPermissionDetailUpdateView(APIView):
                     "is_active": updated_permission.is_active,
                 },
                 request=request,
+            )
+            if not previous_is_active and updated_permission.is_active:
+                email_body = _notify_promoted_supervisor(updated_permission)
+
+        if email_body is not None:
+            send_mail(
+                subject="تفعيل صلاحياتك في لوحة الإدارة — سوق الأسر المنتجة",
+                message=email_body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[updated_permission.user.email],
+                fail_silently=False,
             )
 
         return Response(

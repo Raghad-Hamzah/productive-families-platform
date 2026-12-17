@@ -63,6 +63,34 @@ class ProductLike(models.Model):
         return f"{self.user.email} likes {self.product.name}"
 
 
+class ProductFavorite(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="product_favorites",
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.PROTECT,
+        related_name="favorites",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "product"],
+                name="unique_product_favorite",
+            ),
+        ]
+        verbose_name = "Product favorite"
+        verbose_name_plural = "Product favorites"
+
+    def __str__(self):
+        return f"{self.user.email} favorited {self.product.name}"
+
+
 class ProductComment(models.Model):
     product = models.ForeignKey(
         Product,
@@ -114,7 +142,7 @@ class ProductReport(models.Model):
     )
     comment = models.ForeignKey(
         ProductComment,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name="reports",

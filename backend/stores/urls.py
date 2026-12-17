@@ -8,10 +8,18 @@ from .views import (
     EmployeeInvitationListView,
     EmployeeInvitationRespondView,
     MyStoresListView,
+    StoreBlockDeleteView,
+    StoreBlockListCreateView,
     StoreDetailView,
     StoreEmployeeDetailUpdateView,
+    StoreEmployeeLeaveView,
     StoreEmployeeListCreateView,
+    StoreFollowerRemoveView,
     StoreListCreateView,
+    StoreMapListView,
+    StorePaymentAccountDetailView,
+    StorePaymentAccountListCreateView,
+    StoreVerificationDocumentDetailView,
     StoreVerificationDocumentListCreateView,
     VerificationDocumentFileView,
 )
@@ -19,11 +27,27 @@ from .views import (
 urlpatterns = [
     path("stores", StoreListCreateView.as_view(), name="store-list-create"),
     path("stores/my", MyStoresListView.as_view(), name="store-my-list"),
-    path("stores/<int:store_id>", StoreDetailView.as_view(), name="store-detail"),
+    path("stores/map", StoreMapListView.as_view(), name="store-map-list"),
+    path("stores/<str:store_id>", StoreDetailView.as_view(), name="store-detail"),
+    path(
+        "stores/<int:store_id>/payment-accounts",
+        StorePaymentAccountListCreateView.as_view(),
+        name="store-payment-accounts",
+    ),
+    path(
+        "stores/<int:store_id>/payment-accounts/<int:account_id>",
+        StorePaymentAccountDetailView.as_view(),
+        name="store-payment-account-detail",
+    ),
     path(
         "stores/<int:store_id>/verification-documents",
         StoreVerificationDocumentListCreateView.as_view(),
         name="store-verification-documents",
+    ),
+    path(
+        "stores/<int:store_id>/verification-documents/<int:document_id>",
+        StoreVerificationDocumentDetailView.as_view(),
+        name="store-verification-document-detail",
     ),
     path(
         "verification-documents/<int:document_id>/file",
@@ -36,9 +60,29 @@ urlpatterns = [
         name="store-employees",
     ),
     path(
+        "stores/<int:store_id>/employees/leave",
+        StoreEmployeeLeaveView.as_view(),
+        name="store-employee-leave",
+    ),
+    path(
         "stores/<int:store_id>/employees/<int:employee_id>",
         StoreEmployeeDetailUpdateView.as_view(),
         name="store-employee-detail",
+    ),
+    path(
+        "stores/<int:store_id>/blocks",
+        StoreBlockListCreateView.as_view(),
+        name="store-blocks",
+    ),
+    path(
+        "stores/<int:store_id>/blocks/<int:user_id>",
+        StoreBlockDeleteView.as_view(),
+        name="store-block-delete",
+    ),
+    path(
+        "stores/<int:store_id>/followers/<int:user_id>",
+        StoreFollowerRemoveView.as_view(),
+        name="store-follower-remove",
     ),
     path(
         "employee-invitations",

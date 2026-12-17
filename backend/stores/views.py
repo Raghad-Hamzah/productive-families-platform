@@ -15,15 +15,28 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit.services import record_audit_log
+from config.exceptions import ConflictError
+from interactions.models import StoreFollow
 from security.permissions import has_admin_permission_with_2fa
 
-from .models import Store, StoreEmployee, VerificationDocument
+from .models import (
+    Store,
+    StoreBlockedUser,
+    StoreEmployee,
+    StorePaymentAccount,
+    VerificationDocument,
+)
 from .serializers import (
     EmployeeInvitationRespondSerializer,
+    StoreBlockedUserCreateSerializer,
+    StoreBlockedUserSerializer,
     StoreCreateSerializer,
     StoreEmployeeInviteSerializer,
     StoreEmployeeSerializer,
     StoreEmployeeUpdateSerializer,
+    StoreMapSerializer,
+    StorePaymentAccountSerializer,
+    StorePaymentAccountWriteSerializer,
     StoreReviewSerializer,
     StoreSerializer,
     StoreUpdateSerializer,
@@ -31,6 +44,19 @@ from .serializers import (
     VerificationDocumentReviewSerializer,
     VerificationDocumentSerializer,
 )
+
+STORE_MODERATION_EMPLOYEE_PERMISSIONS = {
+    "reply_to_conversations",
+    "manage_orders",
+}
+
+
+def _prefetched_stores_queryset(queryset=None):
+    base = queryset if queryset is not None else Store.objects.all()
+    return base.select_related("owner", "district__governorate").prefetch_related(
+        "verification_documents",
+        "payment_accounts",
+    )
 
 
 def _parse_positive_int_query_param(request, param_name):
@@ -71,6 +97,31 @@ def _can_view_store(request, store):
     return has_admin_permission_with_2fa(request, "manage_stores")
 
 
+def _can_moderate_store_audience(user, store):
+    if not user or not user.is_authenticated or not user.is_active:
+        return False
+    if store.owner_id == user.id:
+        return True
+
+    employee = StoreEmployee.objects.filter(
+        user=user,
+        store=store,
+        employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+    ).first()
+    if employee is None or not isinstance(employee.permissions, list):
+        return False
+    return bool(
+        STORE_MODERATION_EMPLOYEE_PERMISSIONS & set(employee.permissions)
+    )
+
+
+def _require_store_moderation_access(user, store):
+    if not _can_moderate_store_audience(user, store):
+        raise PermissionDenied(
+            "ليس لديك صلاحية إدارة الحظر أو المتابعين لهذا المتجر."
+        )
+
+
 def _require_admin_with_2fa(request, permission_code):
     if not has_admin_permission_with_2fa(request, permission_code):
         raise PermissionDenied(
@@ -92,15 +143,19 @@ class StoreListCreateView(generics.ListCreateAPIView):
         return StoreSerializer
 
     def get_queryset(self):
-        queryset = Store.objects.filter(
-            status=Store.Status.APPROVED,
-            is_active=True,
-        ).select_related("owner", "district__governorate")
+        queryset = _prefetched_stores_queryset(
+            Store.objects.filter(
+                status=Store.Status.APPROVED,
+                is_active=True,
+            )
+        )
 
         search = self.request.query_params.get("search", "").strip()
         if search:
             queryset = queryset.filter(
-                Q(name__icontains=search) | Q(description__icontains=search)
+                Q(name__icontains=search)
+                | Q(description__icontains=search)
+                | Q(username__icontains=search.lstrip("@"))
             )
 
         district_id = _parse_positive_int_query_param(
@@ -127,7 +182,7 @@ class StoreListCreateView(generics.ListCreateAPIView):
                 name="search",
                 type=str,
                 required=False,
-                description="بحث بالاسم أو الوصف",
+                description="بحث بالاسم أو اسم المستخدم أو الوصف",
             ),
             OpenApiParameter(
                 name="district_id",
@@ -168,6 +223,56 @@ class StoreListCreateView(generics.ListCreateAPIView):
 
 @extend_schema(
     tags=["Stores"],
+    summary="عرض المتاجر الظاهرة على الخريطة (المعتمدة والفعالة ذات الإحداثيات)",
+    parameters=[
+        OpenApiParameter(name="governorate_id", type=int, required=False),
+        OpenApiParameter(name="district_id", type=int, required=False),
+        OpenApiParameter(name="search", type=str, required=False),
+    ],
+)
+class StoreMapListView(generics.ListAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = StoreMapSerializer
+
+    def get_queryset(self):
+        queryset = (
+            Store.objects.filter(
+                status=Store.Status.APPROVED,
+                is_active=True,
+                show_on_map=True,
+                latitude__isnull=False,
+                longitude__isnull=False,
+            )
+            .select_related("district__governorate")
+            .prefetch_related("verification_documents")
+        )
+
+        district_id = _parse_positive_int_query_param(
+            self.request,
+            "district_id",
+        )
+        if district_id is not None:
+            queryset = queryset.filter(district_id=district_id)
+
+        governorate_id = _parse_positive_int_query_param(
+            self.request,
+            "governorate_id",
+        )
+        if governorate_id is not None:
+            queryset = queryset.filter(district__governorate_id=governorate_id)
+
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search)
+                | Q(username__icontains=search.lstrip("@"))
+            )
+
+        return queryset.order_by("-created_at")
+
+
+@extend_schema(
+    tags=["Stores"],
     summary="عرض متاجر المستخدم الحالي (المملوكة أو التي يعمل بها)",
 )
 class MyStoresListView(generics.ListAPIView):
@@ -177,16 +282,17 @@ class MyStoresListView(generics.ListAPIView):
     def get_queryset(self):
         user = self.request.user
         return (
-            Store.objects.filter(
-                Q(owner=user)
-                | Q(
-                    employees__user=user,
-                    employees__employment_status=(
-                        StoreEmployee.EmploymentStatus.ACTIVE
-                    ),
+            _prefetched_stores_queryset(
+                Store.objects.filter(
+                    Q(owner=user)
+                    | Q(
+                        employees__user=user,
+                        employees__employment_status=(
+                            StoreEmployee.EmploymentStatus.ACTIVE
+                        ),
+                    )
                 )
             )
-            .select_related("owner", "district__governorate")
             .distinct()
             .order_by("-created_at")
         )
@@ -201,14 +307,19 @@ class StoreDetailView(APIView):
         return [AllowAny()]
 
     def _get_store(self, store_id):
-        return get_object_or_404(
-            Store.objects.select_related("owner", "district__governorate"),
-            pk=store_id,
-        )
+        raw_lookup = str(store_id).strip()
+        queryset = _prefetched_stores_queryset()
+        if raw_lookup.isdigit():
+            return get_object_or_404(queryset, pk=int(raw_lookup))
+
+        username = raw_lookup.lstrip("@").strip().lower()
+        if not username:
+            raise Http404("المتجر غير موجود.")
+        return get_object_or_404(queryset, username=username)
 
     @extend_schema(
         tags=["Stores"],
-        summary="عرض تفاصيل متجر",
+        summary="عرض تفاصيل متجر بالمعرف أو باسم المستخدم",
         responses={200: StoreSerializer},
     )
     def get(self, request, store_id):
@@ -244,9 +355,106 @@ class StoreDetailView(APIView):
         )
 
 
+class StorePaymentAccountListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return StorePaymentAccountWriteSerializer
+        return StorePaymentAccountSerializer
+
+    def _get_owner_store(self):
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        if store.owner_id != self.request.user.id:
+            raise PermissionDenied(
+                "فقط مالك المتجر يمكنه إدارة حسابات التحويل والمدفوعات."
+            )
+        return store
+
+    def get_queryset(self):
+        store = self._get_owner_store()
+        return StorePaymentAccount.objects.filter(store=store).order_by(
+            "-created_at"
+        )
+
+    @extend_schema(
+        tags=["Store Payment Accounts"],
+        summary="عرض حسابات التحويل البنكي والمحافظ الخاصة بالمتجر (للمالك فقط)",
+        responses={200: StorePaymentAccountSerializer(many=True)},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        tags=["Store Payment Accounts"],
+        summary="إضافة حساب تحويل بنكي أو محفظة للمتجر (للمالك فقط)",
+        request=StorePaymentAccountWriteSerializer,
+        responses={201: StorePaymentAccountSerializer},
+    )
+    def post(self, request, *args, **kwargs):
+        store = self._get_owner_store()
+        serializer = StorePaymentAccountWriteSerializer(
+            data=request.data,
+            context={"store": store},
+        )
+        serializer.is_valid(raise_exception=True)
+        account = serializer.save()
+        return Response(
+            StorePaymentAccountSerializer(account).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class StorePaymentAccountDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _get_owner_account(self, request, store_id, account_id):
+        store = get_object_or_404(Store, pk=store_id)
+        if store.owner_id != request.user.id:
+            raise PermissionDenied(
+                "فقط مالك المتجر يمكنه تعديل أو حذف حسابات التحويل."
+            )
+        account = get_object_or_404(
+            StorePaymentAccount,
+            pk=account_id,
+            store=store,
+        )
+        return account
+
+    @extend_schema(
+        tags=["Store Payment Accounts"],
+        summary="تعديل حساب تحويل بنكي للمتجر (للمالك فقط)",
+        request=StorePaymentAccountWriteSerializer,
+        responses={200: StorePaymentAccountSerializer},
+    )
+    def patch(self, request, store_id, account_id):
+        account = self._get_owner_account(request, store_id, account_id)
+        serializer = StorePaymentAccountWriteSerializer(
+            instance=account,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        updated_account = serializer.save()
+        return Response(
+            StorePaymentAccountSerializer(updated_account).data,
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        tags=["Store Payment Accounts"],
+        summary="حذف حساب تحويل بنكي للمتجر (للمالك فقط)",
+        responses={204: None},
+    )
+    def delete(self, request, store_id, account_id):
+        account = self._get_owner_account(request, store_id, account_id)
+        account.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class StoreVerificationDocumentListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
     serializer_class = VerificationDocumentSerializer
 
     def _get_store(self):
@@ -283,7 +491,7 @@ class StoreVerificationDocumentListCreateView(generics.ListCreateAPIView):
 
     @extend_schema(
         tags=["Verification Documents"],
-        summary="رفع وثيقة تحقق للمتجر (للمالك فقط)",
+        summary="رفع/إضافة وثيقة تحقق اختيارية للمتجر (ملف أو رابط أو ملاحظة — بحد 5 نشطة)",
         request=VerificationDocumentCreateSerializer,
         responses={201: VerificationDocumentSerializer},
     )
@@ -307,6 +515,36 @@ class StoreVerificationDocumentListCreateView(generics.ListCreateAPIView):
             ).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class StoreVerificationDocumentDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Verification Documents"],
+        summary="حذف وثيقة تحقق غير معتمدة (مرفوضة أو معلقة) لإعادة المحاولة",
+        responses={204: None},
+    )
+    def delete(self, request, store_id, document_id):
+        store = get_object_or_404(Store, pk=store_id)
+        if store.owner_id != request.user.id:
+            raise PermissionDenied("فقط مالك المتجر يمكنه حذف وثائق متجره.")
+
+        document = get_object_or_404(
+            VerificationDocument,
+            pk=document_id,
+            store=store,
+        )
+        if document.status == VerificationDocument.Status.APPROVED:
+            raise ConflictError("لا يمكن حذف وثيقة تحقق معتمدة.")
+
+        file_name = document.file.name if document.file else ""
+        file_storage = document.file.storage if document.file else None
+        document.delete()
+        if file_name and file_storage and file_storage.exists(file_name):
+            file_storage.delete(file_name)
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class VerificationDocumentFileView(APIView):
@@ -338,28 +576,30 @@ class VerificationDocumentFileView(APIView):
             raise Http404("ملف الوثيقة غير موجود.")
 
         content_type, _ = mimetypes.guess_type(document.file.name)
-        response = FileResponse(
+        return FileResponse(
             document.file.open("rb"),
             content_type=content_type or "application/octet-stream",
         )
-        response["X-Content-Type-Options"] = "nosniff"
-        return response
 
 
 class StoreEmployeeListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
-    serializer_class = StoreEmployeeSerializer
 
-    def _get_owned_store(self):
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return StoreEmployeeInviteSerializer
+        return StoreEmployeeSerializer
+
+    def _get_owner_store(self):
         store = get_object_or_404(Store, pk=self.kwargs["store_id"])
         if store.owner_id != self.request.user.id:
             raise PermissionDenied(
-                "فقط مالك المتجر يمكنه إدارة موظفي المتجر."
+                "فقط مالك المتجر يمكنه عرض أو دعوة موظفي المتجر."
             )
         return store
 
     def get_queryset(self):
-        store = self._get_owned_store()
+        store = self._get_owner_store()
         return (
             StoreEmployee.objects.filter(store=store)
             .select_related("user", "store__owner")
@@ -381,7 +621,7 @@ class StoreEmployeeListCreateView(generics.ListCreateAPIView):
         responses={201: StoreEmployeeSerializer},
     )
     def post(self, request, *args, **kwargs):
-        store = self._get_owned_store()
+        store = self._get_owner_store()
         serializer = StoreEmployeeInviteSerializer(
             data=request.data,
             context={"store": store, "request": request},
@@ -391,6 +631,35 @@ class StoreEmployeeListCreateView(generics.ListCreateAPIView):
         return Response(
             StoreEmployeeSerializer(employee).data,
             status=status.HTTP_201_CREATED,
+        )
+
+
+class StoreEmployeeLeaveView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Store Employees"],
+        summary="استقالة/خروج الموظف النشط من المتجر وتغيير حالته إلى ended",
+        request=None,
+        responses={200: StoreEmployeeSerializer},
+    )
+    def post(self, request, store_id):
+        store = get_object_or_404(Store, pk=store_id)
+        employee = get_object_or_404(
+            StoreEmployee.objects.select_related("user", "store__owner"),
+            store=store,
+            user=request.user,
+        )
+        if employee.employment_status != StoreEmployee.EmploymentStatus.ACTIVE:
+            raise ConflictError(
+                "يمكن فقط للموظف النشط إنهاء ارتباطه بالمتجر."
+            )
+
+        employee.employment_status = StoreEmployee.EmploymentStatus.ENDED
+        employee.save(update_fields=["employment_status", "updated_at"])
+        return Response(
+            StoreEmployeeSerializer(employee).data,
+            status=status.HTTP_200_OK,
         )
 
 
@@ -492,6 +761,97 @@ class EmployeeInvitationRespondView(APIView):
         )
 
 
+class StoreBlockListCreateView(generics.ListCreateAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return StoreBlockedUserCreateSerializer
+        return StoreBlockedUserSerializer
+
+    def _get_store_with_access(self):
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        _require_store_moderation_access(self.request.user, store)
+        return store
+
+    def get_queryset(self):
+        store = self._get_store_with_access()
+        return (
+            StoreBlockedUser.objects.filter(store=store)
+            .select_related("user")
+            .order_by("-created_at")
+        )
+
+    @extend_schema(
+        tags=["Store Moderation"],
+        summary="عرض قائمة المستخدمين المحظورين من المتجر (للمالك أو المخوّل)",
+        responses={200: StoreBlockedUserSerializer(many=True)},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        tags=["Store Moderation"],
+        summary="حظر مستخدم من المتجر مع إزالة متابعته تلقائياً",
+        request=StoreBlockedUserCreateSerializer,
+        responses={201: StoreBlockedUserSerializer},
+    )
+    def post(self, request, *args, **kwargs):
+        store = self._get_store_with_access()
+        serializer = StoreBlockedUserCreateSerializer(
+            data=request.data,
+            context={"store": store, "request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        block = serializer.save()
+        return Response(
+            StoreBlockedUserSerializer(block).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class StoreBlockDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Store Moderation"],
+        summary="فك حظر مستخدم عن المتجر (للمالك أو المخوّل)",
+        responses={204: None},
+    )
+    def delete(self, request, store_id, user_id):
+        store = get_object_or_404(Store, pk=store_id)
+        _require_store_moderation_access(request.user, store)
+
+        block = get_object_or_404(
+            StoreBlockedUser,
+            store=store,
+            user_id=user_id,
+        )
+        block.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StoreFollowerRemoveView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Store Moderation"],
+        summary="إزالة متابع من المتجر دون حظره (للمالك أو المخوّل)",
+        responses={204: None},
+    )
+    def delete(self, request, store_id, user_id):
+        store = get_object_or_404(Store, pk=store_id)
+        _require_store_moderation_access(request.user, store)
+
+        follow = get_object_or_404(
+            StoreFollow,
+            store=store,
+            user_id=user_id,
+        )
+        follow.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class AdminStoreListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = StoreSerializer
@@ -499,10 +859,7 @@ class AdminStoreListView(generics.ListAPIView):
     def get_queryset(self):
         _require_admin_with_2fa(self.request, "manage_stores")
 
-        queryset = Store.objects.select_related(
-            "owner",
-            "district__governorate",
-        )
+        queryset = _prefetched_stores_queryset()
 
         status_filter = self.request.query_params.get("status", "").strip()
         if status_filter:
@@ -515,7 +872,9 @@ class AdminStoreListView(generics.ListAPIView):
         search = self.request.query_params.get("search", "").strip()
         if search:
             queryset = queryset.filter(
-                Q(name__icontains=search) | Q(description__icontains=search)
+                Q(name__icontains=search)
+                | Q(description__icontains=search)
+                | Q(username__icontains=search.lstrip("@"))
             )
 
         district_id = _parse_positive_int_query_param(
@@ -554,7 +913,7 @@ class AdminStoreReviewView(APIView):
         _require_admin_with_2fa(request, "manage_stores")
 
         store = get_object_or_404(
-            Store.objects.select_related("owner", "district__governorate"),
+            _prefetched_stores_queryset(),
             pk=store_id,
         )
         if store.owner_id == request.user.id:

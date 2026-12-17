@@ -1,6 +1,7 @@
 from django.conf import settings
-from django.db import models
 from django.core.validators import MinValueValidator
+from django.db import models
+
 from .fields import EncryptedTextField
 
 
@@ -57,6 +58,7 @@ class SupervisorPermission(models.Model):
     def __str__(self):
         return f"{self.user.email} - {self.permission_code}"
 
+
 class TwoFactorAuth(models.Model):
     class Method(models.TextChoices):
         TOTP = "totp", "TOTP"
@@ -72,9 +74,9 @@ class TwoFactorAuth(models.Model):
         default=Method.TOTP,
     )
     secret = EncryptedTextField(
-    blank=True,
-    default="",
-)
+        blank=True,
+        default="",
+    )
     is_enabled = models.BooleanField(default=False)
     verified_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -118,3 +120,21 @@ class TwoFactorChallenge(models.Model):
 
     def __str__(self):
         return f"2FA challenge for {self.user.email}"
+
+
+class AdminPanelSecurity(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="admin_panel_security",
+    )
+    admin_password_hash = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Admin panel security"
+        verbose_name_plural = "Admin panel securities"
+
+    def __str__(self):
+        return f"Admin panel password for {self.user.email}"

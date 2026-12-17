@@ -1,4 +1,5 @@
-
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from rest_framework import serializers
 
@@ -103,6 +104,17 @@ class SupervisorPermissionCreateSerializer(serializers.Serializer):
         return value.strip().lower()
 
     def validate(self, attrs):
+        _reject_forbidden_fields(
+            self.initial_data,
+            {
+                "password",
+                "admin_password",
+                "admin_password_hash",
+                "granted_by",
+                "granted_by_id",
+            },
+        )
+
         user_id = attrs.get("user_id")
         email = attrs.get("email")
 
@@ -169,7 +181,14 @@ class SupervisorPermissionUpdateSerializer(serializers.Serializer):
     def validate(self, attrs):
         _reject_forbidden_fields(
             self.initial_data,
-            {"user", "user_id", "email", "permission_code", "granted_by", "granted_by_id"},
+            {
+                "user",
+                "user_id",
+                "email",
+                "permission_code",
+                "granted_by",
+                "granted_by_id",
+            },
         )
         return attrs
 
@@ -180,3 +199,126 @@ class SupervisorPermissionUpdateSerializer(serializers.Serializer):
             "user",
             "granted_by",
         ).get(pk=instance.pk)
+
+
+def _validate_strong_independent_admin_password(
+    raw_password,
+    user,
+    field_name="admin_password",
+):
+    if user.check_password(raw_password):
+        raise serializers.ValidationError(
+            {
+                field_name: [
+                    "كلمة سر لوحة الإدارة يجب أن تختلف عن كلمة مرور الحساب العادي."
+                ]
+            }
+        )
+    try:
+        validate_password(raw_password, user=user)
+    except DjangoValidationError as exc:
+        raise serializers.ValidationError(
+            {field_name: list(exc.messages)}
+        ) from exc
+
+
+class AdminPasswordStatusSerializer(serializers.Serializer):
+    has_admin_password = serializers.BooleanField()
+    admin_password_verified = serializers.BooleanField()
+
+
+class AdminPasswordSetupSerializer(serializers.Serializer):
+    admin_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+
+    def validate(self, attrs):
+        _validate_strong_independent_admin_password(
+            attrs["admin_password"],
+            self.context["request"].user,
+            field_name="admin_password",
+        )
+        return attrs
+
+
+class AdminPasswordVerifySerializer(serializers.Serializer):
+    admin_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+
+
+class AdminPasswordChangeSerializer(serializers.Serializer):
+    current_admin_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+    new_admin_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+
+    def validate(self, attrs):
+        if attrs["current_admin_password"] == attrs["new_admin_password"]:
+            raise serializers.ValidationError(
+                {
+                    "new_admin_password": [
+                        "كلمة سر الإدارة الجديدة يجب أن تختلف عن الحالية."
+                    ]
+                }
+            )
+        _validate_strong_independent_admin_password(
+            attrs["new_admin_password"],
+            self.context["request"].user,
+            field_name="new_admin_password",
+        )
+        return attrs
+
+
+class AdminPasswordResetConfirmSerializer(serializers.Serializer):
+    otp_code = serializers.CharField(min_length=6, max_length=6)
+    totp_code = serializers.CharField(min_length=6, max_length=6)
+    new_admin_password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"},
+    )
+
+    def validate_otp_code(self, value):
+        cleaned = value.strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise serializers.ValidationError(
+                "رمز التحقق البريدي يجب أن يتكون من 6 أرقام."
+            )
+        return cleaned
+
+    def validate_totp_code(self, value):
+        cleaned = value.strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise serializers.ValidationError(
+                "رمز المصادقة الثنائية يجب أن يتكون من 6 أرقام."
+            )
+        return cleaned
+
+    def validate(self, attrs):
+        _validate_strong_independent_admin_password(
+            attrs["new_admin_password"],
+            self.context["request"].user,
+            field_name="new_admin_password",
+        )
+        return attrs
+
+
+class AdminPasswordAuthResponseSerializer(serializers.Serializer):
+    has_admin_password = serializers.BooleanField()
+    admin_password_verified = serializers.BooleanField()
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserSessionSerializer()
+
+
+class AdminPasswordVerifyResponseSerializer(serializers.Serializer):
+    admin_password_verified = serializers.BooleanField()
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserSessionSerializer()
