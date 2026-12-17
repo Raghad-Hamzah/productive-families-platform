@@ -170,8 +170,7 @@
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 2. Governorate — المحافظة
@@ -211,8 +210,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 3. District — المديرية
@@ -246,7 +244,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 ---
 
 # 4. Store — المتجر
@@ -305,7 +303,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 
 ---
 
@@ -346,7 +344,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 
 ---
 
@@ -403,8 +401,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 7. Category — التصنيف
@@ -1405,8 +1402,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 28. TwoFactorAuth — إعدادات المصادقة الثنائية
@@ -1450,8 +1446,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 29. TwoFactorChallenge — طلب تحقق ثنائي
@@ -1485,7 +1480,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 ---
 
 # 30. AuditLog — سجل التدقيق
@@ -1544,8 +1539,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # العلاقات الأساسية
