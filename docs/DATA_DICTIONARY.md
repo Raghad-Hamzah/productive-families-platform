@@ -262,6 +262,10 @@ Implemented
 | `id` | `BigAutoField` | نعم | المفتاح الأساسي |
 | `owner_id` | `ForeignKey` إلى `User` | نعم | مالك المتجر |
 | `name` | `CharField` | نعم | اسم المتجر |
+| `username` | `CharField` | لا | اسم مستخدم اختياري وفريد، بأحرف إنجليزية صغيرة وأرقام و`_` و`.` فقط، ويُمنع أن يكون أرقامًا صرفة أو كلمة محجوزة |
+| `latitude` | `DecimalField` | لا | خط العرض للموقع، ويُستخدم فقط عند تفعيل عرض المتجر على الخريطة |
+| `longitude` | `DecimalField` | لا | خط الطول للموقع، ويُستخدم فقط عند تفعيل عرض المتجر على الخريطة |
+| `show_on_map` | `BooleanField` | نعم | إظهار المتجر على الخريطة، وقيمته الافتراضية `false` |
 | `description` | `TextField` | لا | وصف المتجر |
 | `logo` | `ImageField` | لا | شعار المتجر |
 | `cover_image` | `ImageField` | لا | صورة غلاف المتجر |
@@ -290,7 +294,11 @@ Implemented
   - `status = approved`
   - `is_active = true`
 - لا يحتوي Store على `governorate_id`.
-- تستخرج المحافظة من `Store.district.governorate`.
+- تستخرج المحافظة من `Store.district.governorate`
+- يمكن الوصول إلى المتجر عبر `id` أو `username` أو `@username`.
+- رابط المشاركة الموحد هو `share_path` ويكون بصيغة `/stores/@username` عند وجود اسم مستخدم، أو `/stores/{id}` بدونه.
+- لا يظهر موقع المتجر على الخريطة إلا عند `show_on_map = true` ووجود `latitude` و`longitude`.
+- يمكن للتاجر تحديد موقعه تلقائيًا أو يدويًا.
 - لا يحذف المتجر نهائيًا إذا ارتبط بمنتجات أو طلبات؛ يستخدم الإيقاف أو التعطيل.
 
 ## العلاقات
