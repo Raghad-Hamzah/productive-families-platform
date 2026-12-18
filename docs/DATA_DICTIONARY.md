@@ -327,8 +327,10 @@ Implemented
 |---|---|---:|---|
 | `id` | `BigAutoField` | نعم | المفتاح الأساسي |
 | `store_id` | `ForeignKey` إلى `Store` | نعم | المتجر المرتبط |
-| `document_type` | `Choice` | نعم | نوع الوثيقة |
-| `file` | `FileField` | نعم | ملف محمي وغير عام |
+| `document_type` | `Choice` | نعم | النوع: `identity` أو `license` أو `other` أو `social_link` أو `text_note` |
+| `file` | `FileField` | لا | ملف محمي وغير عام، ويكون اختياريًا عند وجود `external_url` أو `note` |
+| `external_url` | `URLField` | لا | رابط خارجي للتوثيق أو التواصل |
+| `note` | `TextField` | لا | ملاحظة نصية للتوثيق |
 | `status` | `Choice` | نعم | حالة المراجعة |
 | `reviewed_by_id` | `ForeignKey` إلى `User` | لا | المدير أو المشرف المراجع |
 | `review_note` | `TextField` | لا | ملاحظة المراجعة |
@@ -349,7 +351,11 @@ Implemented
 - يجب كتابة `review_note` عند الرفض.
 - لا يستطيع مالك المتجر اعتماد وثيقته لنفسه.
 - تسجل المراجعات الإدارية في `AuditLog`.
-
+- يجب وجود واحد على الأقل من `file` أو `external_url` أو `note`.
+- يمكن للمتجر إضافة خمسة عناصر توثيق غير مرفوضة كحد أقصى.
+- يمكن حذف وثيقة غير معتمدة عبر مسار الحذف المخصص.
+- تشمل أنواع الوثائق `social_link` و`text_note` إضافة إلى الأنواع السابقة.
+  
 ## الحالة
 
 Implemented
