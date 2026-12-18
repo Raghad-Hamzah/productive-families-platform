@@ -76,6 +76,10 @@ erDiagram
         BigAutoField id PK
         BigAutoField owner_id FK
         CharField name
+        CharField username
+        DecimalField latitude
+        DecimalField longitude
+        BooleanField show_on_map
         TextField description
         ImageField logo
         ImageField cover_image
@@ -92,6 +96,8 @@ erDiagram
         BigAutoField store_id FK
         Choice document_type
         FileField file
+        URLField external_url
+        TextField note
         Choice status
         BigAutoField reviewed_by_id FK
         TextField review_note
@@ -153,6 +159,8 @@ erDiagram
         TextField description
         DecimalField original_price
         DecimalField discount_price
+        PositiveIntegerField quantity_limit
+        PositiveIntegerField remaining_quantity
         Choice currency
         DateTimeField starts_at
         DateTimeField ends_at
@@ -342,6 +350,51 @@ erDiagram
         JSONField metadata
         DateTimeField created_at
     }
+    StorePaymentAccount {
+        BigAutoField id PK
+        BigAutoField store_id FK
+        Choice account_type
+        CharField account_name
+        CharField account_identifier
+        BooleanField is_active
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
+
+    StoreBlockedUser {
+        BigAutoField id PK
+        BigAutoField store_id FK
+        BigAutoField user_id FK
+        TextField reason
+        DateTimeField created_at
+    }
+
+    ProductFavorite {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        BigAutoField product_id FK
+        DateTimeField created_at
+    }
+
+    PasswordResetOTP {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        String otp_hash
+        DateTimeField expires_at
+        DateTimeField used_at
+        IntegerField attempts
+        DateTimeField created_at
+    }
+
+    AdminPanelSecurity {
+        BigAutoField id PK
+        BigAutoField user_id FK
+        String admin_password_hash
+        DateTimeField admin_password_verified_at
+        BooleanField is_enabled
+        DateTimeField created_at
+        DateTimeField updated_at
+    }
 
     Governorate ||--o{ District : contains
     District ||--o{ User : belongs_to
@@ -399,3 +452,10 @@ erDiagram
     User ||--o{ CoordinatorSession : owns
     CustomerSubscription ||--o{ CoordinatorSession : authorizes
     CoordinatorSession ||--o{ CoordinatorMessage : contains
+    Store ||--o{ StorePaymentAccount : has
+    Store ||--o{ StoreBlockedUser : blocks
+    User ||--o{ StoreBlockedUser : blocked
+    User ||--o{ ProductFavorite : saves
+    Product ||--o{ ProductFavorite : saved
+    User ||--o{ PasswordResetOTP : receives
+    User ||--o| AdminPanelSecurity : secures
