@@ -1482,6 +1482,527 @@ GET/POST/PATCH /api/v1/admin/supervisor-permissions
 5. تجربة المسارات عبر Swagger أو Postman.
 6. تسجيل عمليات الإدارة في AuditLog.
 7. دمج التنفيذ في `main`.
-8. 
+
+---
+
+# عقود v0.4
+
+## المتاجر والهوية والخرائط
+
+### قراءة متجر بالمعرف أو اسم المستخدم
+
+```http
+GET /api/v1/stores/{store_id}
+```
+
+يقبل `{store_id}` أحد القيم التالية:
+
+- المعرف الرقمي.
+- `username`.
+- `@username`.
+
+الاستجابة العامة تتضمن:
+
+```json
+{
+  "id": 1,
+  "name": "متجر الأسر المنتجة",
+  "username": "family_store",
+  "share_path": "/stores/@family_store",
+  "governorate_name": "إب",
+  "district_name": "الظهار",
+  "latitude": null,
+  "longitude": null,
+  "show_on_map": false,
+  "is_verified_store": false,
+  "has_bank_transfer": false,
+  "accepted_payment_methods": ["cash_on_delivery"]
+}
+```
+
+لا تتضمن الاستجابة العامة أرقام الحسابات أو أرقام الهاتف أو بيانات واتساب.
+
+### خريطة المتاجر
+
+```http
+GET /api/v1/stores/map
+```
+
+الوصول:
+
+```text
+زائر أو مستخدم مسجل
+```
+
+تعيد الاستجابة المتاجر التي فعّل أصحابها عرضها على الخريطة:
+
+```json
+{
+  "results": [
+    {
+      "id": 1,
+      "name": "متجر الأسر المنتجة",
+      "username": "family_store",
+      "logo": null,
+      "governorate_name": "إب",
+      "district_name": "الظهار",
+      "latitude": 13.9667,
+      "longitude": 44.1833,
+      "share_path": "/stores/@family_store",
+      "is_verified_store": true
+    }
+  ]
+}
+```
+
+لا يظهر الموقع إلا عندما تكون:
+
+```text
+show_on_map = true
+latitude موجودة
+longitude موجودة
+```
+
+### حسابات الدفع
+
+```http
+GET /api/v1/stores/{store_id}/payment-accounts
+POST /api/v1/stores/{store_id}/payment-accounts
+```
+
+الوصول:
+
+```text
+مالك المتجر
+```
+
+تستخدم حسابات الدفع للتحويل البنكي أو المحفظة عند تنفيذ الطلب. لا تظهر بيانات الحساب التفصيلية في الاستجابات العامة للمتجر، وتعرض الاستجابة العامة فقط:
+
+```text
+has_bank_transfer
+accepted_payment_methods
+```
+
+### التوثيق الاختياري
+
+```http
+POST /api/v1/stores/{store_id}/verification-documents
+DELETE /api/v1/stores/{store_id}/verification-documents/{document_id}
+```
+
+الوصول:
+
+```text
+مالك المتجر أو المشرف المخول حسب العملية
+```
+
+القيم المعتمدة لـ`document_type`:
+
+```text
+identity
+license
+other
+social_link
+text_note
+```
+
+يجب إرسال واحد على الأقل من:
+
+```text
+file
+external_url
+note
+```
+
+الحد الأقصى هو خمسة عناصر توثيق غير مرفوضة. يسمح الحذف فقط للوثائق غير المعتمدة.
+
+الأخطاء المتوقعة:
+
+```text
+400 validation_error
+401 authentication_required
+403 permission_denied
+404 not_found
+409 conflict
+```
+
+### الحظر وإزالة المتابع وخروج الموظف
+
+```http
+GET /api/v1/stores/{store_id}/blocks
+POST /api/v1/stores/{store_id}/blocks
+DELETE /api/v1/stores/{store_id}/blocks/{user_id}
+DELETE /api/v1/stores/{store_id}/followers/{user_id}
+POST /api/v1/stores/{store_id}/employees/leave
+```
+
+تتطلب إدارة الحظر مالك المتجر أو موظفًا نشطًا يملك إحدى الصلاحيتين:
+
+```text
+reply_to_conversations
+manage_orders
+```
+
+عند حظر مستخدم، تُحذف متابعته للمتجر تلقائيًا. ويستطيع الموظف النشط تنفيذ `leave` لنفسه فقط.
+
+لا تكشف المسارات بيانات حساسة، وتسجل العمليات الإدارية في `AuditLog` عند الحاجة.
+
+## أمان كلمات المرور وكلمة سر لوحة الإدارة
+
+### طلب استعادة كلمة مرور الحساب
+
+```http
+POST /api/v1/auth/password-reset/request
+```
+
+بيانات الطلب:
+
+```json
+{
+  "email": "user@example.com"
+}
+```
+
+لا يكشف المسار ما إذا كان البريد موجودًا، ويعيد استجابة عامة لمنع كشف الحسابات.
+
+### تأكيد استعادة كلمة المرور
+
+```http
+POST /api/v1/auth/password-reset/confirm
+```
+
+بيانات الطلب:
+
+```json
+{
+  "email": "user@example.com",
+  "otp_code": "123456",
+  "new_password": "NewStrongPassword"
+}
+```
+
+عند تفعيل 2FA يضاف:
+
+```json
+{
+  "totp_code": "123456"
+}
+```
+
+الأخطاء المتوقعة:
+
+```text
+400 validation_error
+401 authentication_required
+429 rate_limited
+```
+
+### تغيير كلمة مرور الحساب
+
+```http
+POST /api/v1/auth/change-password
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+بيانات الطلب:
+
+```json
+{
+  "current_password": "CurrentPassword",
+  "new_password": "NewStrongPassword"
+}
+```
+
+### حالة كلمة سر لوحة الإدارة
+
+```http
+GET /api/v1/admin/password/status
+Authorization: Bearer <access_token>
+```
+
+الاستجابة:
+
+```json
+{
+  "has_admin_password": false,
+  "admin_password_verified": false
+}
+```
+
+يتطلب المسار صلاحية إدارية واجتياز 2FA.
+
+### إعداد كلمة سر لوحة الإدارة
+
+```http
+POST /api/v1/admin/password/setup
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+بيانات الطلب:
+
+```json
+{
+  "admin_password": "StrongAdminPassword"
+}
+```
+
+ينشئ المشرف كلمة السر بنفسه عند أول دخول، ولا يرسلها المدير ولا يستطيع رؤيتها.
+
+### التحقق من كلمة سر لوحة الإدارة
+
+```http
+POST /api/v1/admin/password/verify
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+بيانات الطلب:
+
+```json
+{
+  "admin_password": "StrongAdminPassword"
+}
+```
+
+### تغيير كلمة سر لوحة الإدارة
+
+```http
+POST /api/v1/admin/password/change
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+بيانات الطلب:
+
+```json
+{
+  "current_admin_password": "CurrentAdminPassword",
+  "new_admin_password": "NewAdminPassword"
+}
+```
+
+### إعادة تعيين كلمة سر لوحة الإدارة
+
+```http
+POST /api/v1/admin/password/reset/request
+POST /api/v1/admin/password/reset
+```
+
+بيانات التأكيد:
+
+```json
+{
+  "otp_code": "123456",
+  "totp_code": "123456",
+  "new_admin_password": "NewAdminPassword"
+}
+```
+
+لا تحفظ كلمات المرور أو رموز OTP أو رموز 2FA مكشوفة، ولا تظهر في الاستجابات أو سجلات `AuditLog`.
+
+الأخطاء المتوقعة:
+
+```text
+400 validation_error
+401 authentication_required
+403 permission_denied
+404 not_found
+429 rate_limited
+```
+
+### تحديث بيانات المستخدم الحالي
+
+يضيف المسار:
+
+```http
+GET /api/v1/auth/me
+```
+
+الحقول الآمنة الجديدة:
+
+```json
+{
+  "has_admin_access": false,
+  "has_admin_password": false,
+  "admin_password_verified": false
+}
+```
+## التفاعلات والمفضلة والبلاغات
+
+### إضافة مفضلة
+
+```http
+POST /api/v1/products/{product_id}/favorites
+Authorization: Bearer <access_token>
+```
+
+الوصول:
+
+```text
+مستخدم مسجل
+```
+
+### حذف مفضلة
+
+```http
+DELETE /api/v1/products/{product_id}/favorites
+Authorization: Bearer <access_token>
+```
+
+### مزامنة مفضلة الزائر
+
+```http
+POST /api/v1/products/favorites/sync
+Authorization: Bearer <access_token>
+Content-Type: application/json
+```
+
+بيانات الطلب:
+
+```json
+{
+  "product_ids": [1, 2, 3]
+}
+```
+
+لا يجوز تكرار المنتج نفسه في مفضلة المستخدم، وتبقى المفضلة منفصلة عن الإعجاب.
+
+### الإعجاب
+
+```http
+POST /api/v1/products/{product_id}/like
+DELETE /api/v1/products/{product_id}/like
+Authorization: Bearer <access_token>
+```
+
+### متابعة متجر وإلغاء المتابعة
+
+```http
+POST /api/v1/stores/{store_id}/follow
+DELETE /api/v1/stores/{store_id}/follow
+Authorization: Bearer <access_token>
+```
+
+### التعليقات
+
+```http
+GET /api/v1/products/{product_id}/comments
+POST /api/v1/products/{product_id}/comments
+Authorization: Bearer <access_token>
+```
+
+القراءة متاحة للزائر، أما إنشاء التعليق فيتطلب مستخدمًا مسجلًا.
+
+### البلاغات
+
+```http
+POST /api/v1/products/{product_id}/reports
+Authorization: Bearer <access_token>
+```
+
+يمنع Backend تكرار البلاغ المفتوح من المستخدم نفسه على الهدف نفسه.
+
+### إدارة البلاغات
+
+```http
+GET /api/v1/admin/reports
+PATCH /api/v1/admin/reports/{report_id}
+Authorization: Bearer <access_token>
+```
+
+تتطلب المسارات صلاحية إدارية مناسبة مع اجتياز 2FA.
+
+الأخطاء المتوقعة:
+
+```text
+400 validation_error
+401 authentication_required
+403 permission_denied
+404 not_found
+409 conflict
+```
+
+## العروض والحملات
+
+### العروض
+
+```http
+GET /api/v1/offers
+POST /api/v1/offers
+GET /api/v1/offers/{offer_id}
+PATCH /api/v1/offers/{offer_id}
+DELETE /api/v1/offers/{offer_id}
+```
+
+يعرض `GET` العروض الفعالة فقط للعامة.
+
+يتحقق Backend من:
+
+- أن سعر الخصم أقل من السعر الأصلي.
+- أن السعرين غير سالبين.
+- تطابق العملة مع عملة المنتج.
+- أن وقت البداية يسبق وقت النهاية.
+- عدم وجود عرضين فعالين متداخلين للمنتج نفسه.
+- أن `remaining_quantity` لا تتجاوز `quantity_limit` عند تحديدها.
+
+الأخطاء المتوقعة:
+
+```text
+400 validation_error
+401 authentication_required
+403 permission_denied
+409 conflict
+```
+
+### الحملات الفعالة
+
+```http
+GET /api/v1/campaigns/active
+GET /api/v1/campaigns/active/products
+```
+
+تعرض المسارات الحملة الفعالة ومنتجاتها فقط، ولا تعرض الحملات المنتهية أو الملغاة.
+
+### إدارة الحملات
+
+```http
+POST /api/v1/admin/campaigns
+PATCH /api/v1/admin/campaigns/{campaign_id}
+GET /api/v1/admin/campaigns
+```
+
+الوصول:
+
+```text
+مشرف مخول أو مدير رئيسي مع 2FA
+```
+
+### منتجات الحملة
+
+```http
+POST /api/v1/campaigns/{campaign_id}/products
+DELETE /api/v1/campaigns/{campaign_id}/products/{product_id}
+```
+
+يسمح بإدارة منتجات الحملة لمالك المتجر أو الموظف النشط الذي يملك:
+
+```text
+manage_campaign_products
+```
+
+يمنع Backend إضافة المنتج نفسه إلى الحملة بطريقة مكررة أو إضافة منتج من متجر غير مخول.
+
+## تهيئة مؤشرات التحليلات
+
+```http
+POST /api/v1/analytics/prep
+Authorization: Bearer <access_token>
+```
+
+تجهز الاستجابة البيانات المطلوبة لخدمة التحليلات دون اختراع أرقام أو خلط العملات.
+
+يجب فصل مؤشرات `SAR` عن مؤشرات `YER`، ولا تتضمن الاستجابة بيانات سرية أو بيانات متجر غير مصرح بها.
 
 
