@@ -6,6 +6,7 @@ import {
   CartIcon,
   ClipboardOrdersIcon,
   DiscoverGridIcon,
+  HeartIcon,
   HomeIcon,
   NatajBrandMark,
   StoreIcon,
@@ -90,16 +91,15 @@ export function PublicLayout() {
                 <span>اكتشف</span>
               </NavLink>
 
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="nataj-nav-link nataj-nav-disabled"
-                title="سيتوفر في v0.4"
+              <NavLink
+                to="/offers"
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
               >
                 <TagIcon size={18} />
                 <span>العروض</span>
-              </button>
+              </NavLink>
 
               <NavLink
                 to="/stores"
@@ -146,8 +146,20 @@ export function PublicLayout() {
           </div>
 
           <div className="nataj-header-left">
+            <NavLink
+              to="/favorites"
+              className={({ isActive }) =>
+                `nataj-icon-action${isActive ? ' is-active-fav' : ''}`
+              }
+              title="المفضلة"
+              aria-label="المفضلة"
+            >
+              <HeartIcon size={23} />
+            </NavLink>
+
             {isAuthenticated ? (
               <>
+                <span className="nataj-header-divider" aria-hidden="true" />
                 {isMerchant ? (
                   <>
                     <button

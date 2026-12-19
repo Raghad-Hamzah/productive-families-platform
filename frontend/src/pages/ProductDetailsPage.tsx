@@ -1,10 +1,8 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import {
-  getGuestFavoriteIds,
-  toggleGuestFavoriteId,
-} from '../app/favoritesStorage';
+import { useAuth } from '../app/useAuth';
+import { useFavorites } from '../app/useFavorites';
 import {
   ChatIcon,
   ChevronLeftIcon,
@@ -24,13 +22,42 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import {
+  PRODUCT_REPORT_REASONS,
+  productCommentCreateSchema,
+  productReportCreateSchema,
+} from '../schemas/interactionsSchemas';
+import {
   PRODUCT_PAYMENT_LABELS,
   formatCurrencyArabic,
   getProduct,
   listProductImages,
 } from '../services/catalogService';
+import {
+  createProductComment,
+  createReport,
+  deleteProductComment,
+  likeProduct,
+  listProductComments,
+  unlikeProduct,
+} from '../services/interactionsService';
 import { getStoreById } from '../services/storesService';
+import type { ProductReportReason } from '../types/interactions';
+import {
+  extractSubmissionError,
+  mapZodErrorToFieldErrors,
+} from '../utils/formErrors';
 import './catalogPages.css';
+import './promotionsPages.css';
+
+const REPORT_REASON_LABELS: Record<ProductReportReason, string> = {
+  inappropriate_content: 'محتوى غير لائق أو مخالف للآداب',
+  wrong_information: 'معلومات مضللة أو سعر غير صحيح',
+  fake_product: 'منتج وهمي أو مقلّد',
+  copyright_issue: 'انتهاك حقوق الملكية',
+  offensive_comment: 'تعليق مسيء أو مهين',
+  abusive_behavior: 'سلوك مسيء أو ألفاظ غير لائقة',
+  other: 'سبب آخر',
+};
 
 function formatNumericPrice(raw: string): string {
   const num = Number(raw);
@@ -46,6 +73,9 @@ export function ProductDetailsPage() {
   const { productId } = useParams();
   const parsedProductId = Number(productId);
   const isValidId = Number.isInteger(parsedProductId) && parsedProductId > 0;
+  const queryClient = useQueryClient();
+  const { user, isAuthenticated } = useAuth();
+  const { isFavorited: isFavCheck, toggleFavorite } = useFavorites();
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -53,9 +83,23 @@ export function ProductDetailsPage() {
   const [interactionNotice, setInteractionNotice] = useState<string | null>(
     null,
   );
-  const [guestFavIds, setGuestFavIds] = useState<number[]>(() =>
-    getGuestFavoriteIds(),
-  );
+  const [showGuestPrompt, setShowGuestPrompt] = useState(false);
+  const [draftLiked, setDraftLiked] = useState<boolean | null>(null);
+  const [draftLikesCount, setDraftLikesCount] = useState<number | null>(null);
+
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [commentError, setCommentError] = useState<string | null>(null);
+
+  const [reportTarget, setReportTarget] = useState<{
+    productId: number;
+    commentId?: number;
+  } | null>(null);
+  const [reportReason, setReportReason] =
+    useState<ProductReportReason>('inappropriate_content');
+  const [reportDescription, setReportDescription] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportSuccess, setReportSuccess] = useState<string | null>(null);
 
   const productQuery = useQuery({
     queryKey: ['catalog', 'product', parsedProductId],
@@ -74,6 +118,90 @@ export function ProductDetailsPage() {
     queryKey: ['stores', 'detail', storeId],
     queryFn: () => getStoreById(storeId as number),
     enabled: Boolean(storeId),
+  });
+
+  const commentsQuery = useQuery({
+    queryKey: ['interactions', 'comments', parsedProductId],
+    queryFn: () => listProductComments(parsedProductId),
+    enabled: isValidId && commentsOpen,
+  });
+
+  const likeMutation = useMutation({
+    mutationFn: async (currentlyLiked: boolean) => {
+      if (currentlyLiked) {
+        return unlikeProduct(parsedProductId);
+      }
+      return likeProduct(parsedProductId);
+    },
+    onSuccess: (res) => {
+      setDraftLiked(res.is_liked);
+      setDraftLikesCount(res.likes_count);
+      setInteractionNotice(null);
+      setShowGuestPrompt(false);
+      void queryClient.invalidateQueries({
+        queryKey: ['catalog', 'product', parsedProductId],
+      });
+    },
+    onError: (err) => {
+      setInteractionNotice(
+        extractSubmissionError(err, 'تعذر تحديث الإعجاب حاليًا.').message,
+      );
+    },
+  });
+
+  const createCommentMutation = useMutation({
+    mutationFn: (content: string) =>
+      createProductComment(parsedProductId, content),
+    onSuccess: () => {
+      setCommentText('');
+      setCommentError(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['interactions', 'comments', parsedProductId],
+      });
+    },
+    onError: (err) => {
+      setCommentError(
+        extractSubmissionError(err, 'تعذر نشر التعليق حاليًا.').message,
+      );
+    },
+  });
+
+  const deleteCommentMutation = useMutation({
+    mutationFn: (commentId: number) =>
+      deleteProductComment(parsedProductId, commentId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['interactions', 'comments', parsedProductId],
+      });
+    },
+    onError: (err) => {
+      setCommentError(
+        extractSubmissionError(err, 'تعذر حذف التعليق.').message,
+      );
+    },
+  });
+
+  const reportMutation = useMutation({
+    mutationFn: createReport,
+    onSuccess: () => {
+      setReportError(null);
+      setReportDescription('');
+      setReportSuccess(
+        'تم استلام البلاغ بنجاح، وسيتم مراجعته من قبل فريق الإشراف.',
+      );
+    },
+    onError: (err) => {
+      const apiErr = err as { status?: number };
+      if (apiErr?.status === 409) {
+        setReportError(
+          'لقد أرسلت بلاغًا مفتوحًا مسبقًا حول هذا العنصر، وهو قيد المراجعة حاليًا.',
+        );
+        return;
+      }
+      setReportError(
+        extractSubmissionError(err, 'تعذر إرسال البلاغ حاليًا.').message,
+      );
+    },
   });
 
   if (!isValidId) {
@@ -121,7 +249,15 @@ export function ProductDetailsPage() {
   const safeIdx =
     galleryImages.length > 0 ? currentIdx % galleryImages.length : 0;
   const activeImage = galleryImages[safeIdx];
-  const isFavorited = Boolean(product && guestFavIds.includes(product.id));
+  const isFavorited = Boolean(product && isFavCheck(product.id));
+  const isLiked = draftLiked ?? Boolean(product?.is_liked);
+  const likesCount = draftLikesCount ?? (product?.likes_count ?? 0);
+  const canModerateComments = Boolean(
+    user &&
+      (user.isSuperuser ||
+        (user.adminPermissions.includes('manage_comments') &&
+          user.adminTwoFactorVerified)),
+  );
 
   const paymentLabel = product?.payment_options
     ? PRODUCT_PAYMENT_LABELS[product.payment_options]
@@ -153,6 +289,80 @@ export function ProductDetailsPage() {
       setShareCopied(true);
       setTimeout(() => setShareCopied(false), 2000);
     }
+  }
+
+  function handleLikeClick() {
+    if (!product) {
+      return;
+    }
+    if (!isAuthenticated) {
+      setInteractionNotice('سجّل دخولك لتتمكن من الإعجاب بالمنتجات.');
+      setShowGuestPrompt(true);
+      return;
+    }
+    likeMutation.mutate(isLiked);
+  }
+
+  function handleCommentSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = productCommentCreateSchema.safeParse({
+      comment: commentText,
+    });
+    if (!parsed.success) {
+      const fields = mapZodErrorToFieldErrors(parsed.error);
+      setCommentError(fields.comment ?? 'يرجى كتابة تعليق صالح.');
+      return;
+    }
+    setCommentError(null);
+    createCommentMutation.mutate(parsed.data.comment);
+  }
+
+  function openReportModal(commentId?: number) {
+    if (!product) {
+      return;
+    }
+    if (!isAuthenticated) {
+      setInteractionNotice('سجّل دخولك أولًا لتتمكن من إرسال البلاغات.');
+      setShowGuestPrompt(true);
+      return;
+    }
+    setReportError(null);
+    setReportSuccess(null);
+    setReportDescription('');
+    setReportReason('inappropriate_content');
+    setReportTarget({ productId: product.id, commentId });
+  }
+
+  function handleReportSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reportTarget) {
+      return;
+    }
+    const payload = {
+      ...(reportTarget.commentId
+        ? { comment_id: reportTarget.commentId }
+        : { product_id: reportTarget.productId }),
+      reason: reportReason,
+      description: reportDescription.trim(),
+    };
+    const parsed = productReportCreateSchema.safeParse(payload);
+    if (!parsed.success) {
+      const fields = mapZodErrorToFieldErrors(parsed.error);
+      setReportError(
+        fields.reason ?? fields.description ?? 'بيانات البلاغ غير مكتملة.',
+      );
+      return;
+    }
+    setReportError(null);
+    reportMutation.mutate({
+      ...(reportTarget.commentId
+        ? { comment_id: reportTarget.commentId }
+        : { product_id: reportTarget.productId }),
+      reason: parsed.data.reason,
+      ...(parsed.data.description
+        ? { description: parsed.data.description }
+        : {}),
+    });
   }
 
   return (
@@ -305,8 +515,9 @@ export function ProductDetailsPage() {
                   aria-label={isFavorited ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
                   aria-pressed={isFavorited}
                   onClick={() => {
-                    const next = toggleGuestFavoriteId(product.id);
-                    setGuestFavIds(next.ids);
+                    if (product) {
+                      void toggleFavorite(product);
+                    }
                   }}
                 >
                   <HeartIcon size={22} filled={isFavorited} />
@@ -358,21 +569,22 @@ export function ProductDetailsPage() {
               <div className="nataj-pdp-engagement-grid">
                 <button
                   type="button"
-                  className="nataj-pdp-engagement-btn"
-                  onClick={() =>
-                    setInteractionNotice('سيتم تفعيل الإعجاب الحي في التحديث القادم v0.4.')
-                  }
+                  disabled={likeMutation.isPending}
+                  aria-pressed={isLiked}
+                  className={`nataj-pdp-engagement-btn${isLiked ? ' is-liked' : ''}`}
+                  onClick={handleLikeClick}
                 >
-                  <HeartIcon size={22} />
-                  <span>أعجبني ({product.likes_count ?? 0})</span>
+                  <HeartIcon size={22} filled={isLiked} />
+                  <span>أعجبني ({likesCount})</span>
                 </button>
 
                 <button
                   type="button"
                   className="nataj-pdp-engagement-btn"
-                  onClick={() =>
-                    setInteractionNotice('سيتم تفعيل التعليقات الحية في التحديث القادم v0.4.')
-                  }
+                  onClick={() => {
+                    setInteractionNotice(null);
+                    setCommentsOpen(true);
+                  }}
                 >
                   <ChatIcon size={22} />
                   <span>التعليقات</span>
@@ -381,9 +593,7 @@ export function ProductDetailsPage() {
                 <button
                   type="button"
                   className="nataj-pdp-engagement-btn is-danger"
-                  onClick={() =>
-                    setInteractionNotice('سيتم تفعيل الإبلاغ الحي في التحديث القادم v0.4.')
-                  }
+                  onClick={() => openReportModal()}
                 >
                   <FlagIcon size={22} />
                   <span>إبلاغ</span>
@@ -402,6 +612,14 @@ export function ProductDetailsPage() {
               {interactionNotice ? (
                 <p role="status" className="nataj-inline-note">
                   {interactionNotice}
+                  {showGuestPrompt ? (
+                    <Link
+                      to={`/login?next=${encodeURIComponent(`/products/${product.id}`)}`}
+                      className="nataj-inline-note-link"
+                    >
+                      تسجيل الدخول
+                    </Link>
+                  ) : null}
                 </p>
               ) : null}
             </div>
@@ -469,6 +687,260 @@ export function ProductDetailsPage() {
               <ChevronLeftIcon size={24} />
             </button>
           ) : null}
+        </div>
+      ) : null}
+
+      {/* Comments Modal / Drawer */}
+      {commentsOpen && product ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="التعليقات"
+          className="nataj-modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setCommentsOpen(false);
+            }
+          }}
+        >
+          <div className="nataj-modal-card">
+            <div className="nataj-modal-head">
+              <div className="nataj-modal-title-group">
+                <ChatIcon size={22} />
+                <h2>تعليقات المنتج ({commentsQuery.data?.results.length ?? 0})</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="إغلاق التعليقات"
+                className="nataj-modal-close-icon-btn"
+                onClick={() => setCommentsOpen(false)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            {commentsQuery.isPending ? (
+              <LoadingState label="جاري تحميل التعليقات..." />
+            ) : commentsQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل التعليقات حاليًا."
+                onRetry={() => void commentsQuery.refetch()}
+              />
+            ) : (commentsQuery.data?.results.length ?? 0) === 0 ? (
+              <EmptyState
+                title="لا توجد تعليقات بعد"
+                description="كوني أول من يترك تعليقًا حول هذا المنتج."
+              />
+            ) : (
+              <div className="nataj-comments-list">
+                {(commentsQuery.data?.results ?? []).map((comment) => {
+                  const canDelete =
+                    user?.id === comment.user_id || canModerateComments;
+                  return (
+                    <article key={comment.id} className="nataj-comment-item">
+                      <div className="nataj-comment-meta-row">
+                        <div className="nataj-comment-author-wrap">
+                          <span className="nataj-comment-author">
+                            {comment.user_name?.trim() || 'مستخدم نتاج'}
+                          </span>
+                          {comment.is_verified_buyer ? (
+                            <span className="nataj-verified-buyer-pill">
+                              <VerifiedBadgeIcon size={14} />
+                              <span>مشتري موثق</span>
+                            </span>
+                          ) : null}
+                          <span className="nataj-comment-date">
+                            {new Date(comment.created_at).toLocaleDateString('ar-YE')}
+                          </span>
+                        </div>
+
+                        <div className="nataj-comment-actions">
+                          <button
+                            type="button"
+                            className="nataj-comment-action-btn"
+                            onClick={() => {
+                              setCommentsOpen(false);
+                              openReportModal(comment.id);
+                            }}
+                          >
+                            <FlagIcon size={14} />
+                            <span>إبلاغ</span>
+                          </button>
+
+                          {canDelete ? (
+                            <button
+                              type="button"
+                              disabled={deleteCommentMutation.isPending}
+                              className="nataj-comment-action-btn is-danger"
+                              onClick={() =>
+                                deleteCommentMutation.mutate(comment.id)
+                              }
+                            >
+                              حذف
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <p className="nataj-comment-body">{comment.comment}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {isAuthenticated ? (
+              <form className="nataj-comment-form" onSubmit={handleCommentSubmit}>
+                <label htmlFor="product-comment-input" className="nataj-field-label">
+                  أضف تعليقك
+                </label>
+                <textarea
+                  id="product-comment-input"
+                  value={commentText}
+                  onChange={(event) => setCommentText(event.target.value)}
+                  placeholder="اكتب رأيك أو استفسارك عن المنتج..."
+                />
+                {commentError ? (
+                  <p role="alert" className="nataj-inline-error">
+                    {commentError}
+                  </p>
+                ) : null}
+                <div className="nataj-comment-form-footer">
+                  <span className="nataj-field-hint">
+                    التعليقات محترمة وتخضع لمراجعة المنصة
+                  </span>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={createCommentMutation.isPending}
+                  >
+                    {createCommentMutation.isPending
+                      ? 'جاري الإرسال...'
+                      : 'نشر التعليق'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="nataj-guest-sync-banner">
+                <p>سجّل دخولك لتتمكن من إضافة تعليق على هذا المنتج.</p>
+                <Link
+                  to={`/login?next=${encodeURIComponent(`/products/${product.id}`)}`}
+                  className="btn-primary"
+                >
+                  تسجيل الدخول
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Report Modal */}
+      {reportTarget ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            reportTarget.commentId ? 'الإبلاغ عن التعليق' : 'الإبلاغ عن المنتج'
+          }
+          className="nataj-modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setReportTarget(null);
+            }
+          }}
+        >
+          <div className="nataj-modal-card">
+            <div className="nataj-modal-head">
+              <div className="nataj-modal-title-group">
+                <FlagIcon size={22} />
+                <h2>
+                  {reportTarget.commentId
+                    ? 'الإبلاغ عن التعليق'
+                    : 'الإبلاغ عن المنتج'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="إغلاق نافذة الإبلاغ"
+                className="nataj-modal-close-icon-btn"
+                onClick={() => setReportTarget(null)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            {reportSuccess ? (
+              <div className="nataj-comment-form">
+                <p role="status" className="nataj-inline-note">
+                  {reportSuccess}
+                </p>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setReportTarget(null)}
+                >
+                  إغلاق
+                </button>
+              </div>
+            ) : (
+              <form className="nataj-comment-form" onSubmit={handleReportSubmit}>
+                <div className="nataj-report-reasons-list" role="radiogroup" aria-label="سبب البلاغ">
+                  {PRODUCT_REPORT_REASONS.map((reasonValue) => (
+                    <label
+                      key={reasonValue}
+                      className={`nataj-report-reason-option${reportReason === reasonValue ? ' is-selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="report-reason"
+                        value={reasonValue}
+                        checked={reportReason === reasonValue}
+                        onChange={() => setReportReason(reasonValue)}
+                      />
+                      <span>{REPORT_REASON_LABELS[reasonValue]}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <label htmlFor="report-description" className="nataj-field-label">
+                  تفاصيل إضافية (اختياري)
+                </label>
+                <textarea
+                  id="report-description"
+                  className="nataj-report-textarea"
+                  value={reportDescription}
+                  onChange={(event) => setReportDescription(event.target.value)}
+                  placeholder="أضف وصفًا واضحًا يساعد فريق المراجعة..."
+                />
+
+                {reportError ? (
+                  <p role="alert" className="nataj-inline-error">
+                    {reportError}
+                  </p>
+                ) : null}
+
+                <div className="nataj-comment-form-footer">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setReportTarget(null)}
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={reportMutation.isPending}
+                  >
+                    {reportMutation.isPending
+                      ? 'جاري إرسال البلاغ...'
+                      : 'إرسال البلاغ'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       ) : null}
     </div>

@@ -1,6 +1,8 @@
 ﻿import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
 import { CameraIcon, SearchIcon } from '../components/AppIcons';
+import { getActiveCampaign } from '../services/promotionsService';
 
 const QUICK_SUGGESTIONS = [
   {
@@ -237,6 +239,16 @@ export function HomePage() {
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
 
+  const activeCampaignQuery = useQuery({
+    queryKey: ['promotions', 'active-campaign'],
+    queryFn: getActiveCampaign,
+    retry: false,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const activeCampaign = activeCampaignQuery.data;
+  const hasCampaignBanner = Boolean(activeCampaign?.home_banner_image);
+
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = searchQuery.trim();
@@ -269,10 +281,20 @@ export function HomePage() {
       <h1 className="sr-only">منصة سوق الأسر المنتجة</h1>
 
       {/* Hero Section */}
-      <section className="nataj-hero">
+      <section
+        className={`nataj-hero${hasCampaignBanner ? ' has-campaign-banner' : ''}`}
+      >
         <img
-          src="/images/hero-banner.jpg"
-          alt="منتجات يدوية تقليدية من نتاج: حقيبة قش مطرزة وإبريق أزهار البابونج"
+          src={
+            hasCampaignBanner && activeCampaign?.home_banner_image
+              ? activeCampaign.home_banner_image
+              : '/images/hero-banner.jpg'
+          }
+          alt={
+            hasCampaignBanner && activeCampaign
+              ? `خلفية الحملة الموسمية: ${activeCampaign.name}`
+              : 'منتجات يدوية تقليدية من نتاج: حقيبة قش مطرزة وإبريق أزهار البابونج'
+          }
           className="nataj-hero-bg"
           onError={(event) => {
             event.currentTarget.src = '/images/hero-banner.svg';
@@ -340,6 +362,14 @@ export function HomePage() {
                 <CameraIcon size={22} />
               </button>
             </form>
+
+            {activeCampaign ? (
+              <div className="nataj-hero-campaign-cta-wrap">
+                <Link to="/campaign" className="nataj-hero-campaign-cta">
+                  تصفح منتجات {activeCampaign.name}
+                </Link>
+              </div>
+            ) : null}
           </div>
         </div>
       </section>

@@ -3,9 +3,11 @@ import { useAuth } from '../app/useAuth';
 import {
   BarChartIcon,
   ClipboardOrdersIcon,
+  FlagIcon,
   GroupIcon,
   HomeIcon,
   LogoutIcon,
+  MegaphoneIcon,
   NatajBrandMark,
   SettingsIcon,
   ShieldCheckIcon,
@@ -26,6 +28,10 @@ export function AdminLayout() {
     isSuperuser || permissions.includes('manage_verification_documents');
   const canManageProducts =
     isSuperuser || permissions.includes('manage_products');
+  const canManageReports =
+    isSuperuser || permissions.includes('manage_reports');
+  const canManageCampaigns =
+    isSuperuser || permissions.includes('manage_campaigns');
 
   const rawTab = searchParams.get('tab') ?? '';
   const activeTab =
@@ -36,7 +42,11 @@ export function AdminLayout() {
         ? 'documents'
         : canManageProducts
           ? 'categories'
-          : 'stores');
+          : canManageReports
+            ? 'reports'
+            : canManageCampaigns
+              ? 'campaigns'
+              : 'stores');
 
   return (
     <div className="nataj-admin-shell">
@@ -97,6 +107,34 @@ export function AdminLayout() {
               >
                 <TagIcon size={20} />
                 <span>إدارة التصنيفات</span>
+              </Link>
+            ) : null}
+
+            {canManageReports ? (
+              <Link
+                to="/admin?tab=reports"
+                role="tab"
+                aria-selected={activeTab === 'reports'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'reports' ? ' active' : ''
+                }`}
+              >
+                <FlagIcon size={20} />
+                <span>إدارة البلاغات</span>
+              </Link>
+            ) : null}
+
+            {canManageCampaigns ? (
+              <Link
+                to="/admin?tab=campaigns"
+                role="tab"
+                aria-selected={activeTab === 'campaigns'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'campaigns' ? ' active' : ''
+                }`}
+              >
+                <MegaphoneIcon size={20} />
+                <span>إدارة الحملات الموسمية</span>
               </Link>
             ) : null}
 

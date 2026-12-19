@@ -7,6 +7,7 @@ import {
   ArrowBackIcon,
   BarChartIcon,
   ChevronLeftIcon,
+  FollowPersonIcon,
   GroupIcon,
   ShieldCheckIcon,
   ShoppingBagIcon,
@@ -168,13 +169,7 @@ export function StoreDashboardPage() {
       id: 'offers',
       label: 'العروض',
       icon: <TagIcon size={24} />,
-      onSelect: () =>
-        setInfoDialog({
-          title: 'العروض والتخفيضات',
-          icon: <TagIcon size={22} />,
-          description:
-            'شاشة إنشاء وإدارة العروض والحملات الموسمية ستتوفر في الإصدار v0.4.',
-        }),
+      onSelect: () => navigate(`/store/${store.id}/offers`),
     },
     {
       id: 'details',
@@ -187,6 +182,12 @@ export function StoreDashboardPage() {
       label: 'موظفو المتجر',
       icon: <GroupIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/employees`),
+    },
+    {
+      id: 'followers',
+      label: 'المتابعون والمحظورون',
+      icon: <FollowPersonIcon size={24} />,
+      onSelect: () => navigate(`/store/${store.id}/followers`),
     },
     {
       id: 'documents',
@@ -203,7 +204,7 @@ export function StoreDashboardPage() {
           title: 'نشاطات المتجر',
           icon: <BarChartIcon size={22} />,
           description:
-            'شاشة التقارير وإحصائيات المبيعات والتفاعل ستتوفر في الإصدار v0.4.',
+            'شاشة التقارير وإحصائيات المبيعات ستتوفر في الإصدار v0.5.',
         }),
     },
     {
@@ -233,13 +234,14 @@ export function StoreDashboardPage() {
     ...(employeePermissions.has('manage_products')
       ? [ownerMenuItems[0]]
       : []),
-    ...(employeePermissions.has('manage_campaign_products')
+    ...(employeePermissions.has('manage_products') ||
+    employeePermissions.has('manage_campaign_products')
       ? [ownerMenuItems[1]]
       : []),
     ...(employeePermissions.has('view_analytics')
-      ? [ownerMenuItems[5]]
+      ? [ownerMenuItems[6]]
       : []),
-    ownerMenuItems[7],
+    ownerMenuItems[8],
   ];
 
   const menuItems = isOwner ? ownerMenuItems : employeeMenuItems;

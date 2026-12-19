@@ -21,10 +21,12 @@ export function RequireAuth() {
 
 type RequireStoreAccessProps = {
   requiredEmployeePermission?: StoreEmployeePermission;
+  requiredAnyEmployeePermission?: StoreEmployeePermission[];
 };
 
 export function RequireStoreAccess({
   requiredEmployeePermission,
+  requiredAnyEmployeePermission,
 }: RequireStoreAccessProps = {}) {
   const { user, isInitializing } = useAuth();
   const { storeId } = useParams();
@@ -63,6 +65,18 @@ export function RequireStoreAccess({
     requestedStoreId !== null &&
     !ownsRequestedStore &&
     !matchedEmployeeStore?.permissions.includes(requiredEmployeePermission)
+  ) {
+    return <Navigate to={`/store/${requestedStoreId}`} replace />;
+  }
+
+  if (
+    requiredAnyEmployeePermission &&
+    requiredAnyEmployeePermission.length > 0 &&
+    requestedStoreId !== null &&
+    !ownsRequestedStore &&
+    !requiredAnyEmployeePermission.some((perm) =>
+      matchedEmployeeStore?.permissions.includes(perm),
+    )
   ) {
     return <Navigate to={`/store/${requestedStoreId}`} replace />;
   }

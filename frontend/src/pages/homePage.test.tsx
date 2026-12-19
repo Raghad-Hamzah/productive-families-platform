@@ -50,7 +50,8 @@ describe('HomePage exact design & behavior', () => {
     expect(screen.queryByRole('button', { name: 'سلة التسوق' })).toBeNull();
 
     expect(screen.getByRole('link', { name: 'اكتشف' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'العروض' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('link', { name: 'العروض' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'المفضلة' })).toBeTruthy();
 
     // بحث فارغ لا يفعل شيئًا ولا ينتقل
     fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
@@ -87,16 +88,25 @@ describe('HomePage exact design & behavior', () => {
 
   it('يظهر السلة والإشعارات معطلتين للمستخدم المسجل دخوله فقط', async () => {
     tokenStorage.setAccess('member-token');
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      jsonResponse({
-        id: 11,
-        email: 'user@example.com',
-        full_name: 'سارة',
-        district_id: 1,
-        district_name: 'الظهار',
-        governorate_name: 'إب',
-      }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes('/api/v1/auth/me')) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 11,
+            email: 'user@example.com',
+            full_name: 'سارة',
+            district_id: 1,
+            district_name: 'الظهار',
+            governorate_name: 'إب',
+          }),
+        );
+      }
+      if (url.includes('/api/v1/campaigns/active')) {
+        return Promise.resolve(jsonResponse({ detail: 'not found' }, 404));
+      }
+      return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+    });
 
     renderApp('/');
 

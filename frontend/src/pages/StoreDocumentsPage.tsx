@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from 'react';
 import { Link } from 'react-router-dom';
+import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import {
   AddCircleIcon,
   BadgeIcon,
@@ -18,6 +19,7 @@ import {
   DocumentIcon,
   EyeIcon,
   ShieldCheckIcon,
+  TrashIcon,
   UploadFileIcon,
 } from '../components/AppIcons';
 import { BotanicalCorners } from '../components/BotanicalCorners';
@@ -26,6 +28,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { verificationDocumentUploadSchema } from '../schemas/storeManagementSchemas';
 import {
+  deleteVerificationDocument,
   fetchProtectedDocumentBlob,
   listVerificationDocuments,
   uploadVerificationDocument,
@@ -69,9 +72,13 @@ export function StoreDocumentsPage() {
   const [documentType, setDocumentType] =
     useState<VerificationDocumentType>('identity');
   const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [externalUrl, setExternalUrl] = useState('');
+  const [docNote, setDocNote] = useState('');
   const [docFieldErrors, setDocFieldErrors] = useState<FieldErrorMap>({});
   const [docSubmitError, setDocSubmitError] = useState<string | null>(null);
   const [docSuccessMessage, setDocSuccessMessage] = useState<string | null>(null);
+  const [docToDelete, setDocToDelete] =
+    useState<VerificationDocumentItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [preview, setPreview] = useState<DocumentPreviewState | null>(null);
@@ -87,6 +94,24 @@ export function StoreDocumentsPage() {
   const uploadDocMutation = useMutation({
     mutationFn: (payload: Parameters<typeof uploadVerificationDocument>[1]) =>
       uploadVerificationDocument(activeStoreId!, payload),
+  });
+
+  const deleteDocMutation = useMutation({
+    mutationFn: (docId: number) =>
+      deleteVerificationDocument(activeStoreId!, docId),
+    onSuccess: () => {
+      setDocToDelete(null);
+      setDocSuccessMessage('تم حذف وثيقة التحقق بنجاح.');
+      void queryClient.invalidateQueries({
+        queryKey: ['store-documents', activeStoreId],
+      });
+    },
+    onError: (err) => {
+      setPreviewError(
+        extractSubmissionError(err, 'تعذر حذف الوثيقة حاليًا.').message,
+      );
+      setDocToDelete(null);
+    },
   });
 
   useEffect(() => {
@@ -106,7 +131,13 @@ export function StoreDocumentsPage() {
 
     const parsed = verificationDocumentUploadSchema.safeParse({
       document_type: documentType,
-      file: documentFile,
+      file:
+        documentType === 'social_link' || documentType === 'text_note'
+          ? null
+          : documentFile,
+      external_url:
+        documentType === 'social_link' ? externalUrl.trim() : undefined,
+      note: documentType === 'text_note' ? docNote.trim() : undefined,
     });
 
     if (!parsed.success) {
@@ -119,12 +150,16 @@ export function StoreDocumentsPage() {
     try {
       await uploadDocMutation.mutateAsync({
         document_type: parsed.data.document_type,
-        file: parsed.data.file,
+        file: parsed.data.file ?? undefined,
+        external_url: parsed.data.external_url,
+        note: parsed.data.note,
       });
       await queryClient.invalidateQueries({
         queryKey: ['store-documents', activeStoreId],
       });
       setDocumentFile(null);
+      setExternalUrl('');
+      setDocNote('');
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -214,6 +249,8 @@ export function StoreDocumentsPage() {
   }
 
   const docs = docsQuery.data ?? [];
+  const activeDocsCount = docs.filter((doc) => doc.status !== 'rejected').length;
+  const reachedMaxDocs = activeDocsCount >= 5;
   const filteredDocs = docs.filter((doc) => doc.status === activeTab);
 
   return (
@@ -225,13 +262,19 @@ export function StoreDocumentsPage() {
           <div className="nataj-subpage-title-row">
             <div className="nataj-subpage-heading">
               <ShieldCheckIcon size={30} />
-              <h1>وثائق التحقق</h1>
+              <h1>وثائق التحقق ({activeDocsCount} / 5)</h1>
             </div>
             <div className="nataj-subpage-divider" aria-hidden="true" />
           </div>
 
           <button
             type="button"
+            disabled={reachedMaxDocs}
+            title={
+              reachedMaxDocs
+                ? 'تم بلوغ الحد الأقصى للوثائق النشطة (5 وثائق)'
+                : 'رفع وثيقة تحقق'
+            }
             className="nataj-primary-pill-btn"
             onClick={() => {
               setDocSubmitError(null);
@@ -385,6 +428,18 @@ export function StoreDocumentsPage() {
                         <h2>
                           {DOC_TYPE_LABELS[doc.document_type]} #{doc.id}
                         </h2>
+                        {doc.external_url ? (
+                          <p dir="ltr">
+                            <a
+                              href={doc.external_url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {doc.external_url}
+                            </a>
+                          </p>
+                        ) : null}
+                        {doc.note ? <p>{doc.note}</p> : null}
                         <p>
                           {doc.review_note
                             ? `ملاحظة المراجعة: ${doc.review_note}`
@@ -392,7 +447,7 @@ export function StoreDocumentsPage() {
                               ? 'مستند قيد المراجعة من قِبل فريق المنصة'
                               : doc.status === 'approved'
                                 ? 'وثيقة معتمدة وموثقة بنجاح'
-                                : 'يرجى رفع نسخة واضحة ومقروءة وإعادة التقديم'}
+                                : 'يرجى مراجعة الملاحظات وإعادة التقديم'}
                         </p>
                       </div>
                     </div>
@@ -407,19 +462,32 @@ export function StoreDocumentsPage() {
                         {DOC_STATUS_LABELS[doc.status]}
                       </span>
 
-                      <button
-                        type="button"
-                        className="nataj-tune-btn"
-                        disabled={previewLoadingId === doc.id}
-                        onClick={() => void handlePreviewDocument(doc)}
-                      >
-                        <EyeIcon size={17} />
-                        <span>
-                          {previewLoadingId === doc.id
-                            ? 'جاري التحميل...'
-                            : 'معاينة الوثيقة'}
-                        </span>
-                      </button>
+                      {doc.file ? (
+                        <button
+                          type="button"
+                          className="nataj-tune-btn"
+                          disabled={previewLoadingId === doc.id}
+                          onClick={() => void handlePreviewDocument(doc)}
+                        >
+                          <EyeIcon size={17} />
+                          <span>
+                            {previewLoadingId === doc.id
+                              ? 'جاري التحميل...'
+                              : 'معاينة الوثيقة'}
+                          </span>
+                        </button>
+                      ) : null}
+
+                      {doc.status !== 'approved' ? (
+                        <button
+                          type="button"
+                          className="nataj-comment-action-btn is-danger"
+                          onClick={() => setDocToDelete(doc)}
+                        >
+                          <TrashIcon size={15} />
+                          <span>حذف</span>
+                        </button>
+                      ) : null}
                     </div>
                   </article>
                 );
@@ -486,9 +554,11 @@ export function StoreDocumentsPage() {
                     setDocumentType(event.target.value as VerificationDocumentType)
                   }
                 >
-                  <option value="identity">هوية وطنية</option>
-                  <option value="license">رخصة / تصريح</option>
-                  <option value="other">وثيقة أخرى</option>
+                  <option value="identity">هوية وطنية (ملف)</option>
+                  <option value="license">رخصة / تصريح (ملف)</option>
+                  <option value="social_link">رابط حساب تواصل اجتماعي</option>
+                  <option value="text_note">مذكرة / تعريف نصي</option>
+                  <option value="other">وثيقة أخرى (ملف)</option>
                 </select>
                 {docFieldErrors.document_type ? (
                   <span className="field-error" role="alert">
@@ -497,23 +567,60 @@ export function StoreDocumentsPage() {
                 ) : null}
               </div>
 
-              <div className="form-field">
-                <label htmlFor="doc_file">ملف الوثيقة</label>
-                <input
-                  ref={fileInputRef}
-                  id="doc_file"
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp"
-                  onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                    setDocumentFile(event.target.files?.[0] ?? null)
-                  }
-                />
-                {docFieldErrors.file ? (
-                  <span className="field-error" role="alert">
-                    {docFieldErrors.file}
-                  </span>
-                ) : null}
-              </div>
+              {documentType === 'social_link' ? (
+                <div className="form-field">
+                  <label htmlFor="doc_external_url">رابط الحساب الرسمي *</label>
+                  <input
+                    id="doc_external_url"
+                    type="url"
+                    dir="ltr"
+                    className="nataj-pill-input"
+                    placeholder="https://instagram.com/your_store"
+                    value={externalUrl}
+                    onChange={(event) => setExternalUrl(event.target.value)}
+                  />
+                  {docFieldErrors.external_url ? (
+                    <span className="field-error" role="alert">
+                      {docFieldErrors.external_url}
+                    </span>
+                  ) : null}
+                </div>
+              ) : documentType === 'text_note' ? (
+                <div className="form-field">
+                  <label htmlFor="doc_text_note">نص التعريف أو رقم الترخيص *</label>
+                  <textarea
+                    id="doc_text_note"
+                    rows={3}
+                    className="nataj-rounded-textarea"
+                    placeholder="اكتبي تفاصيل مزاولة النشاط أو المرجع التوثيقي..."
+                    value={docNote}
+                    onChange={(event) => setDocNote(event.target.value)}
+                  />
+                  {docFieldErrors.note ? (
+                    <span className="field-error" role="alert">
+                      {docFieldErrors.note}
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="form-field">
+                  <label htmlFor="doc_file">ملف الوثيقة</label>
+                  <input
+                    ref={fileInputRef}
+                    id="doc_file"
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,image/webp"
+                    onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                      setDocumentFile(event.target.files?.[0] ?? null)
+                    }
+                  />
+                  {docFieldErrors.file ? (
+                    <span className="field-error" role="alert">
+                      {docFieldErrors.file}
+                    </span>
+                  ) : null}
+                </div>
+              )}
 
               <div className="nataj-confirm-dialog-actions">
                 <button
@@ -535,6 +642,21 @@ export function StoreDocumentsPage() {
           </div>
         </div>
       ) : null}
+      <ActionConfirmModal
+        isOpen={Boolean(docToDelete)}
+        title="حذف وثيقة التحقق"
+        description={`هل أنت متأكد من حذف وثيقة «${docToDelete ? DOC_TYPE_LABELS[docToDelete.document_type] : ''}»؟`}
+        danger
+        confirmLabel="تأكيد الحذف"
+        cancelLabel="إلغاء"
+        isPending={deleteDocMutation.isPending}
+        onConfirm={() => {
+          if (docToDelete) {
+            deleteDocMutation.mutate(docToDelete.id);
+          }
+        }}
+        onClose={() => setDocToDelete(null)}
+      />
     </div>
   );
 }

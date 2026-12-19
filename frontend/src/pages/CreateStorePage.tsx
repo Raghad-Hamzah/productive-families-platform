@@ -31,6 +31,7 @@ export function CreateStorePage() {
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
   const [description, setDescription] = useState('');
   const [governorateId, setGovernorateId] = useState(0);
   const [districtId, setDistrictId] = useState(0);
@@ -67,6 +68,7 @@ export function CreateStorePage() {
 
     const parsed = storeFormSchema.safeParse({
       name,
+      username: username.trim() || undefined,
       description,
       governorate_id: governorateId,
       district_id: districtId,
@@ -85,6 +87,7 @@ export function CreateStorePage() {
     try {
       const createdStore = await createMutation.mutateAsync({
         name: parsed.data.name,
+        username: parsed.data.username,
         description: parsed.data.description,
         district_id: parsed.data.district_id,
         address: parsed.data.address,
@@ -253,6 +256,29 @@ export function CreateStorePage() {
                 {fieldErrors.name ? (
                   <p className="field-error" role="alert">
                     {fieldErrors.name}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="nataj-field-block">
+                <label htmlFor="store_username" className="nataj-field-label">
+                  <BadgeIcon size={20} />
+                  <span>معرّف المتجر الاختياري (@username)</span>
+                </label>
+                <input
+                  id="store_username"
+                  name="username"
+                  type="text"
+                  dir="ltr"
+                  className="nataj-input-pill-box"
+                  value={username}
+                  disabled={createMutation.isPending}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="my_artisan_store"
+                />
+                {fieldErrors.username ? (
+                  <p className="field-error" role="alert">
+                    {fieldErrors.username}
                   </p>
                 ) : null}
               </div>

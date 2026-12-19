@@ -10,7 +10,9 @@ import {
   ClockIcon,
   CloseIcon,
   EyeIcon,
+  FlagIcon,
   GroupIcon,
+  MegaphoneIcon,
   PencilIcon,
   SearchIcon,
   ShieldCheckIcon,
@@ -20,6 +22,8 @@ import {
   TrashIcon,
   UserIcon,
 } from '../components/AppIcons';
+import { AdminCampaignsSection } from './AdminCampaignsSection';
+import { AdminReportsSection } from './AdminReportsSection';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
@@ -66,7 +70,14 @@ import {
 import { STORE_STATUS_LABELS } from './storeLabels';
 import './storeManagement.css';
 
-type AdminTab = 'stores' | 'documents' | 'categories' | 'supervisors' | 'audit';
+type AdminTab =
+  | 'stores'
+  | 'documents'
+  | 'categories'
+  | 'reports'
+  | 'campaigns'
+  | 'supervisors'
+  | 'audit';
 
 type DocumentPreviewState = {
   docId: number;
@@ -102,6 +113,8 @@ const ADMIN_DOC_TYPE_LABELS: Record<VerificationDocumentType, string> = {
   identity: 'هوية وطنية',
   license: 'رخصة / تصريح',
   other: 'وثيقة أخرى',
+  social_link: 'رابط حساب تواصل',
+  text_note: 'مذكرة نصية',
 };
 
 const ADMIN_DOC_STATUS_LABELS: Record<VerificationDocumentStatus, string> = {
@@ -380,17 +393,34 @@ function DocumentReviewModal({
         ) : null}
 
         <div>
-          <button
-            type="button"
-            className="nataj-tune-btn"
-            disabled={isPreviewLoading}
-            onClick={() => void onPreview(doc)}
-          >
-            <EyeIcon size={17} />
-            <span>
-              {isPreviewLoading ? 'جاري التحميل الآمن...' : 'معاينة الملف المحمي'}
-            </span>
-          </button>
+          {doc.external_url ? (
+            <div className="form-banner-info" role="note" style={{ marginBottom: '0.65rem' }}>
+              <strong>الرابط المرفق:</strong>{' '}
+              <a href={doc.external_url} target="_blank" rel="noreferrer" dir="ltr">
+                {doc.external_url}
+              </a>
+            </div>
+          ) : null}
+
+          {doc.note ? (
+            <div className="form-banner-info" role="note" style={{ marginBottom: '0.65rem' }}>
+              <strong>النص التوضيحي:</strong> {doc.note}
+            </div>
+          ) : null}
+
+          {doc.file ? (
+            <button
+              type="button"
+              className="nataj-tune-btn"
+              disabled={isPreviewLoading}
+              onClick={() => void onPreview(doc)}
+            >
+              <EyeIcon size={17} />
+              <span>
+                {isPreviewLoading ? 'جاري التحميل الآمن...' : 'معاينة الملف المحمي'}
+              </span>
+            </button>
+          ) : null}
         </div>
 
         {previewError ? (
@@ -492,11 +522,17 @@ export function AdminDashboardPage() {
     isSuperuser || permissions.includes('manage_verification_documents');
   const canManageProducts =
     isSuperuser || permissions.includes('manage_products');
+  const canManageReports =
+    isSuperuser || permissions.includes('manage_reports');
+  const canManageCampaigns =
+    isSuperuser || permissions.includes('manage_campaigns');
 
   const availableTabs: AdminTab[] = [
     ...(canManageStores ? (['stores'] as const) : []),
     ...(canManageDocs ? (['documents'] as const) : []),
     ...(canManageProducts ? (['categories'] as const) : []),
+    ...(canManageReports ? (['reports'] as const) : []),
+    ...(canManageCampaigns ? (['campaigns'] as const) : []),
     ...(isSuperuser ? (['supervisors', 'audit'] as const) : []),
   ];
 
@@ -836,6 +872,24 @@ export function AdminDashboardPage() {
               <ClipboardOrdersIcon size={32} />
             </span>
             <h1>سجل التدقيق الأمني</h1>
+          </div>
+        </header>
+      ) : activeTab === 'reports' ? (
+        <header className="nataj-admin-stitch-heading centered">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <FlagIcon size={32} />
+            </span>
+            <h1>إدارة البلاغات</h1>
+          </div>
+        </header>
+      ) : activeTab === 'campaigns' ? (
+        <header className="nataj-admin-stitch-heading centered">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <MegaphoneIcon size={32} />
+            </span>
+            <h1>إدارة الحملات الموسمية</h1>
           </div>
         </header>
       ) : activeTab === 'categories' ? (
@@ -1854,6 +1908,14 @@ export function AdminDashboardPage() {
             </div>
           ) : null}
         </>
+      ) : null}
+
+      {activeTab === 'reports' && canManageReports ? (
+        <AdminReportsSection onBanner={setAdminActionBanner} />
+      ) : null}
+
+      {activeTab === 'campaigns' && canManageCampaigns ? (
+        <AdminCampaignsSection onBanner={setAdminActionBanner} />
       ) : null}
 
       {reviewingStore ? (

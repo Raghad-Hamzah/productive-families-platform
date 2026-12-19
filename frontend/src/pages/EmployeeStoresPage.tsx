@@ -20,6 +20,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import {
+  leaveStoreEmployment,
   listEmployeeInvitations,
   respondToEmployeeInvitation,
   type StoreEmployeeItem,
@@ -50,7 +51,11 @@ export function EmployeeStoresPage() {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [acceptedStoreId, setAcceptedStoreId] = useState<number | null>(null);
-  const [leaveStoreTarget, setLeaveStoreTarget] = useState<string | null>(null);
+  const [leaveStoreTarget, setLeaveStoreTarget] = useState<{
+    storeId: number;
+    storeName: string;
+  } | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   const myStoresQuery = useQuery({
     queryKey: ['stores', 'my'],
@@ -72,6 +77,24 @@ export function EmployeeStoresPage() {
       employeeId: number;
       action: 'accept' | 'reject';
     }) => respondToEmployeeInvitation(employeeId, action),
+  });
+
+  const leaveMutation = useMutation({
+    mutationFn: (storeId: number) => leaveStoreEmployment(storeId),
+    onSuccess: async () => {
+      const leftName = leaveStoreTarget?.storeName ?? 'المتجر';
+      setLeaveStoreTarget(null);
+      setLeaveError(null);
+      await queryClient.invalidateQueries({ queryKey: ['employee-invitations'] });
+      await queryClient.invalidateQueries({ queryKey: ['stores', 'my'] });
+      await refreshSession();
+      setActionSuccess(`تم إنهاء عملك في «${leftName}» بنجاح.`);
+    },
+    onError: (err) => {
+      setLeaveError(
+        extractSubmissionError(err, 'تعذر الخروج من العمل حاليًا.').message,
+      );
+    },
   });
 
   async function handleRespond(
@@ -259,7 +282,13 @@ export function EmployeeStoresPage() {
                       <button
                         type="button"
                         className="nataj-leave-work-btn"
-                        onClick={() => setLeaveStoreTarget(storeName)}
+                        onClick={() => {
+                          setLeaveError(null);
+                          setLeaveStoreTarget({
+                            storeId: emp.storeId,
+                            storeName,
+                          });
+                        }}
                       >
                         <LogoutIcon size={17} />
                         <span>الخروج من العمل</span>
@@ -490,10 +519,21 @@ export function EmployeeStoresPage() {
         isOpen={Boolean(leaveStoreTarget)}
         title="الخروج من العمل"
         icon={<LogoutIcon size={22} />}
-        description={`سيتم تفعيل إنهاء علاقة العمل من طرف الموظف في متجر «${leaveStoreTarget ?? ''}» عند إضافة المسار المخصص لها في الخادم (v0.3). يمكن حاليًا لمالك المتجر إنهاء الصلاحية مباشرة من إدارة الموظفين.`}
-        infoOnly
-        cancelLabel="حسنًا"
-        onClose={() => setLeaveStoreTarget(null)}
+        description={`هل أنت متأكد من إنهاء علاقة عملك في متجر «${leaveStoreTarget?.storeName ?? ''}»؟ لن تتمكن بعدها من الوصول إلى لوحة المتجر.`}
+        danger
+        confirmLabel="تأكيد الخروج"
+        cancelLabel="تراجع"
+        isPending={leaveMutation.isPending}
+        errorMessage={leaveError}
+        onConfirm={() => {
+          if (leaveStoreTarget) {
+            leaveMutation.mutate(leaveStoreTarget.storeId);
+          }
+        }}
+        onClose={() => {
+          setLeaveStoreTarget(null);
+          setLeaveError(null);
+        }}
       />
     </div>
   );

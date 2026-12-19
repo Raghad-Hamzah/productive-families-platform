@@ -11,14 +11,17 @@ import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import {
   CheckIcon,
   CloseIcon,
+  MegaphoneIcon,
   PaymentsIcon,
   PlusBoxIcon,
+  TagIcon,
 } from '../components/AppIcons';
 import { LoadingState } from '../components/LoadingState';
 import {
   productFormSchema,
   productImageUploadSchema,
 } from '../schemas/catalogSchemas';
+import { offerFormSchema } from '../schemas/promotionsSchemas';
 import {
   createProduct,
   deleteProductImage,
@@ -29,6 +32,12 @@ import {
   updateProductImage,
   uploadProductImage,
 } from '../services/catalogService';
+import {
+  addProductToActiveCampaign,
+  createOffer,
+  getActiveCampaign,
+  removeProductFromActiveCampaign,
+} from '../services/promotionsService';
 import { getStoreById } from '../services/storesService';
 import type {
   ProductAvailabilityStatus,
@@ -41,6 +50,7 @@ import {
   type FieldErrorMap,
 } from '../utils/formErrors';
 import './catalogPages.css';
+import './promotionsPages.css';
 
 type QueuedImage = {
   localId: string;
@@ -70,6 +80,12 @@ export function StoreProductFormPage() {
     useState<ProductPaymentOptions | null>(null);
 
   const [queuedImages, setQueuedImages] = useState<QueuedImage[]>([]);
+  const [enableSpecialOffer, setEnableSpecialOffer] = useState(false);
+  const [offerDiscountPrice, setOfferDiscountPrice] = useState('');
+  const [offerStartsAt, setOfferStartsAt] = useState('');
+  const [offerEndsAt, setOfferEndsAt] = useState('');
+  const [offerQuantityLimit, setOfferQuantityLimit] = useState('');
+  const [joinActiveCampaign, setJoinActiveCampaign] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [aiWarning, setAiWarning] = useState<string | null>(null);
@@ -97,6 +113,12 @@ export function StoreProductFormPage() {
     queryKey: ['catalog', 'product-images', editingProductId],
     queryFn: () => listProductImages(editingProductId as number),
     enabled: isEditing && Boolean(editingProductId),
+  });
+
+  const activeCampaignQuery = useQuery({
+    queryKey: ['promotions', 'active-campaign'],
+    queryFn: getActiveCampaign,
+    retry: false,
   });
 
   const name = draftName ?? productQuery.data?.name ?? '';
@@ -235,6 +257,46 @@ export function StoreProductFormPage() {
       return;
     }
 
+    let validatedOffer:
+      | {
+          title: string;
+          original_price: string;
+          currency: Currency;
+          discount_price: string;
+          quantity_limit?: number | null;
+          starts_at: string;
+          ends_at: string;
+        }
+      | null = null;
+
+    if (enableSpecialOffer) {
+      const offerCheck = offerFormSchema.safeParse({
+        product_id: editingProductId ?? 1,
+        title: `عرض خاص: ${parsed.data.name}`,
+        original_price: parsed.data.price,
+        currency: parsed.data.currency,
+        discount_price: offerDiscountPrice.trim(),
+        quantity_limit: offerQuantityLimit.trim()
+          ? Number(offerQuantityLimit.trim())
+          : null,
+        starts_at: offerStartsAt ? `${offerStartsAt}T00:00:00Z` : '',
+        ends_at: offerEndsAt ? `${offerEndsAt}T23:59:59Z` : '',
+      });
+      if (!offerCheck.success) {
+        setFieldErrors(mapZodErrorToFieldErrors(offerCheck.error));
+        return;
+      }
+      validatedOffer = {
+        title: offerCheck.data.title,
+        original_price: offerCheck.data.original_price,
+        currency: offerCheck.data.currency,
+        discount_price: offerCheck.data.discount_price,
+        quantity_limit: offerCheck.data.quantity_limit ?? null,
+        starts_at: offerCheck.data.starts_at,
+        ends_at: offerCheck.data.ends_at,
+      };
+    }
+
     setIsSubmitting(true);
     try {
       let savedProductId = editingProductId;
@@ -273,9 +335,27 @@ export function StoreProductFormPage() {
         }
       }
 
+      if (savedProductId && validatedOffer) {
+        await createOffer({
+          product_id: savedProductId,
+          ...validatedOffer,
+        });
+      }
+
+      if (savedProductId && activeCampaignQuery.data) {
+        if (joinActiveCampaign) {
+          await addProductToActiveCampaign(savedProductId);
+        } else if (isEditing) {
+          await removeProductFromActiveCampaign(savedProductId).catch(
+            () => undefined,
+          );
+        }
+      }
+
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['catalog', 'my-products'] }),
         queryClient.invalidateQueries({ queryKey: ['catalog', 'public-products'] }),
+        queryClient.invalidateQueries({ queryKey: ['promotions'] }),
       ]);
 
       navigate(`/store/${activeStoreId}/products`);
@@ -568,6 +648,110 @@ export function StoreProductFormPage() {
               </div>
             </div>
           </section>
+
+          <div className="nataj-switch-card">
+            <div className="nataj-switch-header">
+              <div className="nataj-switch-title">
+                <strong>
+                  <TagIcon size={18} /> إنشاء عرض خاص على هذا المنتج
+                </strong>
+                <span>
+                  خصم اختياري بسعر أقل من سعر المنتج خلال فترة محددة.
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                aria-label="تفعيل العرض الخاص على هذا المنتج"
+                checked={enableSpecialOffer}
+                onChange={(event) => setEnableSpecialOffer(event.target.checked)}
+              />
+            </div>
+
+            {enableSpecialOffer ? (
+              <div className="nataj-product-price-split">
+                <div className="field-group">
+                  <label htmlFor="prod-offer-discount">السعر بعد الخصم *</label>
+                  <input
+                    id="prod-offer-discount"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="سعر أقل من السعر الأساسي"
+                    value={offerDiscountPrice}
+                    onChange={(event) => setOfferDiscountPrice(event.target.value)}
+                  />
+                  {fieldErrors.discount_price ? (
+                    <span className="nataj-inline-error">
+                      {fieldErrors.discount_price}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="prod-offer-qty">كمية العرض (اختياري)</label>
+                  <input
+                    id="prod-offer-qty"
+                    type="number"
+                    min="1"
+                    placeholder="اختياري"
+                    value={offerQuantityLimit}
+                    onChange={(event) => setOfferQuantityLimit(event.target.value)}
+                  />
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="prod-offer-starts">بداية العرض *</label>
+                  <input
+                    id="prod-offer-starts"
+                    type="date"
+                    value={offerStartsAt}
+                    onChange={(event) => setOfferStartsAt(event.target.value)}
+                  />
+                  {fieldErrors.starts_at ? (
+                    <span className="nataj-inline-error">
+                      {fieldErrors.starts_at}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="prod-offer-ends">نهاية العرض *</label>
+                  <input
+                    id="prod-offer-ends"
+                    type="date"
+                    value={offerEndsAt}
+                    onChange={(event) => setOfferEndsAt(event.target.value)}
+                  />
+                  {fieldErrors.ends_at ? (
+                    <span className="nataj-inline-error">
+                      {fieldErrors.ends_at}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {activeCampaignQuery.data ? (
+            <div className="nataj-switch-card">
+              <div className="nataj-switch-header">
+                <div className="nataj-switch-title">
+                  <strong>
+                    <MegaphoneIcon size={18} /> إشراك المنتج في الحملة الموسمية ({activeCampaignQuery.data.name})
+                  </strong>
+                  <span>
+                    يظهر المنتج في صفحة الحملة الموسمية النشطة بدون تحديد كمية.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  aria-label={`المشاركة في ${activeCampaignQuery.data.name}`}
+                  checked={joinActiveCampaign}
+                  onChange={(event) => setJoinActiveCampaign(event.target.checked)}
+                />
+              </div>
+            </div>
+          ) : null}
 
           <div className="nataj-form-submit-row">
             <button

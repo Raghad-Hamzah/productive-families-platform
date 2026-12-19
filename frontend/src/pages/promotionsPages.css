@@ -1,0 +1,664 @@
+/* ==========================================================================
+   Netaj (نتاج) — v0.4 Interactions, Favorites, Offers, Campaigns & Moderation CSS
+   Aligned with Stitch DESIGN.md tokens & Arabic RTL design
+   ========================================================================== */
+
+/* Shared Dialog / Modal Shell */
+.nataj-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: rgba(28, 28, 24, 0.48);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.nataj-modal-card {
+  width: 100%;
+  max-width: 680px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background-color: #fdf9f3;
+  border: 1px solid #dfd8ca;
+  border-radius: 22px;
+  box-shadow: 0 24px 48px rgba(28, 28, 24, 0.22);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.nataj-modal-card.is-wide {
+  max-width: 780px;
+}
+
+.nataj-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #e7e1d4;
+}
+
+.nataj-modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.nataj-modal-title-group h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-modal-close-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  color: #1c1c18;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nataj-modal-close-icon-btn:hover {
+  background-color: #eae5d6;
+}
+
+/* PDP Comments Modal */
+.nataj-comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-inline-end: 0.25rem;
+}
+
+.nataj-comment-item {
+  background-color: #ffffff;
+  border: 1px solid #e7e1d4;
+  border-radius: 16px;
+  padding: 0.95rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.nataj-comment-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.nataj-comment-author-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.nataj-comment-author {
+  font-weight: 800;
+  color: #1c1c18;
+  font-size: 0.96rem;
+}
+
+.nataj-verified-buyer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 9999px;
+  background-color: #e4ede0;
+  color: #3e4f37;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.nataj-comment-date {
+  font-size: 0.8rem;
+  color: #6b6e65;
+  font-weight: 600;
+}
+
+.nataj-comment-body {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #2f322c;
+}
+
+.nataj-comment-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nataj-comment-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid #dfd8ca;
+  background-color: #faf5ee;
+  color: #444840;
+  border-radius: 9999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-comment-action-btn.is-danger {
+  color: #ba1a1a;
+  border-color: #f0c9c6;
+  background-color: #fff6f5;
+}
+
+.nataj-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e7e1d4;
+}
+
+.nataj-comment-form textarea,
+.nataj-report-textarea {
+  width: 100%;
+  border: 1px solid #dfd8ca;
+  border-radius: 14px;
+  background-color: #ffffff;
+  padding: 0.75rem 0.9rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: #1c1c18;
+  resize: vertical;
+  min-height: 82px;
+}
+
+.nataj-comment-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* Report Reason Radio Cards */
+.nataj-report-reasons-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.nataj-report-reason-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 14px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  cursor: pointer;
+  font-weight: 700;
+  color: #1c1c18;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.nataj-report-reason-option.is-selected {
+  border-color: #55674d;
+  background-color: #eff3ec;
+}
+
+.nataj-report-reason-option input {
+  accent-color: #55674d;
+  width: 18px;
+  height: 18px;
+}
+
+/* Active Like button on PDP */
+.nataj-pdp-engagement-btn.is-liked {
+  background-color: #eff3ec;
+  border-color: #55674d;
+  color: #3e4f37;
+}
+
+.nataj-inline-note-link {
+  color: #3e4f37;
+  font-weight: 800;
+  text-decoration: underline;
+  margin-inline-start: 0.4rem;
+}
+
+/* ==========================================================================
+   Favorites Page (/favorites)
+   ========================================================================== */
+.nataj-subpage-title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.nataj-subpage-title-bar h1 {
+  margin: 0;
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-guest-sync-banner {
+  background-color: #f3ede2;
+  border: 1px solid #dfd8ca;
+  border-radius: 18px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.nataj-guest-sync-banner p {
+  margin: 0;
+  font-weight: 700;
+  color: #3e4f37;
+}
+
+/* ==========================================================================
+   Public Offers Page (/offers)
+   ========================================================================== */
+.nataj-offers-hero-banner {
+  background: linear-gradient(135deg, #fceee9 0%, #f8e3dc 100%);
+  border: 1px solid #edd3cb;
+  border-radius: 22px;
+  padding: 1.35rem 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.nataj-offers-hero-copy h1 {
+  margin: 0 0 0.3rem;
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: #7d251b;
+}
+
+.nataj-offers-hero-copy p {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #5c2a24;
+}
+
+.nataj-offers-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background-color: #ffffff;
+  color: #b43326;
+  border: 1px solid #eec7bf;
+  padding: 0.55rem 1rem;
+  border-radius: 9999px;
+  font-weight: 800;
+}
+
+.nataj-offer-price-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: #6b6e65;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Seasonal Campaign Page (/campaign)
+   ========================================================================== */
+.nataj-campaign-page {
+  --campaign-primary: #55674d;
+  --campaign-secondary: #c9a76a;
+  --campaign-bg: #faf5ee;
+  --campaign-accent: #7d251b;
+  background-color: var(--campaign-bg);
+}
+
+.nataj-campaign-hero {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  min-height: 240px;
+  background-color: var(--campaign-primary);
+  color: #ffffff;
+  display: flex;
+  align-items: flex-end;
+  padding: 1.75rem 2rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.nataj-campaign-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nataj-campaign-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(24, 24, 20, 0.72) 0%,
+    rgba(24, 24, 20, 0.24) 100%
+  );
+}
+
+.nataj-campaign-hero-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-width: 720px;
+}
+
+.nataj-campaign-badge {
+  align-self: flex-start;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  background-color: var(--campaign-secondary);
+  color: #1c1c18;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.nataj-campaign-hero-content h1 {
+  margin: 0;
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.nataj-campaign-hero-content p {
+  margin: 0;
+  font-size: 0.98rem;
+  color: #f4efe7;
+  line-height: 1.6;
+}
+
+/* ==========================================================================
+   Merchant Store Offers & Offer Form
+   ========================================================================== */
+.nataj-store-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.nataj-status-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.nataj-status-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.2rem;
+  border-radius: 9999px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  color: #1c1c18;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-status-tab-btn.is-active {
+  background-color: #55674d;
+  border-color: #55674d;
+  color: #ffffff;
+}
+
+.nataj-merchant-offer-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 12px rgba(45, 53, 45, 0.05);
+}
+
+.nataj-merchant-offer-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background-color: #f4efe7;
+  overflow: hidden;
+}
+
+.nataj-merchant-offer-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nataj-offer-status-pill {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  background-color: rgba(255, 255, 255, 0.94);
+  color: #1c1c18;
+  border: 1px solid #dfd8ca;
+}
+
+.nataj-offer-status-pill.is-active {
+  background-color: #e4ede0;
+  color: #3e4f37;
+  border-color: #bdd0b5;
+}
+
+.nataj-offer-status-pill.is-cancelled,
+.nataj-offer-status-pill.is-expired {
+  background-color: #fff2f0;
+  color: #ba1a1a;
+  border-color: #f0c9c6;
+}
+
+.nataj-merchant-offer-body {
+  padding: 1.05rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  flex: 1;
+}
+
+.nataj-merchant-offer-body h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-merchant-offer-prices {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.nataj-price-old {
+  text-decoration: line-through;
+  color: #7b7d73;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.nataj-price-discount {
+  color: #ba1a1a;
+  font-weight: 800;
+  font-size: 1.25rem;
+}
+
+.nataj-merchant-offer-dates {
+  font-size: 0.86rem;
+  color: #55594f;
+  font-weight: 700;
+}
+
+.nataj-merchant-offer-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-top: auto;
+  padding-top: 0.4rem;
+}
+
+/* Toggle Switch Card Inside Product / Offer Forms */
+.nataj-switch-card {
+  background-color: #f8f3ea;
+  border: 1px solid #dfd8ca;
+  border-radius: 16px;
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.nataj-switch-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nataj-switch-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.nataj-switch-title strong {
+  color: #1c1c18;
+  font-size: 1rem;
+}
+
+.nataj-switch-title span {
+  color: #5c5f56;
+  font-size: 0.86rem;
+}
+
+/* ==========================================================================
+   Followers & Blocked Users / Payment Accounts / Verification Docs
+   ========================================================================== */
+.nataj-user-row-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 16px;
+  padding: 0.95rem 1.15rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.nataj-user-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.nataj-user-row-info strong {
+  font-size: 1rem;
+  color: #1c1c18;
+}
+
+.nataj-user-row-info span {
+  font-size: 0.88rem;
+  color: #5c5f56;
+}
+
+.nataj-user-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.nataj-alert-banner-warning {
+  background-color: #fff3e0;
+  border: 1px solid #e6b87d;
+  color: #6b3f0b;
+  border-radius: 14px;
+  padding: 0.85rem 1.1rem;
+  font-weight: 700;
+}
+
+.nataj-color-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.nataj-color-input-row input[type='color'] {
+  width: 48px;
+  height: 38px;
+  padding: 2px;
+  border-radius: 10px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  cursor: pointer;
+}
+
+.nataj-mode-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.nataj-store-handle-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 9999px;
+  background-color: #eff3ec;
+  color: #3e4f37;
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 720px) {
+  .nataj-modal-card {
+    padding: 1.15rem;
+  }
+}

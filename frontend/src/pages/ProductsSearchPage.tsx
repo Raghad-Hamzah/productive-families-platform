@@ -6,10 +6,7 @@ import {
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import {
-  getGuestFavoriteIds,
-  toggleGuestFavoriteId,
-} from '../app/favoritesStorage';
+import { useFavorites } from '../app/useFavorites';
 import { CameraIcon, SearchIcon } from '../components/AppIcons';
 import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import { EmptyState } from '../components/EmptyState';
@@ -34,9 +31,7 @@ export function ProductsSearchPage() {
     districtId?: number;
     districtName?: string;
   }>({});
-  const [guestFavIds, setGuestFavIds] = useState<number[]>(() =>
-    getGuestFavoriteIds(),
-  );
+  const { isFavorited, toggleFavorite } = useFavorites();
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   const categoriesQuery = useQuery({
@@ -82,8 +77,7 @@ export function ProductsSearchPage() {
   }
 
   function handleToggleFavorite(product: Product) {
-    const next = toggleGuestFavoriteId(product.id);
-    setGuestFavIds(next.ids);
+    void toggleFavorite(product);
   }
 
   function resetAllFilters() {
@@ -242,7 +236,7 @@ export function ProductsSearchPage() {
               <ProductCard
                 key={product.id}
                 product={product}
-                isFavorited={guestFavIds.includes(product.id)}
+                isFavorited={isFavorited(product.id)}
                 onToggleFavorite={handleToggleFavorite}
               />
             ))}

@@ -45,4 +45,25 @@ describe('Store Zod schemas', () => {
 
     expect(result.success).toBe(false);
   });
+
+  it('يقبل username صالحًا للمتجر ويرفض الصيغ المخالفة', () => {
+    const valid = storeFormSchema.safeParse({
+      name: 'متجر الأصالة',
+      username: 'Asala_Store_1',
+      governorate_id: 1,
+      district_id: 10,
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.username).toBe('asala_store_1');
+    }
+
+    const invalid = storeFormSchema.safeParse({
+      name: 'متجر الأصالة',
+      username: 'bad-slug!',
+      governorate_id: 1,
+      district_id: 10,
+    });
+    expect(invalid.success).toBe(false);
+  });
 });

@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { PinIcon } from './AppIcons';
+import { PaymentsIcon, PinIcon, VerifiedBadgeIcon } from './AppIcons';
 
 type StoreListRowProps = {
   name: string;
+  username?: string | null;
+  isVerified?: boolean;
+  hasBankTransfer?: boolean;
   description?: string | null;
   logo?: string | null;
   locationText?: string;
@@ -17,6 +20,9 @@ type StoreListRowProps = {
 
 export function StoreListRow({
   name,
+  username,
+  isVerified,
+  hasBankTransfer,
   description,
   logo,
   locationText,
@@ -35,6 +41,17 @@ export function StoreListRow({
       <div className="nataj-store-row-body">
         <div className="nataj-store-row-title-line">
           <h2>{name}</h2>
+          {isVerified ? (
+            <span className="nataj-verified-inline" title="متجر موثّق">
+              <VerifiedBadgeIcon size={16} />
+              <span>موثّق</span>
+            </span>
+          ) : null}
+          {username ? (
+            <span dir="ltr" className="nataj-store-handle">
+              @{username.replace(/^@/, '')}
+            </span>
+          ) : null}
           {badge ? (
             <span className={`status-badge ${badge.className}`}>
               {badge.label}
@@ -44,12 +61,17 @@ export function StoreListRow({
         {description ? (
           <p className="nataj-store-row-desc">{description}</p>
         ) : null}
-        {locationText ? (
-          <div className="nataj-store-row-meta">
-            <PinIcon size={15} />
-            <span>{locationText}</span>
-          </div>
-        ) : null}
+        <div className="nataj-store-row-meta">
+          {locationText ? (
+            <span>
+              <PinIcon size={15} /> {locationText}
+            </span>
+          ) : null}
+          <span>
+            <PaymentsIcon size={15} /> الدفع عند الاستلام
+            {hasBankTransfer ? ' • تحويل بنكي' : ''}
+          </span>
+        </div>
       </div>
     </>
   );

@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
   ChevronDownIcon,
@@ -13,9 +13,15 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { StoreListRow } from '../components/StoreListRow';
+import {
+  followStore,
+  listFollowingStores,
+  unfollowStore,
+} from '../services/interactionsService';
 import { getGovernorates } from '../services/locationsService';
 import { listStores } from '../services/storesService';
 import type { StoreStatus } from '../types/stores';
+import { extractSubmissionError } from '../utils/formErrors';
 
 const STATUS_LABELS: Record<StoreStatus, string> = {
   approved: 'معتمد',
@@ -25,8 +31,11 @@ const STATUS_LABELS: Record<StoreStatus, string> = {
 };
 
 export function StoresListPage() {
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [followNotice, setFollowNotice] = useState<string | null>(null);
 
   const initialSearch = searchParams.get('search') ?? '';
   const [searchInput, setSearchInput] = useState(initialSearch);
@@ -39,6 +48,43 @@ export function StoresListPage() {
     queryKey: ['locations', 'governorates'],
     queryFn: getGovernorates,
   });
+
+  const followingQuery = useQuery({
+    queryKey: ['interactions', 'following-stores'],
+    queryFn: listFollowingStores,
+    enabled: isAuthenticated,
+  });
+
+  const followMutation = useMutation({
+    mutationFn: async ({
+      storeId,
+      currentlyFollowing,
+    }: {
+      storeId: number;
+      currentlyFollowing: boolean;
+    }) => {
+      if (currentlyFollowing) {
+        return unfollowStore(storeId);
+      }
+      return followStore(storeId);
+    },
+    onSuccess: () => {
+      setFollowNotice(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['interactions', 'following-stores'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['stores'] });
+    },
+    onError: (err) => {
+      setFollowNotice(
+        extractSubmissionError(err, 'تعذر تحديث حالة المتابعة حاليًا.').message,
+      );
+    },
+  });
+
+  const followedIds = new Set(
+    (followingQuery.data?.results ?? []).map((s) => s.id),
+  );
 
   const storesQuery = useQuery({
     queryKey: [
@@ -183,6 +229,12 @@ export function StoresListPage() {
           </div>
         </section>
 
+        {followNotice ? (
+          <div role="alert" className="form-banner-error">
+            {followNotice}
+          </div>
+        ) : null}
+
         {storesQuery.isLoading ? (
           <LoadingState label="جارٍ تحميل المتاجر..." />
         ) : storesQuery.isError ? (
@@ -207,11 +259,23 @@ export function StoresListPage() {
                 const locationText = store.district_name
                   ? `${store.governorate_name ? `${store.governorate_name} — ` : ''}${store.district_name}`
                   : undefined;
+                const isOwner = Boolean(
+                  user &&
+                    (user.ownedStoreIds.includes(store.id) ||
+                      store.owner_id === user.id),
+                );
+                const isFollowing = followedIds.has(store.id);
+                const targetUrl = store.username
+                  ? `/stores/@${store.username.replace(/^@/, '')}`
+                  : `/stores/${store.id}`;
 
                 return (
                   <StoreListRow
                     key={store.id}
                     name={store.name}
+                    username={store.username}
+                    isVerified={store.is_verified_store}
+                    hasBankTransfer={store.has_bank_transfer}
                     description={store.description}
                     logo={store.logo}
                     locationText={locationText}
@@ -219,25 +283,32 @@ export function StoresListPage() {
                       label: STATUS_LABELS[store.status],
                       className: store.status,
                     }}
-                    linkTo={`/stores/${store.id}`}
+                    linkTo={targetUrl}
                     actions={
                       <>
-                        <Link
-                          to={`/stores/${store.id}`}
-                          className="nataj-sage-pill"
-                        >
+                        <Link to={targetUrl} className="nataj-sage-pill">
                           عرض المتجر
                         </Link>
-                        <button
-                          type="button"
-                          disabled
-                          aria-disabled="true"
-                          className="nataj-sage-pill nataj-follow-disabled"
-                          title="ستتوفر المتابعة في v0.4"
-                        >
-                          <FollowPersonIcon size={18} />
-                          <span>متابعة</span>
-                        </button>
+                        {!isOwner ? (
+                          <button
+                            type="button"
+                            disabled={followMutation.isPending}
+                            className={`nataj-sage-pill${isFollowing ? ' is-following' : ''}`}
+                            onClick={() => {
+                              if (!isAuthenticated) {
+                                navigate('/login?next=/stores');
+                                return;
+                              }
+                              followMutation.mutate({
+                                storeId: store.id,
+                                currentlyFollowing: isFollowing,
+                              });
+                            }}
+                          >
+                            <FollowPersonIcon size={18} />
+                            <span>{isFollowing ? 'إلغاء المتابعة' : 'متابعة'}</span>
+                          </button>
+                        ) : null}
                       </>
                     }
                   />

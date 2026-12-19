@@ -185,6 +185,8 @@ function normalizeAdminDoc(input: unknown): VerificationDocumentItem {
   const docType =
     raw.document_type === 'identity' ||
     raw.document_type === 'license' ||
+    raw.document_type === 'social_link' ||
+    raw.document_type === 'text_note' ||
     raw.document_type === 'other'
       ? raw.document_type
       : 'other';
@@ -205,7 +207,9 @@ function normalizeAdminDoc(input: unknown): VerificationDocumentItem {
           : 0,
     store_name: typeof raw.store_name === 'string' ? raw.store_name : undefined,
     document_type: docType,
-    file: typeof raw.file === 'string' ? raw.file : '',
+    file: typeof raw.file === 'string' && raw.file ? raw.file : null,
+    external_url: typeof raw.external_url === 'string' ? raw.external_url : '',
+    note: typeof raw.note === 'string' ? raw.note : '',
     status,
     reviewed_by_id:
       typeof raw.reviewed_by_id === 'number' ? raw.reviewed_by_id : null,

@@ -7,6 +7,8 @@ export type StoreDetails = Store & {
   governorate_id?: number;
   governorate_name?: string;
   owner_name?: string;
+  likes_count?: number;
+  followers_count?: number;
 };
 
 export type ListStoresParams = {
@@ -18,6 +20,7 @@ export type ListStoresParams = {
 
 export type CreateStorePayload = {
   name: string;
+  username?: string;
   description?: string;
   district_id: number;
   address?: string;
@@ -35,9 +38,17 @@ type RawStoreRecord = {
   owner?: unknown;
   owner_name?: unknown;
   name?: unknown;
+  username?: unknown;
   description?: unknown;
   logo?: unknown;
   cover_image?: unknown;
+  share_path?: unknown;
+  is_verified_store?: unknown;
+  has_bank_transfer?: unknown;
+  accepted_payment_methods?: unknown;
+  latitude?: unknown;
+  longitude?: unknown;
+  show_on_map?: unknown;
   district_id?: unknown;
   district_name?: unknown;
   governorate_id?: unknown;
@@ -138,6 +149,7 @@ function normalizeStore(rawInput: unknown): StoreDetails {
     owner_id: ownerId,
     owner_name: typeof raw.owner_name === 'string' ? raw.owner_name : undefined,
     name: typeof raw.name === 'string' ? raw.name : '',
+    username: typeof raw.username === 'string' && raw.username ? raw.username : null,
     description: typeof raw.description === 'string' ? raw.description : null,
     logo: typeof raw.logo === 'string' && raw.logo ? raw.logo : null,
     cover_image:
@@ -149,6 +161,17 @@ function normalizeStore(rawInput: unknown): StoreDetails {
     governorate_id: governorateId,
     governorate_name: governorateName,
     address: typeof raw.address === 'string' ? raw.address : null,
+    latitude: typeof raw.latitude === 'string' ? raw.latitude : null,
+    longitude: typeof raw.longitude === 'string' ? raw.longitude : null,
+    show_on_map: Boolean(raw.show_on_map),
+    share_path: typeof raw.share_path === 'string' ? raw.share_path : undefined,
+    is_verified_store: Boolean(raw.is_verified_store),
+    has_bank_transfer: Boolean(raw.has_bank_transfer),
+    accepted_payment_methods: Array.isArray(raw.accepted_payment_methods)
+      ? raw.accepted_payment_methods.filter(
+          (item): item is string => typeof item === 'string',
+        )
+      : undefined,
     status: statusValue,
     is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
     created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
@@ -164,6 +187,10 @@ function buildStoreRequestBody(payload: UpdateStorePayload): BodyInit {
 
     if (payload.name !== undefined) {
       formData.append('name', payload.name.trim());
+    }
+    if (payload.username !== undefined) {
+      const normalized = payload.username.trim().replace(/^@+/, '').toLowerCase();
+      formData.append('username', normalized);
     }
     if (payload.description !== undefined) {
       formData.append('description', payload.description.trim());
@@ -190,6 +217,10 @@ function buildStoreRequestBody(payload: UpdateStorePayload): BodyInit {
   const jsonBody: Record<string, unknown> = {};
   if (payload.name !== undefined) {
     jsonBody.name = payload.name.trim();
+  }
+  if (payload.username !== undefined) {
+    const normalized = payload.username.trim().replace(/^@+/, '').toLowerCase();
+    jsonBody.username = normalized || null;
   }
   if (payload.description !== undefined) {
     jsonBody.description = payload.description.trim();
@@ -264,12 +295,26 @@ export async function getMyStores(): Promise<StoreDetails[]> {
   const rawResults = Array.isArray(paginated?.results) ? paginated.results : [];
   return rawResults.map((item) => normalizeStore(item));
 }
-export async function getStoreById(storeId: number): Promise<StoreDetails> {
-  if (!Number.isInteger(storeId) || storeId <= 0) {
-    throw new Error('معرّف المتجر غير صالح');
+export async function getStoreById(
+  storeIdOrUsername: number | string,
+): Promise<StoreDetails> {
+  if (typeof storeIdOrUsername === 'number') {
+    if (!Number.isInteger(storeIdOrUsername) || storeIdOrUsername <= 0) {
+      throw new Error('معرّف المتجر غير صالح');
+    }
+    const response = await apiClient<unknown>(
+      `/api/v1/stores/${storeIdOrUsername}`,
+    );
+    return normalizeStore(response);
   }
 
-  const response = await apiClient<unknown>(`/api/v1/stores/${storeId}`);
+  const trimmed = storeIdOrUsername.trim();
+  if (!trimmed) {
+    throw new Error('معرّف المتجر غير صالح');
+  }
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${encodeURIComponent(trimmed)}`,
+  );
   return normalizeStore(response);
 }
 

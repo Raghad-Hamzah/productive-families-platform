@@ -10,20 +10,61 @@ export type Store = {
   id: number;
   owner_id: number;
   name: string;
+  username?: string | null;
   description: string | null;
   logo: string | null;
   cover_image: string | null;
   district_id: number;
   address: string | null;
+  latitude?: string | null;
+  longitude?: string | null;
+  show_on_map?: boolean;
+  share_path?: string;
+  is_verified_store?: boolean;
+  has_bank_transfer?: boolean;
+  accepted_payment_methods?: string[];
   status: StoreStatus;
   is_active: boolean;
   created_at: ISODateTimeString;
   updated_at: ISODateTimeString;
 };
 
+export type StorePaymentAccount = {
+  id: number;
+  store_id: number;
+  provider_name: string;
+  account_name: string;
+  account_number: string;
+  is_active: boolean;
+  created_at: ISODateTimeString;
+  updated_at: ISODateTimeString;
+};
+
+export type StoreBlockedUser = {
+  id: number;
+  store_id: number;
+  user_id: number;
+  user_email?: string;
+  user_name?: string;
+  blocked_by_id: number;
+  reason: string;
+  created_at: ISODateTimeString;
+};
+
+export type StoreFollower = {
+  id: number;
+  store_id: number;
+  user_id: number;
+  user_email?: string;
+  user_name?: string;
+  created_at: ISODateTimeString;
+};
+
 export type VerificationDocumentType =
   | 'identity'
   | 'license'
+  | 'social_link'
+  | 'text_note'
   | 'other';
 
 export type VerificationDocumentStatus =
@@ -35,7 +76,9 @@ export type VerificationDocument = {
   id: number;
   store_id: number;
   document_type: VerificationDocumentType;
-  file: string;
+  file: string | null;
+  external_url?: string;
+  note?: string;
   status: VerificationDocumentStatus;
   reviewed_by_id: number | null;
   review_note: string | null;

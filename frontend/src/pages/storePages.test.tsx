@@ -110,22 +110,28 @@ describe('Store pages (List, Details, Create)', () => {
   });
 
   it('يعرض تفاصيل المتجر العامة وتبويبات المنتجات والعروض', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      jsonResponse({
-        id: 25,
-        owner_id: 4,
-        name: 'لمسة للهدايا والتوزيعات',
-        description: 'هدايا وتوزيعات بكل حب',
-        district_id: 10,
-        district_name: 'الظهار',
-        governorate_name: 'إب',
-        address: 'شارع تعز',
-        status: 'approved',
-        is_active: true,
-        created_at: '2026-12-05T00:00:00Z',
-        updated_at: '2026-12-05T00:00:00Z',
-      }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes('/api/v1/stores/25')) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 25,
+            owner_id: 4,
+            name: 'لمسة للهدايا والتوزيعات',
+            description: 'هدايا وتوزيعات بكل حب',
+            district_id: 10,
+            district_name: 'الظهار',
+            governorate_name: 'إب',
+            address: 'شارع تعز',
+            status: 'approved',
+            is_active: true,
+            created_at: '2026-12-05T00:00:00Z',
+            updated_at: '2026-12-05T00:00:00Z',
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+    });
 
     renderApp('/stores/25');
 
@@ -135,7 +141,7 @@ describe('Store pages (List, Details, Create)', () => {
     expect(screen.getByText('متجر معتمد')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: 'العروض' }));
-    expect(await screen.findByText('قسم العروض قريبًا')).toBeTruthy();
+    expect(await screen.findByText('لا توجد عروض نشطة لهذا المتجر')).toBeTruthy();
   });
 
   it('ينشئ متجرًا جديدًا ويحدّث الجلسة ليسمح للمالك بدخول /store', async () => {

@@ -155,6 +155,66 @@
   background-color: #f7f3ed;
 }
 
+.nataj-icon-action.is-active-fav {
+  background-color: #eae5d6;
+  color: #3e4f37;
+}
+
+/* Active Seasonal Campaign on HomePage Hero */
+.nataj-hero-campaign-cta-wrap {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.nataj-hero-campaign-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.78rem 1.75rem;
+  border-radius: 9999px;
+  background-color: #465f48;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
+  transition: background-color 150ms ease-out, transform 150ms ease-out;
+}
+
+.nataj-hero-campaign-cta:hover {
+  background-color: #3e4f37;
+  transform: translateY(-1px);
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-bg {
+  object-position: center center;
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-fade {
+  background: linear-gradient(
+    to left,
+    rgba(28, 28, 24, 0.55) 0%,
+    rgba(28, 28, 24, 0.32) 48%,
+    rgba(28, 28, 24, 0.12) 100%
+  );
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-title {
+  color: #f8e9ca;
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-subtitle {
+  color: #ffffff;
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-sprig {
+  color: #f8e9ca;
+}
+
 /* Home Main Content Container */
 .app-content.home-app-content {
   width: 100%;

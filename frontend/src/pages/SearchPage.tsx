@@ -8,11 +8,8 @@ import {
 } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import {
-  getGuestFavoriteIds,
-  toggleGuestFavoriteId,
-} from '../app/favoritesStorage';
 import { useAuth } from '../app/useAuth';
+import { useFavorites } from '../app/useFavorites';
 import { extractSubmissionError, mapZodErrorToFieldErrors } from '../utils/formErrors';
 import {
   CameraIcon,
@@ -73,9 +70,7 @@ export function SearchPage() {
     maxPrice?: string;
   }>({});
 
-  const [guestFavIds, setGuestFavIds] = useState<number[]>(() =>
-    getGuestFavoriteIds(),
-  );
+  const { isFavorited, toggleFavorite } = useFavorites();
 
   const initialImageValidation = stateData?.imageFile
     ? imageSearchSchema.safeParse({ image: stateData.imageFile })
@@ -231,8 +226,7 @@ export function SearchPage() {
   }
 
   function handleToggleFavorite(product: Product) {
-    const next = toggleGuestFavoriteId(product.id);
-    setGuestFavIds(next.ids);
+    void toggleFavorite(product);
   }
 
   const groupedResults = useMemo(() => {
@@ -541,7 +535,7 @@ export function SearchPage() {
                     key={item.id}
                     product={item}
                     similarityScore={item.similarity_score}
-                    isFavorited={guestFavIds.includes(item.id)}
+                    isFavorited={isFavorited(item.id)}
                     onToggleFavorite={handleToggleFavorite}
                   />
                 ))}
@@ -584,7 +578,7 @@ export function SearchPage() {
                         <ProductCard
                           key={product.id}
                           product={product}
-                          isFavorited={guestFavIds.includes(product.id)}
+                          isFavorited={isFavorited(product.id)}
                           onToggleFavorite={handleToggleFavorite}
                         />
                       ))}
@@ -604,7 +598,7 @@ export function SearchPage() {
                         <ProductCard
                           key={product.id}
                           product={product}
-                          isFavorited={guestFavIds.includes(product.id)}
+                          isFavorited={isFavorited(product.id)}
                           onToggleFavorite={handleToggleFavorite}
                         />
                       ))}
@@ -636,7 +630,7 @@ export function SearchPage() {
                         <ProductCard
                           key={product.id}
                           product={product}
-                          isFavorited={guestFavIds.includes(product.id)}
+                          isFavorited={isFavorited(product.id)}
                           onToggleFavorite={handleToggleFavorite}
                         />
                       ))}

@@ -1,14 +1,19 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import {
+  BadgeIcon,
   ChevronLeftIcon,
   DocumentIcon,
+  PaymentsIcon,
   PencilIcon,
   PinIcon,
+  PlusBoxIcon,
   SaveIcon,
   StoreIcon,
+  TrashIcon,
   UploadCloudIcon,
 } from '../components/AppIcons';
 import { BotanicalCorners } from '../components/BotanicalCorners';
@@ -16,8 +21,16 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFields } from '../components/LocationFields';
+import { storePaymentAccountSchema } from '../schemas/storeManagementSchemas';
 import { storeFormSchema } from '../schemas/storeSchemas';
+import {
+  createStorePaymentAccount,
+  deleteStorePaymentAccount,
+  listStorePaymentAccounts,
+  updateStorePaymentAccount,
+} from '../services/storeManagementService';
 import { updateStore, type StoreDetails } from '../services/storesService';
+import type { StorePaymentAccount } from '../types/stores';
 import {
   extractSubmissionError,
   mapZodErrorToFieldErrors,
@@ -25,6 +38,7 @@ import {
 } from '../utils/formErrors';
 import { useActiveStore } from './useActiveStore';
 import './storeManagement.css';
+import './promotionsPages.css';
 
 function StoreDetailsEditForm({
   store,
@@ -36,6 +50,7 @@ function StoreDetailsEditForm({
   onCancel: () => void;
 }) {
   const [name, setName] = useState(store.name);
+  const [username, setUsername] = useState(store.username ?? '');
   const [description, setDescription] = useState(store.description ?? '');
   const [governorateId, setGovernorateId] = useState(store.governorate_id ?? 0);
   const [districtId, setDistrictId] = useState(store.district_id);
@@ -76,6 +91,7 @@ function StoreDetailsEditForm({
 
     const parsed = storeFormSchema.safeParse({
       name,
+      username: username.trim() || undefined,
       description,
       governorate_id: governorateId,
       district_id: districtId,
@@ -94,6 +110,7 @@ function StoreDetailsEditForm({
     try {
       await updateMutation.mutateAsync({
         name: parsed.data.name,
+        username: parsed.data.username,
         description: parsed.data.description,
         district_id: parsed.data.district_id,
         address: parsed.data.address,
@@ -240,6 +257,27 @@ function StoreDetailsEditForm({
           </div>
 
           <div className="nataj-icon-field">
+            <label htmlFor="edit_store_username" className="nataj-icon-label">
+              <BadgeIcon size={20} />
+              <span>معرّف المتجر (@username)</span>
+            </label>
+            <input
+              id="edit_store_username"
+              type="text"
+              dir="ltr"
+              className="nataj-pill-input"
+              placeholder="my_artisan_store"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+            />
+            {fieldErrors.username ? (
+              <span className="field-error" role="alert">
+                {fieldErrors.username}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="nataj-icon-field">
             <label htmlFor="edit_store_description" className="nataj-icon-label">
               <DocumentIcon size={20} />
               <span>وصف المتجر</span>
@@ -321,6 +359,266 @@ function StoreDetailsEditForm({
         </button>
       </div>
     </form>
+  );
+}
+
+function StorePaymentAccountsSection({ storeId }: { storeId: number }) {
+  const queryClient = useQueryClient();
+  const [providerName, setProviderName] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [isActive, setIsActive] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [accountToDelete, setAccountToDelete] =
+    useState<StorePaymentAccount | null>(null);
+
+  const accountsQuery = useQuery({
+    queryKey: ['store-payment-accounts', storeId],
+    queryFn: () => listStorePaymentAccounts(storeId),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (payload: {
+      provider_name: string;
+      account_name: string;
+      account_number: string;
+      is_active: boolean;
+    }) => createStorePaymentAccount(storeId, payload),
+    onSuccess: () => {
+      setProviderName('');
+      setAccountName('');
+      setAccountNumber('');
+      setIsActive(true);
+      setFormError(null);
+      setFormSuccess('تمت إضافة حساب الدفع البنكي بنجاح.');
+      void queryClient.invalidateQueries({
+        queryKey: ['store-payment-accounts', storeId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['stores', 'detail', storeId] });
+    },
+    onError: (err) => {
+      const extracted = extractSubmissionError(
+        err,
+        'تعذر إضافة حساب الدفع حاليًا.',
+      );
+      setFormError(extracted.message);
+      setFieldErrors(extracted.fieldErrors);
+    },
+  });
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: (account: StorePaymentAccount) =>
+      updateStorePaymentAccount(storeId, account.id, {
+        is_active: !account.is_active,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['store-payment-accounts', storeId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['stores', 'detail', storeId] });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (accountId: number) =>
+      deleteStorePaymentAccount(storeId, accountId),
+    onSuccess: () => {
+      setAccountToDelete(null);
+      void queryClient.invalidateQueries({
+        queryKey: ['store-payment-accounts', storeId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['stores', 'detail', storeId] });
+    },
+  });
+
+  function handleAddSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    setFormSuccess(null);
+
+    const parsed = storePaymentAccountSchema.safeParse({
+      provider_name: providerName,
+      account_name: accountName,
+      account_number: accountNumber,
+      is_active: isActive,
+    });
+
+    if (!parsed.success) {
+      setFieldErrors(mapZodErrorToFieldErrors(parsed.error));
+      return;
+    }
+
+    setFieldErrors({});
+    createMutation.mutate(parsed.data);
+  }
+
+  const accounts = accountsQuery.data ?? [];
+
+  return (
+    <section
+      aria-label="حسابات الدفع البنكية للمتجر"
+      className="nataj-edit-card"
+      style={{ marginTop: '1.5rem' }}
+    >
+      <div className="nataj-photo-panel-head">
+        <PaymentsIcon size={22} />
+        <h2>حسابات الدفع البنكية</h2>
+      </div>
+
+      <p className="nataj-field-hint">
+        ملاحظة الخصوصية: لا تُعرض أرقام الحسابات البنكية للعامة على صفحة المتجر؛ بل يظهر توفر التحويل البنكي فقط لتفعيل خيارات الدفع في المنتجات.
+      </p>
+
+      {formSuccess ? (
+        <div className="form-banner-success" role="status">
+          {formSuccess}
+        </div>
+      ) : null}
+
+      {formError ? (
+        <div className="form-banner-error" role="alert">
+          {formError}
+        </div>
+      ) : null}
+
+      {accountsQuery.isPending ? (
+        <LoadingState label="جاري تحميل حسابات الدفع..." />
+      ) : accounts.length === 0 ? (
+        <EmptyState
+          title="لا توجد حسابات دفع مضافة"
+          description="أضف حسابًا بنكيًا أو محفظة إلكترونية لتفعيل خيار التحويل البنكي على منتجات متجرك."
+        />
+      ) : (
+        <div className="nataj-emp-cards-col" style={{ marginBottom: '1.25rem' }}>
+          {accounts.map((account) => (
+            <article key={account.id} className="nataj-user-row-card">
+              <div className="nataj-user-row-info">
+                <strong>
+                  {account.provider_name} — {account.account_name}
+                </strong>
+                <span dir="ltr">رقم الحساب: {account.account_number}</span>
+              </div>
+
+              <div className="nataj-user-row-actions">
+                <span
+                  className={`status-badge ${account.is_active ? 'approved' : 'pending'}`}
+                >
+                  {account.is_active ? 'فعّال' : 'معطّل'}
+                </span>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={toggleActiveMutation.isPending}
+                  onClick={() => toggleActiveMutation.mutate(account)}
+                >
+                  {account.is_active ? 'تعطيل' : 'تفعيل'}
+                </button>
+
+                <button
+                  type="button"
+                  className="nataj-comment-action-btn is-danger"
+                  onClick={() => setAccountToDelete(account)}
+                >
+                  <TrashIcon size={15} />
+                  <span>حذف</span>
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <form className="form-stack" onSubmit={handleAddSubmit} noValidate>
+        <h3>
+          <PlusBoxIcon size={18} /> إضافة حساب دفع جديد
+        </h3>
+        <div className="nataj-product-price-split">
+          <div className="form-field">
+            <label htmlFor="pay-provider">اسم البنك / المحفظة *</label>
+            <input
+              id="pay-provider"
+              type="text"
+              className="nataj-pill-input"
+              placeholder="مثال: بنك الكريمي / جوالي"
+              value={providerName}
+              onChange={(event) => setProviderName(event.target.value)}
+            />
+            {fieldErrors.provider_name ? (
+              <span className="field-error">{fieldErrors.provider_name}</span>
+            ) : null}
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="pay-account-name">اسم صاحب الحساب *</label>
+            <input
+              id="pay-account-name"
+              type="text"
+              className="nataj-pill-input"
+              placeholder="الاسم الكامل لصاحب الحساب"
+              value={accountName}
+              onChange={(event) => setAccountName(event.target.value)}
+            />
+            {fieldErrors.account_name ? (
+              <span className="field-error">{fieldErrors.account_name}</span>
+            ) : null}
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="pay-account-number">رقم الحساب *</label>
+            <input
+              id="pay-account-number"
+              type="text"
+              dir="ltr"
+              className="nataj-pill-input"
+              placeholder="300123456"
+              value={accountNumber}
+              onChange={(event) => setAccountNumber(event.target.value)}
+            />
+            {fieldErrors.account_number ? (
+              <span className="field-error">{fieldErrors.account_number}</span>
+            ) : null}
+          </div>
+        </div>
+
+        <label className="nataj-user-row-actions">
+          <input
+            type="checkbox"
+            checked={isActive}
+            onChange={(event) => setIsActive(event.target.checked)}
+          />
+          <span>تفعيل الحساب مباشرة للدفع بالتحويل البنكي</span>
+        </label>
+
+        <div>
+          <button
+            type="submit"
+            disabled={createMutation.isPending}
+            className="btn-primary"
+          >
+            {createMutation.isPending ? 'جاري الإضافة...' : 'حفظ حساب الدفع'}
+          </button>
+        </div>
+      </form>
+
+      <ActionConfirmModal
+        isOpen={Boolean(accountToDelete)}
+        title="حذف حساب الدفع"
+        description={`هل أنت متأكد من حذف حساب «${accountToDelete?.provider_name ?? ''}»؟`}
+        danger
+        confirmLabel="حذف الحساب"
+        cancelLabel="إلغاء"
+        isPending={deleteMutation.isPending}
+        onConfirm={() => {
+          if (accountToDelete) {
+            deleteMutation.mutate(accountToDelete.id);
+          }
+        }}
+        onClose={() => setAccountToDelete(null)}
+      />
+    </section>
   );
 }
 
@@ -417,6 +715,8 @@ export function StoreDetailsEditPage() {
           }}
           onCancel={() => navigate(`/store/${store.id}`)}
         />
+
+        <StorePaymentAccountsSection storeId={store.id} />
       </main>
     </div>
   );

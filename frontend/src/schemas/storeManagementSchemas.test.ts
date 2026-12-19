@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   inviteEmployeeSchema,
+  storeBlockCreateSchema,
+  storePaymentAccountSchema,
   verificationDocumentUploadSchema,
 } from './storeManagementSchemas';
 
@@ -52,5 +54,37 @@ describe('Store management Zod schemas', () => {
       permissions: ['manage_employees'],
     });
     expect(forbiddenPerm.success).toBe(false);
+  });
+
+  it('يقبل وثائق social_link و text_note ويرفض رابطًا أو حساب دفع غير صالح', () => {
+    expect(
+      verificationDocumentUploadSchema.safeParse({
+        document_type: 'social_link',
+        external_url: 'https://instagram.com/nataj_kitchen',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      verificationDocumentUploadSchema.safeParse({
+        document_type: 'text_note',
+        note: 'ترخيص مزاولة نشاط رقم 9981',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      storePaymentAccountSchema.safeParse({
+        provider_name: 'بنك الكريمي',
+        account_name: 'أم سارة',
+        account_number: '300112233',
+        is_active: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      storeBlockCreateSchema.safeParse({
+        email: '  BadUser@Example.COM  ',
+        reason: 'إزعاج',
+      }).success,
+    ).toBe(true);
   });
 });
