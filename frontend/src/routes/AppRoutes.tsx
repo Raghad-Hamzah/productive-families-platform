@@ -10,14 +10,18 @@ import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { HomePage } from '../pages/pages';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
+import { ProductDetailsPage } from '../pages/ProductDetailsPage';
 import { ProductsSearchPage } from '../pages/ProductsSearchPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { SearchPage } from '../pages/SearchPage';
 import { StoreDashboardPage } from '../pages/StoreDashboardPage';
 import { StoreDetailsEditPage } from '../pages/StoreDetailsEditPage';
 import { StoreDetailsPage } from '../pages/StoreDetailsPage';
 import { StoreDocumentsPage } from '../pages/StoreDocumentsPage';
 import { StoreEmployeesPage } from '../pages/StoreEmployeesPage';
+import { StoreProductFormPage } from '../pages/StoreProductFormPage';
+import { StoreProductsPage } from '../pages/StoreProductsPage';
 import { StoresListPage } from '../pages/StoresListPage';
 import {
   RequireAdminGate,
@@ -30,6 +34,8 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/search" element={<SearchPage />} />
+      <Route path="/products/:productId" element={<ProductDetailsPage />} />
 
       <Route element={<PublicLayout />}>
         <Route index element={<HomePage />} />
@@ -64,6 +70,24 @@ export function AppRoutes() {
             <Route path=":storeId/details" element={<StoreDetailsEditPage />} />
             <Route path=":storeId/employees" element={<StoreEmployeesPage />} />
             <Route path=":storeId/documents" element={<StoreDocumentsPage />} />
+          </Route>
+        </Route>
+
+        <Route
+          element={
+            <RequireStoreAccess requiredEmployeePermission="manage_products" />
+          }
+        >
+          <Route path="/store" element={<StoreLayout />}>
+            <Route path=":storeId/products" element={<StoreProductsPage />} />
+            <Route
+              path=":storeId/products/new"
+              element={<StoreProductFormPage />}
+            />
+            <Route
+              path=":storeId/products/:productId/edit"
+              element={<StoreProductFormPage />}
+            />
           </Route>
         </Route>
 

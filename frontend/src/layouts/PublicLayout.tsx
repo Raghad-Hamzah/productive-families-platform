@@ -80,16 +80,15 @@ export function PublicLayout() {
                 )}
               </NavLink>
 
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="nataj-nav-link nataj-nav-disabled"
-                title="سيتوفر في v0.3"
+              <NavLink
+                to="/products"
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
               >
                 <DiscoverGridIcon size={18} />
                 <span>اكتشف</span>
-              </button>
+              </NavLink>
 
               <button
                 type="button"

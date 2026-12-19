@@ -243,7 +243,7 @@ export function HomePage() {
     if (!trimmed) {
       return;
     }
-    navigate(`/products?search=${encodeURIComponent(trimmed)}`);
+    navigate(`/search?q=${encodeURIComponent(trimmed)}`);
   }
 
   function handleImageSelect(event: ChangeEvent<HTMLInputElement>) {
@@ -256,10 +256,12 @@ export function HomePage() {
         ? URL.createObjectURL(file)
         : undefined;
     event.target.value = '';
-    navigate(
-      `/products?imageSearch=1&imageName=${encodeURIComponent(file.name)}`,
-      previewUrl ? { state: { previewUrl } } : undefined,
-    );
+    navigate('/search', {
+      state: {
+        imageFile: file,
+        ...(previewUrl ? { previewUrl } : {}),
+      },
+    });
   }
 
   return (

@@ -10,6 +10,7 @@ import {
   SettingsIcon,
   ShieldCheckIcon,
   StoreIcon,
+  TagIcon,
   UserIcon,
 } from '../components/AppIcons';
 import '../pages/storeManagement.css';
@@ -23,10 +24,19 @@ export function AdminLayout() {
   const canManageStores = isSuperuser || permissions.includes('manage_stores');
   const canManageDocs =
     isSuperuser || permissions.includes('manage_verification_documents');
+  const canManageProducts =
+    isSuperuser || permissions.includes('manage_products');
 
   const rawTab = searchParams.get('tab') ?? '';
   const activeTab =
-    rawTab || (canManageStores ? 'stores' : canManageDocs ? 'documents' : 'stores');
+    rawTab ||
+    (canManageStores
+      ? 'stores'
+      : canManageDocs
+        ? 'documents'
+        : canManageProducts
+          ? 'categories'
+          : 'stores');
 
   return (
     <div className="nataj-admin-shell">
@@ -73,6 +83,20 @@ export function AdminLayout() {
               >
                 <ShieldCheckIcon size={20} />
                 <span>وثائق التحقق</span>
+              </Link>
+            ) : null}
+
+            {canManageProducts ? (
+              <Link
+                to="/admin?tab=categories"
+                role="tab"
+                aria-selected={activeTab === 'categories'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'categories' ? ' active' : ''
+                }`}
+              >
+                <TagIcon size={20} />
+                <span>إدارة التصنيفات</span>
               </Link>
             ) : null}
 

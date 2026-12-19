@@ -162,13 +162,7 @@ export function StoreDashboardPage() {
       id: 'products',
       label: 'المنتجات',
       icon: <ShoppingBagIcon size={24} />,
-      onSelect: () =>
-        setInfoDialog({
-          title: 'إدارة المنتجات',
-          icon: <ShoppingBagIcon size={22} />,
-          description:
-            'شاشة إضافة وتعديل منتجات المتجر ستتوفر في الإصدار القادم v0.3.',
-        }),
+      onSelect: () => navigate(`/store/${store.id}/products`),
     },
     {
       id: 'offers',

@@ -2015,6 +2015,14 @@
   font-weight: 800;
 }
 
+.nataj-inline-actions-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 900px) {
   .nataj-admin-shell {
     flex-direction: column;

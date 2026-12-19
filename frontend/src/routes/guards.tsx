@@ -2,6 +2,7 @@
 import { useAuth } from '../app/useAuth';
 import { LoadingState } from '../components/LoadingState';
 import type { AdminPermissionCode } from '../types/auth';
+import type { StoreEmployeePermission } from '../types/stores';
 
 export function RequireAuth() {
   const { isAuthenticated, isInitializing } = useAuth();
@@ -18,7 +19,13 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-export function RequireStoreAccess() {
+type RequireStoreAccessProps = {
+  requiredEmployeePermission?: StoreEmployeePermission;
+};
+
+export function RequireStoreAccess({
+  requiredEmployeePermission,
+}: RequireStoreAccessProps = {}) {
   const { user, isInitializing } = useAuth();
   const { storeId } = useParams();
 
@@ -33,20 +40,31 @@ export function RequireStoreAccess() {
   const requestedStoreId = storeId ? Number(storeId) : null;
   const ownsRequestedStore =
     requestedStoreId !== null && user.ownedStoreIds.includes(requestedStoreId);
-  const worksAtRequestedStore =
-    requestedStoreId !== null &&
-    user.employeeStores.some((store) => store.storeId === requestedStoreId);
+  const matchedEmployeeStore =
+    requestedStoreId !== null
+      ? user.employeeStores.find((store) => store.storeId === requestedStoreId)
+      : undefined;
+  const worksAtRequestedStore = Boolean(matchedEmployeeStore);
 
   const hasAnyStoreAccess =
     user.ownedStoreIds.length > 0 || user.employeeStores.length > 0;
 
-  const hasAccess =
+  const hasBaseAccess =
     requestedStoreId === null
       ? hasAnyStoreAccess
       : ownsRequestedStore || worksAtRequestedStore;
 
-  if (!hasAccess) {
+  if (!hasBaseAccess) {
     return <Navigate to="/" replace />;
+  }
+
+  if (
+    requiredEmployeePermission &&
+    requestedStoreId !== null &&
+    !ownsRequestedStore &&
+    !matchedEmployeeStore?.permissions.includes(requiredEmployeePermission)
+  ) {
+    return <Navigate to={`/store/${requestedStoreId}`} replace />;
   }
 
   return <Outlet />;

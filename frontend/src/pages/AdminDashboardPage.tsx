@@ -29,6 +29,13 @@ import {
   documentReviewDecisionSchema,
   grantSupervisorPermissionSchema,
 } from '../schemas/adminSchemas';
+import { categoryFormSchema } from '../schemas/catalogSchemas';
+import {
+  createCategory,
+  listCategories,
+  updateCategory,
+} from '../services/catalogService';
+import type { Category } from '../types/catalog';
 import {
   grantSupervisorPermission,
   listAdminStores,
@@ -59,7 +66,7 @@ import {
 import { STORE_STATUS_LABELS } from './storeLabels';
 import './storeManagement.css';
 
-type AdminTab = 'stores' | 'documents' | 'supervisors' | 'audit';
+type AdminTab = 'stores' | 'documents' | 'categories' | 'supervisors' | 'audit';
 
 type DocumentPreviewState = {
   docId: number;
@@ -483,10 +490,13 @@ export function AdminDashboardPage() {
   const canManageStores = isSuperuser || permissions.includes('manage_stores');
   const canManageDocs =
     isSuperuser || permissions.includes('manage_verification_documents');
+  const canManageProducts =
+    isSuperuser || permissions.includes('manage_products');
 
   const availableTabs: AdminTab[] = [
     ...(canManageStores ? (['stores'] as const) : []),
     ...(canManageDocs ? (['documents'] as const) : []),
+    ...(canManageProducts ? (['categories'] as const) : []),
     ...(isSuperuser ? (['supervisors', 'audit'] as const) : []),
   ];
 
@@ -539,6 +549,19 @@ export function AdminDashboardPage() {
   const [permError, setPermError] = useState<string | null>(null);
   const [permSuccess, setPermSuccess] = useState<string | null>(null);
 
+  const [catSearch, setCatSearch] = useState('');
+  const [catStatusFilter, setCatStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [categoryModal, setCategoryModal] = useState<
+    | { mode: 'add' }
+    | { mode: 'edit'; category: Category }
+    | null
+  >(null);
+  const [catName, setCatName] = useState('');
+  const [catDesc, setCatDesc] = useState('');
+  const [catActive, setCatActive] = useState(true);
+  const [catFieldErrors, setCatFieldErrors] = useState<FieldErrorMap>({});
+  const [catError, setCatError] = useState<string | null>(null);
+
   const allStoresSummaryQuery = useQuery({
     queryKey: ['admin', 'stores', 'summary-all'],
     queryFn: () => listAdminStores(),
@@ -573,6 +596,34 @@ export function AdminDashboardPage() {
     queryKey: ['admin', 'audit-logs'],
     queryFn: listAuditLogs,
     enabled: Boolean(user && isSuperuser && activeTab === 'audit'),
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ['admin', 'categories'],
+    queryFn: () => listCategories(),
+    enabled: Boolean(user && canManageProducts && activeTab === 'categories'),
+  });
+
+  const saveCategoryMutation = useMutation({
+    mutationFn: async () => {
+      if (categoryModal?.mode === 'edit') {
+        return updateCategory(categoryModal.category.id, {
+          name: catName.trim(),
+          description: catDesc.trim(),
+          is_active: catActive,
+        });
+      }
+      return createCategory({
+        name: catName.trim(),
+        description: catDesc.trim(),
+        is_active: catActive,
+      });
+    },
+  });
+
+  const toggleCategoryMutation = useMutation({
+    mutationFn: ({ id, nextActive }: { id: number; nextActive: boolean }) =>
+      updateCategory(id, { is_active: nextActive }),
   });
 
   const grantMutation = useMutation({
@@ -786,6 +837,36 @@ export function AdminDashboardPage() {
             </span>
             <h1>سجل التدقيق الأمني</h1>
           </div>
+        </header>
+      ) : activeTab === 'categories' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <TagIcon size={32} />
+            </span>
+            <div>
+              <h1>إدارة التصنيفات</h1>
+              <p className="nataj-admin-heading-sub">
+                إضافة وتعديل وتنظيم تصنيفات المنتجات في المنصة
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="nataj-primary-pill-btn"
+            onClick={() => {
+              setCatError(null);
+              setCatFieldErrors({});
+              setCatName('');
+              setCatDesc('');
+              setCatActive(true);
+              setCategoryModal({ mode: 'add' });
+            }}
+          >
+            <AddCircleIcon size={20} />
+            <span>+ إضافة تصنيف جديد</span>
+          </button>
         </header>
       ) : (
         <header className="nataj-admin-stitch-heading centered">
@@ -1417,6 +1498,362 @@ export function AdminDashboardPage() {
             </div>
           )}
         </section>
+      ) : null}
+
+      {activeTab === 'categories' && canManageProducts ? (
+        <>
+          <section aria-label="ملخص التصنيفات" className="nataj-admin-kpi-grid">
+            <article className="nataj-kpi-card nataj-kpi-sage">
+              <span className="nataj-kpi-corner-icon">
+                <TagIcon size={28} />
+              </span>
+              <div className="nataj-kpi-text">
+                <strong>
+                  {categoriesQuery.isPending
+                    ? '—'
+                    : (categoriesQuery.data?.results.length ?? 0)}
+                </strong>
+                <span>عدد التصنيفات</span>
+              </div>
+            </article>
+
+            <article className="nataj-kpi-card nataj-kpi-beige">
+              <span className="nataj-kpi-corner-icon warm">
+                <TagIcon size={28} />
+              </span>
+              <div className="nataj-kpi-text">
+                <strong>
+                  {categoriesQuery.isPending
+                    ? '—'
+                    : (categoriesQuery.data?.results ?? []).filter(
+                        (c) => c.is_active,
+                      ).length}
+                </strong>
+                <span>التصنيفات النشطة</span>
+              </div>
+            </article>
+          </section>
+
+          <div className="nataj-admin-white-filters">
+            <div className="nataj-white-select-wrap">
+              <select
+                aria-label="حالة التصنيف"
+                className="nataj-white-select-pill"
+                value={catStatusFilter}
+                onChange={(event) =>
+                  setCatStatusFilter(
+                    event.target.value as 'all' | 'active' | 'inactive',
+                  )
+                }
+              >
+                <option value="all">جميع الحالات</option>
+                <option value="active">نشط</option>
+                <option value="inactive">غير نشط</option>
+              </select>
+            </div>
+
+            <div className="nataj-white-search-pill">
+              <input
+                type="search"
+                placeholder="ابحث عن تصنيف..."
+                aria-label="ابحث عن تصنيف"
+                value={catSearch}
+                onChange={(event) => setCatSearch(event.target.value)}
+              />
+              <SearchIcon size={18} />
+            </div>
+          </div>
+
+          <section className="nataj-table-card" aria-label="جدول التصنيفات">
+            {categoriesQuery.isPending ? (
+              <LoadingState label="جاري تحميل التصنيفات..." />
+            ) : categoriesQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل قائمة التصنيفات."
+                onRetry={() => void categoriesQuery.refetch()}
+              />
+            ) : (
+              (() => {
+                const filteredCategories = (
+                  categoriesQuery.data?.results ?? []
+                ).filter((cat) => {
+                  if (catStatusFilter === 'active' && !cat.is_active)
+                    return false;
+                  if (catStatusFilter === 'inactive' && cat.is_active)
+                    return false;
+                  const q = catSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return `${cat.name} ${cat.description ?? ''}`
+                    .toLowerCase()
+                    .includes(q);
+                });
+
+                if (filteredCategories.length === 0) {
+                  return (
+                    <EmptyState
+                      title="لا توجد تصنيفات مطابقة"
+                      description="أضف تصنيفًا جديدًا أو عدّل خيارات البحث."
+                    />
+                  );
+                }
+
+                return (
+                  <div className="nataj-table-scroll">
+                    <table className="nataj-emp-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">اسم التصنيف</th>
+                          <th scope="col">الوصف</th>
+                          <th scope="col" className="text-center">
+                            الحالة
+                          </th>
+                          <th scope="col" className="text-center">
+                            تاريخ الإضافة
+                          </th>
+                          <th scope="col" className="text-center">
+                            الإجراءات
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredCategories.map((cat) => (
+                          <tr key={cat.id}>
+                            <td>
+                              <strong>{cat.name}</strong>
+                            </td>
+                            <td>{cat.description || '—'}</td>
+                            <td className="text-center">
+                              <span
+                                className={`status-badge ${cat.is_active ? 'approved' : 'suspended'}`}
+                              >
+                                {cat.is_active ? 'نشط' : 'غير نشط'}
+                              </span>
+                            </td>
+                            <td className="tabular-nums text-center">
+                              {formatDateCell(cat.created_at)}
+                            </td>
+                            <td className="text-center">
+                              <div className="nataj-inline-actions-cell">
+                                <button
+                                  type="button"
+                                  className="nataj-review-pill-btn"
+                                  onClick={() => {
+                                    setCatError(null);
+                                    setCatFieldErrors({});
+                                    setCatName(cat.name);
+                                    setCatDesc(cat.description ?? '');
+                                    setCatActive(cat.is_active);
+                                    setCategoryModal({
+                                      mode: 'edit',
+                                      category: cat,
+                                    });
+                                  }}
+                                >
+                                  <PencilIcon size={15} />
+                                  <span>تعديل</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  className="nataj-review-pill-btn"
+                                  disabled={toggleCategoryMutation.isPending}
+                                  onClick={async () => {
+                                    try {
+                                      await toggleCategoryMutation.mutateAsync({
+                                        id: cat.id,
+                                        nextActive: !cat.is_active,
+                                      });
+                                      await Promise.all([
+                                        queryClient.invalidateQueries({
+                                          queryKey: ['admin', 'categories'],
+                                        }),
+                                        queryClient.invalidateQueries({
+                                          queryKey: ['catalog', 'categories'],
+                                        }),
+                                      ]);
+                                      setAdminActionBanner(
+                                        `تم ${cat.is_active ? 'تعطيل' : 'تفعيل'} التصنيف «${cat.name}».`,
+                                      );
+                                    } catch (error) {
+                                      setAdminActionBanner(
+                                        extractSubmissionError(
+                                          error,
+                                          'تعذر تحديث حالة التصنيف.',
+                                        ).message,
+                                      );
+                                    }
+                                  }}
+                                >
+                                  <span>{cat.is_active ? 'تعطيل' : 'تفعيل'}</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()
+            )}
+          </section>
+
+          {categoryModal ? (
+            <div
+              className="nataj-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="category-modal-title"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setCategoryModal(null);
+                }
+              }}
+            >
+              <div className="nataj-modal-card nataj-emp-modal">
+                <div className="nataj-emp-modal-head">
+                  <div className="nataj-confirm-dialog-title-wrap">
+                    <span className="nataj-confirm-icon-badge">
+                      <TagIcon size={22} />
+                    </span>
+                    <h2
+                      id="category-modal-title"
+                      className="nataj-confirm-dialog-title"
+                    >
+                      {categoryModal.mode === 'add'
+                        ? 'إضافة تصنيف جديد'
+                        : 'تعديل التصنيف'}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="nataj-modal-close-btn"
+                    aria-label="إغلاق"
+                    onClick={() => setCategoryModal(null)}
+                  >
+                    <CloseIcon size={20} />
+                  </button>
+                </div>
+
+                {catError ? (
+                  <div className="form-banner-error" role="alert">
+                    {catError}
+                  </div>
+                ) : null}
+
+                <form
+                  className="form-stack"
+                  noValidate
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    setCatError(null);
+                    setCatFieldErrors({});
+
+                    const parsed = categoryFormSchema.safeParse({
+                      name: catName,
+                      description: catDesc,
+                      is_active: catActive,
+                    });
+
+                    if (!parsed.success) {
+                      setCatFieldErrors(mapZodErrorToFieldErrors(parsed.error));
+                      return;
+                    }
+
+                    try {
+                      await saveCategoryMutation.mutateAsync();
+                      await Promise.all([
+                        queryClient.invalidateQueries({
+                          queryKey: ['admin', 'categories'],
+                        }),
+                        queryClient.invalidateQueries({
+                          queryKey: ['catalog', 'categories'],
+                        }),
+                      ]);
+                      setAdminActionBanner(
+                        categoryModal.mode === 'add'
+                          ? 'تمت إضافة التصنيف بنجاح.'
+                          : 'تم تعديل التصنيف بنجاح.',
+                      );
+                      setCategoryModal(null);
+                    } catch (error) {
+                      const extracted = extractSubmissionError(
+                        error,
+                        'تعذر حفظ التصنيف.',
+                      );
+                      setCatError(extracted.message);
+                      setCatFieldErrors(extracted.fieldErrors);
+                    }
+                  }}
+                >
+                  <div className="form-field">
+                    <label htmlFor="cat-name-input">اسم التصنيف *</label>
+                    <input
+                      id="cat-name-input"
+                      type="text"
+                      className="nataj-pill-input"
+                      placeholder="مثال: حلويات ومخبوزات"
+                      value={catName}
+                      onChange={(event) => setCatName(event.target.value)}
+                    />
+                    {catFieldErrors.name ? (
+                      <span className="field-error" role="alert">
+                        {catFieldErrors.name}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cat-desc-input">وصف التصنيف</label>
+                    <textarea
+                      id="cat-desc-input"
+                      rows={3}
+                      className="nataj-pill-input"
+                      placeholder="وصف مختصر للتصنيف..."
+                      value={catDesc}
+                      onChange={(event) => setCatDesc(event.target.value)}
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cat-active-select">الحالة</label>
+                    <select
+                      id="cat-active-select"
+                      className="nataj-pill-input"
+                      value={catActive ? 'active' : 'inactive'}
+                      onChange={(event) =>
+                        setCatActive(event.target.value === 'active')
+                      }
+                    >
+                      <option value="active">نشط</option>
+                      <option value="inactive">غير نشط</option>
+                    </select>
+                  </div>
+
+                  <div className="nataj-confirm-dialog-actions">
+                    <button
+                      type="button"
+                      className="nataj-confirm-btn-cancel"
+                      onClick={() => setCategoryModal(null)}
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="submit"
+                      className="nataj-confirm-btn-primary"
+                      disabled={saveCategoryMutation.isPending}
+                    >
+                      {saveCategoryMutation.isPending
+                        ? 'جاري الحفظ...'
+                        : 'حفظ التصنيف'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : null}
 
       {reviewingStore ? (

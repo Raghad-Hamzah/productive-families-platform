@@ -49,7 +49,7 @@ describe('HomePage exact design & behavior', () => {
     expect(screen.queryByRole('button', { name: 'الإشعارات' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'سلة التسوق' })).toBeNull();
 
-    expect(screen.getByRole('button', { name: 'اكتشف' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('link', { name: 'اكتشف' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'العروض' })).toHaveProperty('disabled', true);
 
     // بحث فارغ لا يفعل شيئًا ولا ينتقل
@@ -57,7 +57,7 @@ describe('HomePage exact design & behavior', () => {
     expect(screen.getByText('نسق مناسبتك')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'نتائج البحث عن المنتجات' })).toBeNull();
 
-    // بحث نصي عن منتج يفتح صفحة المنتجات مع الفلاتر الجغرافية
+    // بحث نصي عن منتج يفتح صفحة البحث الجغرافي
     fireEvent.change(screen.getByLabelText('ابحث عن منتج'), {
       target: { value: 'ورق عنب' },
     });
@@ -66,10 +66,9 @@ describe('HomePage exact design & behavior', () => {
     expect(
       await screen.findByRole('heading', { name: 'نتائج البحث عن المنتجات' }),
     ).toBeTruthy();
-    expect(screen.getByText('كلمة البحث: «ورق عنب»')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'مديريتي' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'محافظتي' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'بقية المحافظات' })).toBeTruthy();
+    expect(screen.getByText('نتائج البحث عن: «ورق عنب»')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /المحافظة/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /نطاق السعر/ })).toBeTruthy();
 
     cleanup();
 
@@ -81,7 +80,7 @@ describe('HomePage exact design & behavior', () => {
     fireEvent.change(galleryInput, { target: { files: [photo] } });
 
     expect(
-      await screen.findByRole('heading', { name: 'نتائج البحث عن المنتجات بالصورة' }),
+      await screen.findByRole('heading', { name: 'نتائج البحث بالصورة' }),
     ).toBeTruthy();
     expect(screen.getByText('الصورة المختارة: cake.jpg')).toBeTruthy();
   });

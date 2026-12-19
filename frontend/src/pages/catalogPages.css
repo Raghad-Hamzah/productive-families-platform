@@ -1,0 +1,1502 @@
+/* ==========================================================================
+   Netaj (نتاج) — Catalog, Search, Product Details, Store Products & Forms CSS
+   Aligned with Stitch DESIGN.md & Design Tokens
+   ========================================================================== */
+
+.nataj-subpage-shell {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  overflow-x: hidden;
+  background-color: #faf5ee;
+  color: #1c1c18;
+  font-family: 'Tajawal', sans-serif;
+}
+
+.nataj-subpage-container {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 1.25rem 2rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+/* Circular & Pill Back Buttons (Unified across Header-less Subpages) */
+.nataj-back-circle-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  color: #1c1c18;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(45, 53, 45, 0.06);
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+}
+
+.nataj-back-circle-btn:hover {
+  background-color: #eae5d6;
+  border-color: #55674d;
+}
+
+.nataj-back-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.25rem;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  color: #1c1c18;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(45, 53, 45, 0.06);
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+}
+
+.nataj-back-pill-btn:hover {
+  background-color: #eae5d6;
+  border-color: #55674d;
+}
+
+/* Search & Discover Top Bar */
+.nataj-top-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.nataj-pill-search-bar {
+  flex: 1;
+  min-width: 280px;
+  display: flex;
+  align-items: center;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 9999px;
+  padding: 0.35rem 0.5rem;
+  box-shadow: 0 4px 12px rgba(45, 53, 45, 0.05);
+  transition: border-color 0.15s ease-out;
+}
+
+.nataj-pill-search-bar:focus-within {
+  border-color: #55674d;
+}
+
+.nataj-search-submit-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  border: 0;
+  background-color: #3e4f37;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease-out;
+}
+
+.nataj-search-submit-circle:hover {
+  background-color: #465f48;
+}
+
+.nataj-pill-search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0.45rem 1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #1c1c18;
+  font-family: inherit;
+}
+
+.nataj-pill-search-input:focus {
+  outline: none;
+}
+
+.nataj-pill-search-input::placeholder {
+  color: #747870;
+  font-weight: 500;
+}
+
+.nataj-search-camera-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 9999px;
+  border: 0;
+  background: transparent;
+  color: #444840;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease-out, color 0.15s ease-out;
+}
+
+.nataj-search-camera-btn:hover {
+  background-color: #f1ede7;
+  color: #465f48;
+}
+
+/* Filters Row */
+.nataj-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+}
+
+.nataj-filters-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nataj-filter-wrap {
+  position: relative;
+}
+
+.nataj-filter-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  color: #1c1c18;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(45, 53, 45, 0.04);
+  transition: border-color 0.15s ease-out, background-color 0.15s ease-out;
+}
+
+.nataj-filter-pill-btn:hover,
+.nataj-filter-pill-btn.is-active {
+  border-color: #55674d;
+  background-color: #f7f2ea;
+}
+
+.nataj-geo-indicator-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.6rem 1.2rem;
+  border-radius: 9999px;
+  background-color: #eae5d6;
+  border: 1px solid #dfd8ca;
+  color: #465f48;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.nataj-filter-popover {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  width: min(380px, calc(100vw - 2rem));
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 16px;
+  box-shadow: 0 18px 36px rgba(28, 28, 24, 0.16);
+  padding: 1rem;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.nataj-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid rgba(223, 216, 202, 0.7);
+}
+
+.nataj-popover-title {
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: #465f48;
+}
+
+.nataj-popover-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.nataj-choice-chip {
+  padding: 0.45rem 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid #dfd8ca;
+  background-color: #f7f2ea;
+  color: #1c1c18;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease-out;
+}
+
+.nataj-choice-chip:hover {
+  border-color: #55674d;
+}
+
+.nataj-choice-chip.is-selected {
+  background-color: #55674d;
+  border-color: #55674d;
+  color: #ffffff;
+}
+
+/* Category Strip */
+.nataj-category-strip {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  overflow-x: auto;
+  padding: 0.25rem 0;
+  scrollbar-width: none;
+}
+
+.nataj-category-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.nataj-category-pill {
+  flex-shrink: 0;
+  padding: 0.55rem 1.25rem;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  color: #1c1c18;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease-out;
+}
+
+.nataj-category-pill:hover {
+  border-color: #55674d;
+}
+
+.nataj-category-pill.is-active {
+  background-color: #3e4f37;
+  border-color: #3e4f37;
+  color: #ffffff;
+}
+
+/* Geo Group Sections */
+.nataj-section-divider-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+
+.nataj-section-divider-heading h2,
+.nataj-section-divider-heading h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #1c1c18;
+  white-space: nowrap;
+}
+
+.nataj-divider-line {
+  flex: 1;
+  height: 1px;
+  background-color: #dfd8ca;
+}
+
+.nataj-other-gov-divider {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.5rem 0;
+}
+
+.nataj-other-gov-divider-line {
+  flex: 1;
+  height: 1px;
+  background-color: #c5c8b5;
+}
+
+.nataj-other-gov-label {
+  padding: 0.35rem 1.25rem;
+  border-radius: 9999px;
+  background-color: #e0e4d9;
+  color: #465f48;
+  font-weight: 700;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+/* Image Search Preview Banner */
+.nataj-image-search-banner {
+  background-color: #f7f2ea;
+  border: 1px solid #dfd8ca;
+  border-radius: 16px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  box-shadow: 0 4px 12px rgba(45, 53, 45, 0.05);
+}
+
+.nataj-image-search-preview-wrap {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.nataj-image-search-thumb {
+  width: 88px;
+  height: 76px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+}
+
+.nataj-image-search-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Product Grid & ProductCard (Exact Stitch Design) */
+.nataj-product-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.nataj-product-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.35rem;
+  align-items: stretch;
+}
+
+.nataj-product-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 14px rgba(45, 53, 45, 0.06);
+  cursor: pointer;
+  transition: transform 0.15s ease-out, box-shadow 0.2s ease-out, border-color 0.15s ease-out;
+}
+
+.nataj-product-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(45, 53, 45, 0.1);
+  border-color: #55674d;
+}
+
+.nataj-product-card-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background-color: #f7f2ea;
+  overflow: hidden;
+}
+
+.nataj-product-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nataj-fav-heart-btn {
+  position: absolute;
+  top: 0.65rem;
+  left: 0.65rem;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1px solid #dfd8ca;
+  color: #444840;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: color 0.15s ease-out, transform 0.15s ease-out;
+}
+
+.nataj-fav-heart-btn:hover,
+.nataj-fav-heart-btn.is-active {
+  color: #d94436;
+  transform: scale(1.05);
+}
+
+.nataj-product-badge {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  padding: 0.22rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.nataj-product-badge.is-offer {
+  background-color: #ba1a1a;
+}
+
+.nataj-product-badge.is-match {
+  background-color: #55674d;
+}
+
+.nataj-product-card-body {
+  padding: 0.85rem 0.95rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nataj-product-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.nataj-product-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1c1c18;
+  line-height: 1.35;
+}
+
+.nataj-product-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  color: #444840;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.nataj-product-card-meta svg {
+  color: #55674d;
+  flex-shrink: 0;
+}
+
+.nataj-verified-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: #0369a1;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.nataj-product-offer-meta {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #7e562e;
+}
+
+.nataj-product-card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(223, 216, 202, 0.65);
+}
+
+.nataj-product-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.nataj-product-price {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #7e562e;
+}
+
+.nataj-product-old-price {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #747870;
+  text-decoration: line-through;
+}
+
+/* Locked v0.5 Buttons on Cards & Details */
+.nataj-v05-locked-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.nataj-v05-btn-wrap {
+  position: relative;
+}
+
+.nataj-v05-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: not-allowed;
+  opacity: 0.88;
+}
+
+.nataj-v05-btn.is-primary {
+  background-color: #55674d;
+  border: 1px solid #55674d;
+  color: #ffffff;
+}
+
+.nataj-v05-btn.is-secondary {
+  background-color: #e0e4d9;
+  border: 1px solid #c5c8b5;
+  color: #465f48;
+}
+
+.nataj-v05-btn.is-lg {
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  font-size: 1.1rem;
+}
+
+.nataj-v05-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 0.25rem 0.65rem;
+  border-radius: 6px;
+  background-color: #1c1c18;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 25;
+  transition: opacity 0.15s ease-out, transform 0.15s ease-out;
+}
+
+.nataj-v05-btn-wrap:hover .nataj-v05-tooltip,
+.nataj-v05-btn-wrap:focus-within .nataj-v05-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Product Details Page (PDP) */
+.nataj-pdp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nataj-pdp-header h1 {
+  margin: 0;
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-pdp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.nataj-pdp-details-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 20px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  box-shadow: 0 6px 18px rgba(45, 53, 45, 0.06);
+}
+
+.nataj-pdp-store-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 16px;
+  background-color: #f7f2ea;
+  border: 1px solid rgba(223, 216, 202, 0.9);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease-out, background-color 0.15s ease-out;
+}
+
+.nataj-pdp-store-card:hover {
+  border-color: #55674d;
+  background-color: #eae5d6;
+}
+
+.nataj-pdp-store-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 9999px;
+  border: 2px solid #55674d;
+  background-color: #e0e4d9;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  object-fit: cover;
+  flex-shrink: 0;
+  font-weight: 800;
+  font-size: 1.3rem;
+}
+
+.nataj-pdp-payment-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.8rem 1rem;
+  border-radius: 14px;
+  background-color: #f7f3ed;
+  border: 1px solid rgba(223, 216, 202, 0.85);
+  color: #1c1c18;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.nataj-pdp-payment-chip svg {
+  color: #465f48;
+  flex-shrink: 0;
+}
+
+.nataj-pdp-offer-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  background-color: rgba(186, 26, 26, 0.08);
+  border: 1px solid rgba(186, 26, 26, 0.25);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.nataj-pdp-gallery-card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  overflow: hidden;
+  background-color: #f7f2ea;
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 6px 18px rgba(45, 53, 45, 0.06);
+}
+
+.nataj-pdp-gallery-open-btn {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+  display: block;
+}
+
+.nataj-pdp-gallery-open-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nataj-gallery-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.9);
+  border: 1px solid #dfd8ca;
+  color: #1c1c18;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.nataj-gallery-nav-btn.is-prev {
+  right: 0.75rem;
+}
+
+.nataj-gallery-nav-btn.is-next {
+  left: 0.75rem;
+}
+
+.nataj-gallery-dots {
+  position: absolute;
+  bottom: 0.85rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  background-color: rgba(28, 28, 24, 0.55);
+}
+
+.nataj-gallery-dot {
+  height: 9px;
+  width: 9px;
+  border-radius: 9999px;
+  border: 0;
+  padding: 0;
+  background-color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  transition: all 0.15s ease-out;
+}
+
+.nataj-gallery-dot.is-active {
+  width: 24px;
+  background-color: #ffffff;
+}
+
+.nataj-pdp-engagement-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.nataj-pdp-engagement-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.85rem 0.5rem;
+  border-radius: 14px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  color: #1c1c18;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(45, 53, 45, 0.04);
+  transition: border-color 0.15s ease-out, color 0.15s ease-out, background-color 0.15s ease-out;
+}
+
+.nataj-pdp-engagement-btn:hover {
+  border-color: #55674d;
+  background-color: #f7f2ea;
+}
+
+.nataj-pdp-engagement-btn.is-liked {
+  border-color: #d94436;
+  color: #d94436;
+}
+
+.nataj-pdp-engagement-btn.is-danger:hover {
+  border-color: #ba1a1a;
+  color: #ba1a1a;
+}
+
+/* Lightbox Modal */
+.nataj-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background-color: rgba(15, 14, 11, 0.84);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.nataj-lightbox-content {
+  position: relative;
+  max-width: 86vw;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.nataj-lightbox-img {
+  max-width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+  border-radius: 14px;
+  background-color: #f7f2ea;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+/* Store Products & Forms */
+.nataj-store-status-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem;
+  border-radius: 14px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  box-shadow: 0 2px 8px rgba(45, 53, 45, 0.04);
+}
+
+.nataj-status-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: #1c1c18;
+  font-weight: 700;
+  font-size: 0.96rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease-out, color 0.15s ease-out;
+}
+
+.nataj-status-tab-btn:hover {
+  background-color: #f1ede7;
+}
+
+.nataj-status-tab-btn.is-active {
+  background-color: #55674d;
+  color: #ffffff;
+}
+
+.nataj-form-card {
+  background-color: rgba(247, 243, 237, 0.95);
+  border: 1px solid #dfd8ca;
+  border-radius: 20px;
+  padding: 1.35rem;
+  box-shadow: 0 4px 12px rgba(45, 53, 45, 0.04);
+}
+
+.nataj-product-form-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.nataj-product-images-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.nataj-upload-box-btn {
+  width: 210px;
+  height: 136px;
+  border-radius: 14px;
+  border: 2px dashed #c5c8b5;
+  background-color: #ffffff;
+  color: #1c1c18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease-out, background-color 0.15s ease-out;
+}
+
+.nataj-upload-box-btn:hover {
+  border-color: #55674d;
+  background-color: #f7f2ea;
+}
+
+.nataj-uploaded-thumb-card {
+  position: relative;
+  width: 136px;
+  height: 136px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+}
+
+.nataj-uploaded-thumb-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nataj-thumb-primary-btn {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 0.4rem;
+  right: 0.4rem;
+  border: 0;
+  border-radius: 8px;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  background-color: rgba(28, 28, 24, 0.72);
+  color: #ffffff;
+}
+
+.nataj-thumb-primary-btn.is-primary {
+  background-color: #3e4f37;
+}
+
+.nataj-thumb-remove-btn {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.35rem;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  border: 0;
+  background-color: rgba(186, 26, 26, 0.9);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Switch Toggle */
+.nataj-switch-btn {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 0;
+  padding: 3px;
+  background-color: #b7bab2;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 0.15s ease-out;
+}
+
+.nataj-switch-btn.is-checked {
+  background-color: #55674d;
+}
+
+.nataj-switch-knob {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s ease-out;
+}
+
+.nataj-switch-btn.is-checked .nataj-switch-knob {
+  transform: translateX(-22px);
+}
+
+/* Botanical Decor Corners */
+.nataj-decor-top-right {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 170px;
+  height: 360px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.nataj-decor-bottom-left {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 260px;
+  height: 220px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.nataj-discover-shell {
+  min-height: calc(100vh - 76px);
+}
+
+.nataj-discover-heading-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid rgba(223, 216, 202, 0.75);
+}
+
+.nataj-discover-heading-bar h1 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-text-link-btn {
+  border: 0;
+  background: transparent;
+  color: #465f48;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.nataj-popover-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.nataj-popover-step-label {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #444840;
+}
+
+.nataj-popover-divider-top {
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(223, 216, 202, 0.7);
+}
+
+.nataj-popover-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nataj-popover-actions .btn-primary {
+  flex: 1;
+}
+
+.nataj-field-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #444840;
+}
+
+.nataj-field-mini input {
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid #dfd8ca;
+  background-color: #faf5ee;
+  font-family: inherit;
+  font-size: 0.95rem;
+}
+
+.nataj-inline-error {
+  margin: 0;
+  color: #ba1a1a;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.nataj-inline-alert-error {
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background-color: rgba(186, 26, 26, 0.1);
+  border: 1px solid rgba(186, 26, 26, 0.35);
+  color: #ba1a1a;
+  font-weight: 700;
+}
+
+.nataj-subpage-h1 {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-subpage-subtitle {
+  margin: 0.2rem 0 0;
+  color: #444840;
+  font-weight: 600;
+}
+
+.nataj-threshold-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.nataj-threshold-label input {
+  width: 82px;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+}
+
+.nataj-search-query-pill {
+  margin: 0;
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 0.35rem 0.95rem;
+  border-radius: 9999px;
+  background-color: #eae5d6;
+  color: #465f48;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.nataj-geo-results-stack,
+.nataj-geo-section,
+.nataj-image-search-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* PDP Extra Helpers */
+.nataj-store-handle {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #0369a1;
+  text-align: right;
+}
+
+.nataj-pdp-main-price {
+  font-size: 1.9rem;
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-pdp-qty-badge {
+  padding: 0.3rem 0.85rem;
+  border-radius: 9999px;
+  background-color: #e0e4d9;
+  color: #3e4f37;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.nataj-pdp-description-box {
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(223, 216, 202, 0.7);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.nataj-pdp-description-box h2 {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-pdp-description-box p {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.75;
+  color: #444840;
+}
+
+.nataj-inline-note {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 1rem;
+  border-radius: 12px;
+  background-color: #eae5d6;
+  color: #465f48;
+  font-weight: 700;
+  text-align: center;
+}
+
+.nataj-lightbox-close-btn {
+  position: absolute;
+  top: 1.25rem;
+  left: 1.25rem;
+  width: 46px;
+  height: 46px;
+  border-radius: 9999px;
+  border: 0;
+  background-color: #ffffff;
+  color: #1c1c18;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+}
+
+.nataj-lightbox-counter {
+  padding: 0.3rem 0.95rem;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.92);
+  color: #1c1c18;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+/* Store Products & Forms Helpers */
+.nataj-add-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-decoration: none;
+  padding: 0.75rem 1.35rem;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+
+.nataj-pending-store-alert {
+  padding: 0.85rem 1.15rem;
+  border-radius: 14px;
+  background-color: rgba(253, 199, 150, 0.35);
+  border: 1px solid rgba(126, 86, 46, 0.35);
+  color: #79512a;
+  font-weight: 700;
+}
+
+.nataj-filter-select-pill {
+  padding: 0.55rem 1rem;
+  border-radius: 12px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  color: #1c1c18;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.nataj-store-prod-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 12px rgba(45, 53, 45, 0.05);
+}
+
+.nataj-store-prod-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background-color: #f7f2ea;
+  overflow: hidden;
+}
+
+.nataj-store-prod-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nataj-store-prod-no-img {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  color: #747870;
+  font-weight: 700;
+}
+
+.nataj-store-prod-status {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+}
+
+.nataj-store-prod-status.status-active {
+  background-color: #e0e4d9;
+  border-color: rgba(85, 103, 77, 0.35);
+  color: #465f48;
+}
+
+.nataj-store-prod-status.status-out_of_stock {
+  border-color: rgba(186, 26, 26, 0.4);
+  color: #ba1a1a;
+}
+
+.nataj-store-prod-status.status-draft {
+  background-color: #fdf9f3;
+  color: #7e562e;
+}
+
+.nataj-store-prod-status.status-archived {
+  background-color: #ebe8e2;
+  color: #444840;
+}
+
+.nataj-missing-img-warning {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 0.5rem;
+  left: 0.5rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 8px;
+  background-color: rgba(186, 26, 26, 0.9);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.nataj-store-prod-body {
+  padding: 1rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.nataj-store-prod-body h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-store-prod-cat {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #444840;
+}
+
+.nataj-card-action-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  text-decoration: none;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.nataj-field-hint {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #7e562e;
+}
+
+.nataj-form-submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  padding-top: 0.5rem;
+}
+
+.nataj-submit-wide-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 190px;
+  padding: 0.8rem 1.75rem;
+  border-radius: 14px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1200px) {
+  .nataj-product-grid-4 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .nataj-product-grid-4,
+  .nataj-product-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nataj-pdp-grid,
+  .nataj-product-form-top-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .nataj-subpage-container {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .nataj-product-grid-4,
+  .nataj-product-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nataj-pdp-engagement-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
