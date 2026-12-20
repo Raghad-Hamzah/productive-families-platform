@@ -4,6 +4,7 @@ from django.db import models
 from django.db.models import F, Q
 
 from catalog.models import Product
+from config.uploads import RandomUploadPath
 
 
 HEX_COLOR_VALIDATOR = RegexValidator(
@@ -44,6 +45,14 @@ class Offer(models.Model):
         max_length=3,
         choices=Currency.choices,
     )
+    quantity_limit = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+    )
+    remaining_quantity = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+    )
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     status = models.CharField(
@@ -73,6 +82,11 @@ class Offer(models.Model):
                 condition=Q(starts_at__lt=F("ends_at")),
                 name="offer_starts_before_ends",
             ),
+            models.CheckConstraint(
+                condition=Q(remaining_quantity__isnull=True)
+                | Q(remaining_quantity__gte=0),
+                name="offer_remaining_quantity_non_negative",
+            ),
         ]
         verbose_name = "Offer"
         verbose_name_plural = "Offers"
@@ -91,10 +105,10 @@ class SeasonalCampaign(models.Model):
 
     name = models.CharField(max_length=255)
     home_banner_image = models.ImageField(
-        upload_to="campaigns/home-banners/",
+        upload_to=RandomUploadPath("campaigns/home-banners"),
     )
     page_banner_image = models.ImageField(
-        upload_to="campaigns/page-banners/",
+        upload_to=RandomUploadPath("campaigns/page-banners"),
     )
     description = models.TextField(blank=True)
     primary_color = models.CharField(
