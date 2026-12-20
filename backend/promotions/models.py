@@ -106,6 +106,8 @@ class SeasonalCampaign(models.Model):
     name = models.CharField(max_length=255)
     home_banner_image = models.ImageField(
         upload_to=RandomUploadPath("campaigns/home-banners"),
+        blank=True,
+        null=True,
     )
     page_banner_image = models.ImageField(
         upload_to=RandomUploadPath("campaigns/page-banners"),

@@ -448,7 +448,10 @@ class SeasonalCampaignDetailSerializer(SeasonalCampaignSerializer):
 
 
 class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
-    home_banner_image = serializers.ImageField(required=False)
+    home_banner_image = serializers.ImageField(
+        required=False,
+        allow_null=True,
+    )
     page_banner_image = serializers.ImageField(required=False)
 
     class Meta:
@@ -479,6 +482,8 @@ class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
         return cleaned
 
     def validate_home_banner_image(self, value):
+        if value is None:
+            return None
         return validate_image_file(value)
 
     def validate_page_banner_image(self, value):
@@ -500,10 +505,6 @@ class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
         _reject_forbidden_fields(self.initial_data, FORBIDDEN_CAMPAIGN_FIELDS)
 
         if self.instance is None:
-            if not attrs.get("home_banner_image"):
-                raise serializers.ValidationError(
-                    {"home_banner_image": "صورة بانر الرئيسية مطلوبة."}
-                )
             if not attrs.get("page_banner_image"):
                 raise serializers.ValidationError(
                     {"page_banner_image": "صورة بانر صفحة الحملة مطلوبة."}
@@ -542,9 +543,10 @@ class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        validated_data["home_banner_image"] = sanitize_product_image(
-            validated_data["home_banner_image"]
-        )
+        if validated_data.get("home_banner_image"):
+            validated_data["home_banner_image"] = sanitize_product_image(
+                validated_data["home_banner_image"]
+            )
         validated_data["page_banner_image"] = sanitize_product_image(
             validated_data["page_banner_image"]
         )
@@ -557,11 +559,11 @@ class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
             ) from exc
 
     def update(self, instance, validated_data):
-        if "home_banner_image" in validated_data:
+        if validated_data.get("home_banner_image"):
             validated_data["home_banner_image"] = sanitize_product_image(
                 validated_data["home_banner_image"]
             )
-        if "page_banner_image" in validated_data:
+        if validated_data.get("page_banner_image"):
             validated_data["page_banner_image"] = sanitize_product_image(
                 validated_data["page_banner_image"]
             )

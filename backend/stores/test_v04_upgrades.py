@@ -552,3 +552,47 @@ class StoreV04UpgradesAPITests(APITestCase):
             self.client.post(leave_url, {}, format="json").status_code,
             status.HTTP_409_CONFLICT,
         )
+
+    def test_store_followers_list_permissions_and_fields(self):
+        StoreFollow.objects.create(
+            store=self.store,
+            user=self.follower_user,
+        )
+        followers_url = reverse(
+            "store-followers",
+            kwargs={"store_id": self.store.id},
+        )
+
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(
+            self.client.get(followers_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.client.force_authenticate(user=self.emp_analytics)
+        self.assertEqual(
+            self.client.get(followers_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.client.force_authenticate(user=self.emp_allowed)
+        emp_resp = self.client.get(followers_url)
+        self.assertEqual(emp_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(emp_resp.data["count"], 1)
+        self.assertEqual(
+            emp_resp.data["results"][0]["user_id"],
+            self.follower_user.id,
+        )
+        self.assertEqual(
+            emp_resp.data["results"][0]["user_email"],
+            self.follower_user.email,
+        )
+        self.assertEqual(
+            emp_resp.data["results"][0]["user_name"],
+            self.follower_user.full_name,
+        )
+
+        self.client.force_authenticate(user=self.owner)
+        owner_resp = self.client.get(followers_url)
+        self.assertEqual(owner_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(owner_resp.data["count"], 1)

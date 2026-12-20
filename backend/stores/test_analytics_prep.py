@@ -266,13 +266,27 @@ class StoreAnalyticsPrepTests(APITestCase):
             metrics_res.data["top_products"][0]["product_id"],
             self.product_a.id,
         )
+        self.assertEqual(
+            metrics_res.data["top_products"][0]["product_name"],
+            self.product_a.name,
+        )
         self.assertEqual(len(metrics_res.data["low_demand_products"]), 1)
         self.assertEqual(
             metrics_res.data["low_demand_products"][0]["product_id"],
             self.product_b.id,
         )
-        self.assertEqual(len(metrics_res.data["participating_campaigns"]), 1)
         self.assertEqual(
-            metrics_res.data["participating_campaigns"][0]["campaign_id"],
+            metrics_res.data["low_demand_products"][0]["product_name"],
+            self.product_b.name,
+        )
+        self.assertEqual(metrics_res.data["participating_campaigns"], 1)
+        self.assertEqual(
+            len(metrics_res.data["participating_campaigns_details"]),
+            1,
+        )
+        self.assertEqual(
+            metrics_res.data["participating_campaigns_details"][0][
+                "campaign_id"
+            ],
             campaign.id,
         )

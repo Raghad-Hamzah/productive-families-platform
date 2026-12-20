@@ -1,4 +1,6 @@
 from django.db import transaction
+from django.db.models import Count, OuterRef, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -457,9 +459,24 @@ class AdminReportListView(generics.ListAPIView):
     def get_queryset(self):
         _require_manage_reports_with_2fa(self.request)
 
+        pending_subquery = (
+            ProductReport.objects.filter(
+                product__store_id=OuterRef("product__store_id"),
+                status=ProductReport.Status.PENDING,
+            )
+            .order_by()
+            .values("product__store_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
         queryset = ProductReport.objects.select_related(
-            "product",
+            "product__store",
             "reported_by",
+        ).annotate(
+            _store_pending_reports_count=Coalesce(
+                Subquery(pending_subquery),
+                0,
+            )
         )
 
         status_filter = self.request.query_params.get("status", "").strip()
@@ -524,7 +541,10 @@ class AdminReportReviewView(APIView):
         _require_manage_reports_with_2fa(request)
 
         report = get_object_or_404(
-            ProductReport.objects.select_related("product", "reported_by"),
+            ProductReport.objects.select_related(
+                "product__store",
+                "reported_by",
+            ),
             pk=report_id,
         )
         if report.status in {

@@ -441,3 +441,25 @@ class PromotionsAPITests(APITestCase):
                 product=self.product,
             ).exists()
         )
+
+    def test_campaign_without_home_banner_image_is_allowed(self):
+        now = timezone.now()
+        self._auth(self.admin_user, admin_2fa=True)
+        res = self.client.post(
+            "/api/v1/admin/campaigns",
+            {
+                "name": "حملة بدون بانر رئيسي",
+                "page_banner_image": _make_test_image(with_exif=True),
+                "primary_color": "#112233",
+                "secondary_color": "#445566",
+                "card_color": "#FFFFFF",
+                "text_color": "#000000",
+                "starts_at": now.isoformat(),
+                "ends_at": (now + timedelta(days=3)).isoformat(),
+                "status": "scheduled",
+            },
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertIsNone(res.data["home_banner_image"])
+        self.assertIsNotNone(res.data["page_banner_image"])

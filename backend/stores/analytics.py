@@ -103,7 +103,7 @@ def compute_store_analytics_metrics(store):
     top_products = [
         {
             "product_id": product.id,
-            "name": product.name,
+            "product_name": product.name,
             "orders_count": product.orders_count,
             "total_quantity": product.total_quantity,
             "likes_count": product.likes_count,
@@ -119,7 +119,7 @@ def compute_store_analytics_metrics(store):
     low_demand_products = [
         {
             "product_id": product.id,
-            "name": product.name,
+            "product_name": product.name,
             "orders_count": product.orders_count,
             "likes_count": product.likes_count,
         }
@@ -140,7 +140,7 @@ def compute_store_analytics_metrics(store):
         .count()
     )
 
-    participating_campaigns = [
+    participating_campaigns_details = [
         {
             "campaign_id": row["campaign_id"],
             "name": row["campaign__name"],
@@ -168,6 +168,7 @@ def compute_store_analytics_metrics(store):
         "top_products": top_products,
         "active_offers": active_offers,
         "low_demand_products": low_demand_products,
-        "participating_campaigns": participating_campaigns,
+        "participating_campaigns": len(participating_campaigns_details),
+        "participating_campaigns_details": participating_campaigns_details,
         "generated_at": now,
     }

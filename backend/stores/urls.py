@@ -15,6 +15,7 @@ from .views import (
     StoreEmployeeDetailUpdateView,
     StoreEmployeeLeaveView,
     StoreEmployeeListCreateView,
+    StoreFollowerListView,
     StoreFollowerRemoveView,
     StoreListCreateView,
     StoreMapListView,
@@ -79,6 +80,11 @@ urlpatterns = [
         "stores/<int:store_id>/blocks/<int:user_id>",
         StoreBlockDeleteView.as_view(),
         name="store-block-delete",
+    ),
+    path(
+        "stores/<int:store_id>/followers",
+        StoreFollowerListView.as_view(),
+        name="store-followers",
     ),
     path(
         "stores/<int:store_id>/followers/<int:user_id>",
