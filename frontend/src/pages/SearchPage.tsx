@@ -82,7 +82,6 @@ export function SearchPage() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(
     stateData?.previewUrl ?? null,
   );
-  const [scoreThreshold, setScoreThreshold] = useState<string>('');
   const [imageValidationError, setImageValidationError] = useState<string | null>(
     () => {
       if (initialImageValidation && !initialImageValidation.success) {
@@ -159,19 +158,14 @@ export function SearchPage() {
       return;
     }
 
-    const thresholdVal = scoreThreshold.trim()
-      ? Number(scoreThreshold.trim())
-      : undefined;
-
     const parsed = imageSearchSchema.safeParse({
       image: file,
-      score_threshold: thresholdVal,
     });
 
     if (!parsed.success) {
       const errors = mapZodErrorToFieldErrors(parsed.error);
       setImageValidationError(
-        errors.image ?? errors.score_threshold ?? 'تعذر قبول الصورة المختارة.',
+        errors.image ?? 'تعذر قبول الصورة المختارة.',
       );
       return;
     }
@@ -185,7 +179,6 @@ export function SearchPage() {
     setImagePreviewUrl(preview);
     imageSearchMutation.mutate({
       file,
-      threshold: thresholdVal ?? null,
     });
   }
 
@@ -231,17 +224,28 @@ export function SearchPage() {
 
   const groupedResults = useMemo(() => {
     const items = textSearchQuery.data?.results ?? [];
-    const userDistrictId = profile?.districtId ?? null;
-    const userGovId = profile?.governorateId ?? null;
+    const userDistrictId = locFilter.districtId ?? profile?.districtId ?? null;
+    const userDistrictName =
+      locFilter.districtName ?? profile?.districtName ?? null;
+    const userGovId = locFilter.governorateId ?? profile?.governorateId ?? null;
+    const userGovName =
+      locFilter.governorateName ?? profile?.governorateName ?? null;
 
     const myDistrictItems: Product[] = [];
     const myGovItems: Product[] = [];
     const otherGovMap = new Map<string, Product[]>();
 
     for (const item of items) {
-      if (userDistrictId && item.store_district_id === userDistrictId) {
+      const matchesDistrict =
+        (userDistrictId && item.store_district_id === userDistrictId) ||
+        (userDistrictName && item.store_district_name === userDistrictName);
+      const matchesGov =
+        (userGovId && item.store_governorate_id === userGovId) ||
+        (userGovName && item.store_governorate_name === userGovName);
+
+      if (matchesDistrict) {
         myDistrictItems.push(item);
-      } else if (userGovId && item.store_governorate_id === userGovId) {
+      } else if (matchesGov) {
         myGovItems.push(item);
       } else {
         const govName = item.store_governorate_name || 'محافظات أخرى';
@@ -253,11 +257,23 @@ export function SearchPage() {
 
     return {
       total: items.length,
+      districtTitle: userDistrictName || 'مديريتك',
+      govTitle: userGovName || 'محافظتك',
       myDistrictItems,
       myGovItems,
       otherGovGroups: Array.from(otherGovMap.entries()),
     };
-  }, [textSearchQuery.data?.results, profile?.districtId, profile?.governorateId]);
+  }, [
+    textSearchQuery.data?.results,
+    locFilter.districtId,
+    locFilter.districtName,
+    locFilter.governorateId,
+    locFilter.governorateName,
+    profile?.districtId,
+    profile?.districtName,
+    profile?.governorateId,
+    profile?.governorateName,
+  ]);
 
   const priceTriggerLabel = appliedPrice.currency
     ? `نطاق السعر (${appliedPrice.currency})`
@@ -294,7 +310,7 @@ export function SearchPage() {
               className="nataj-search-camera-btn"
               onClick={() => cameraInputRef.current?.click()}
             >
-              <CameraIcon size={22} />
+              <CameraIcon size={26} />
             </button>
 
             <input
@@ -467,19 +483,6 @@ export function SearchPage() {
               </div>
 
               <div className="nataj-image-search-controls">
-                <label className="nataj-threshold-label">
-                  <span>حد التطابق (0–1):</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    placeholder="تلقائي"
-                    value={scoreThreshold}
-                    onChange={(event) => setScoreThreshold(event.target.value)}
-                  />
-                </label>
-
                 <button
                   type="button"
                   className="btn-primary"
@@ -514,12 +517,8 @@ export function SearchPage() {
                   ).message
                 }
                 onRetry={() => {
-                  const thresholdVal = scoreThreshold.trim()
-                    ? Number(scoreThreshold.trim())
-                    : null;
                   imageSearchMutation.mutate({
                     file: activeImageFile,
-                    threshold: thresholdVal,
                   });
                 }}
               />
@@ -529,7 +528,7 @@ export function SearchPage() {
                 description="جرّبي صورة أوضح للمنتج أو ابحثي بالكلمات المفتاحية."
               />
             ) : (
-              <div className="nataj-product-grid-4">
+              <div className="nataj-search-cards-scroll">
                 {(imageSearchMutation.data?.results ?? []).map((item) => (
                   <ProductCard
                     key={item.id}
@@ -570,10 +569,10 @@ export function SearchPage() {
                   <div className="nataj-geo-section">
                     <div className="nataj-section-divider-heading">
                       <PinIcon size={20} />
-                      <h2>مديرية {profile?.districtName}</h2>
+                      <h2>مديرية {groupedResults.districtTitle}</h2>
                       <div className="nataj-divider-line" />
                     </div>
-                    <div className="nataj-product-grid-4">
+                    <div className="nataj-search-cards-scroll">
                       {groupedResults.myDistrictItems.map((product) => (
                         <ProductCard
                           key={product.id}
@@ -590,10 +589,10 @@ export function SearchPage() {
                   <div className="nataj-geo-section">
                     <div className="nataj-section-divider-heading">
                       <PinIcon size={20} />
-                      <h2>محافظة {profile?.governorateName}</h2>
+                      <h2>محافظة {groupedResults.govTitle}</h2>
                       <div className="nataj-divider-line" />
                     </div>
-                    <div className="nataj-product-grid-4">
+                    <div className="nataj-search-cards-scroll">
                       {groupedResults.myGovItems.map((product) => (
                         <ProductCard
                           key={product.id}
@@ -625,7 +624,7 @@ export function SearchPage() {
                       <h2>محافظة {govName}</h2>
                       <div className="nataj-divider-line" />
                     </div>
-                    <div className="nataj-product-grid-4">
+                    <div className="nataj-search-cards-scroll">
                       {list.map((product) => (
                         <ProductCard
                           key={product.id}

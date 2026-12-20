@@ -3,8 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
   ArchiveIcon,
+  CalendarIcon,
+  CheckCircleIcon,
   CloseIcon,
-  EyeIcon,
   FlagIcon,
   SearchIcon,
 } from '../components/AppIcons';
@@ -20,6 +21,7 @@ import {
 } from '../services/interactionsService';
 import type {
   ProductReport,
+  ProductReportReason,
   ProductReportStatus,
 } from '../types/interactions';
 import {
@@ -30,21 +32,52 @@ import './storeManagement.css';
 import './promotionsPages.css';
 
 const REPORT_STATUS_LABELS: Record<ProductReportStatus, string> = {
-  pending: 'مفتوح',
+  pending: 'قيد المراجعة',
   under_review: 'قيد المراجعة',
-  resolved: 'تمت المعالجة',
+  resolved: 'تم الحل',
   rejected: 'مرفوض',
 };
 
 const REASON_LABEL_MAP: Record<string, string> = {
-  inappropriate_content: 'محتوى غير لائق',
-  wrong_information: 'معلومات مضللة أو غير دقيقة',
-  fake_product: 'منتج وهمي أو احتيالي',
+  inappropriate_content: 'منتج مخالف',
+  wrong_information: 'احتيال في السعر',
+  fake_product: 'منتج غير مطابق',
   copyright_issue: 'انتهاك حقوق الملكية',
-  offensive_comment: 'تعليق مسيء',
-  abusive_behavior: 'سلوك مسيء أو ألفاظ غير لائقة',
+  offensive_comment: 'تلف في الطلبية',
+  abusive_behavior: 'سوء تعامل',
   other: 'سبب آخر',
 };
+
+function HourglassIcon({ size = 26 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M6.5 4H17.5M6.5 20H17.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+      <path
+        d="M8 4V7.2C8 9.2 10.2 10.9 12 12C13.8 10.9 16 9.2 16 7.2V4"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8 20V16.8C8 14.8 10.2 13.1 12 12C13.8 13.1 16 14.8 16 16.8V20"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function formatSlashDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return iso.slice(0, 10).replace(/-/g, '/');
+  }
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}/${m}/${day}`;
+}
 
 export function AdminReportsSection({
   onBanner,
@@ -52,10 +85,12 @@ export function AdminReportsSection({
   onBanner: (message: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const [statusFilter, setStatusFilter] = useState<ProductReportStatus | ''>(
-    'pending',
-  );
+  const [statusFilter, setStatusFilter] = useState<ProductReportStatus | ''>('');
+  const [reasonFilter, setReasonFilter] = useState<ProductReportReason | ''>('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [dateOpen, setDateOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ProductReport | null>(
     null,
   );
@@ -148,12 +183,18 @@ export function AdminReportsSection({
 
   const allSummaryReports = allReportsSummaryQuery.data?.results ?? [];
   const openReportsByStore = new Map<string, number>();
+  let underReviewCount = 0;
+  let resolvedCount = 0;
+
   for (const rep of allSummaryReports) {
     if (rep.status === 'pending' || rep.status === 'under_review') {
+      underReviewCount += 1;
       const key = String(rep.store_id ?? rep.store_name ?? '');
       if (key) {
         openReportsByStore.set(key, (openReportsByStore.get(key) ?? 0) + 1);
       }
+    } else if (rep.status === 'resolved') {
+      resolvedCount += 1;
     }
   }
 
@@ -163,48 +204,155 @@ export function AdminReportsSection({
 
   const reports = reportsQuery.data?.results ?? [];
   const filteredReports = reports.filter((rep) => {
+    if (reasonFilter && rep.reason !== reasonFilter) return false;
+    const createdDate = rep.created_at.slice(0, 10);
+    if (fromDate && createdDate < fromDate) return false;
+    if (toDate && createdDate > toDate) return false;
     const q = searchTerm.trim().toLowerCase();
     if (!q) return true;
-    return `${rep.product_name ?? ''} ${rep.store_name ?? ''} ${rep.reported_by_email ?? ''} ${rep.description ?? ''}`
+    return `${rep.id} #${rep.id} ${rep.product_name ?? ''} ${rep.store_name ?? ''} ${rep.reported_by_email ?? ''} ${rep.description ?? ''}`
       .toLowerCase()
       .includes(q);
   });
 
   return (
     <>
+      <section aria-label="ملخص البلاغات" className="nataj-reports-kpi-grid">
+        <article className="nataj-kpi-card nataj-kpi-pink">
+          <span className="nataj-kpi-corner-icon pink">
+            <FlagIcon size={26} />
+          </span>
+          <div className="nataj-kpi-text">
+            <span>عدد البلاغات</span>
+            <strong>{allSummaryReports.length} بلاغ</strong>
+          </div>
+        </article>
+
+        <article className="nataj-kpi-card nataj-kpi-amber">
+          <span className="nataj-kpi-corner-icon amber">
+            <HourglassIcon size={26} />
+          </span>
+          <div className="nataj-kpi-text">
+            <span>قيد المراجعة</span>
+            <strong>{underReviewCount} بلاغ</strong>
+          </div>
+        </article>
+
+        <article className="nataj-kpi-card nataj-kpi-sage">
+          <span className="nataj-kpi-corner-icon">
+            <CheckCircleIcon size={26} />
+          </span>
+          <div className="nataj-kpi-text">
+            <span>تم الحل</span>
+            <strong>{resolvedCount} بلاغ</strong>
+          </div>
+        </article>
+      </section>
+
       {alertedStores.length > 0 ? (
         <div role="alert" className="nataj-alert-banner-warning">
           تنبيه رقابي: يوجد متجر أو أكثر لديه 5 بلاغات مفتوحة أو أكثر تحتاج مراجعة عاجلة.
         </div>
       ) : null}
 
-      <div className="nataj-admin-white-filters">
-        <div className="nataj-white-select-wrap">
+      <div className="nataj-reports-beige-filters">
+        <div className="nataj-beige-search-pill">
+          <SearchIcon size={18} />
+          <input
+            type="search"
+            placeholder="ابحث برقم البلاغ أو اسم المبلغ..."
+            aria-label="ابحث في البلاغات"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+          />
+        </div>
+
+        <div className="nataj-beige-select-wrap">
+          <select
+            aria-label="نوع البلاغ"
+            className="nataj-beige-select-pill"
+            value={reasonFilter}
+            onChange={(event) =>
+              setReasonFilter(event.target.value as ProductReportReason | '')
+            }
+          >
+            <option value="">نوع البلاغ</option>
+            {Object.entries(REASON_LABEL_MAP).map(([code, label]) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="nataj-beige-select-wrap">
           <select
             aria-label="تصفية البلاغات حسب الحالة"
-            className="nataj-white-select-pill"
+            className="nataj-beige-select-pill"
             value={statusFilter}
             onChange={(event) =>
               setStatusFilter(event.target.value as ProductReportStatus | '')
             }
           >
-            <option value="pending">بلاغات مفتوحة</option>
+            <option value="">جميع الحالات</option>
             <option value="under_review">قيد المراجعة</option>
-            <option value="resolved">تمت المعالجة</option>
-            <option value="rejected">مرفوضة</option>
-            <option value="">جميع البلاغات</option>
+            <option value="pending">مفتوح</option>
+            <option value="resolved">تم الحل</option>
+            <option value="rejected">مرفوض</option>
           </select>
         </div>
 
-        <div className="nataj-white-search-pill">
-          <input
-            type="search"
-            placeholder="ابحث باسم المنتج أو المتجر أو المُبلِّغ..."
-            aria-label="ابحث في البلاغات"
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-          />
-          <SearchIcon size={18} />
+        <div className="nataj-date-popover-wrap">
+          <button
+            type="button"
+            aria-expanded={dateOpen}
+            className={`nataj-beige-date-btn${fromDate || toDate ? ' is-active' : ''}`}
+            onClick={() => setDateOpen((prev) => !prev)}
+          >
+            <CalendarIcon size={17} />
+            <span>من - إلى</span>
+          </button>
+
+          {dateOpen ? (
+            <div className="nataj-date-range-popover" role="dialog" aria-label="تصفية البلاغات بالتاريخ">
+              <label className="nataj-field-mini">
+                <span>من تاريخ</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                />
+              </label>
+              <label className="nataj-field-mini">
+                <span>إلى تاريخ</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                />
+              </label>
+              <div className="nataj-date-popover-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setFromDate('');
+                    setToDate('');
+                    setDateOpen(false);
+                  }}
+                >
+                  مسح
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setDateOpen(false)}
+                >
+                  تطبيق
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -226,11 +374,13 @@ export function AdminReportsSection({
             <table className="nataj-emp-table">
               <thead>
                 <tr>
-                  <th scope="col">العنصر المبلّغ عنه</th>
-                  <th scope="col">السبب</th>
-                  <th scope="col">المتجر</th>
+                  <th scope="col">رقم البلاغ</th>
+                  <th scope="col">نوع البلاغ</th>
+                  <th scope="col">المبلغ</th>
+                  <th scope="col">الجهة المبلغ عنها</th>
+                  <th scope="col" className="text-center">تاريخ البلاغ</th>
                   <th scope="col" className="text-center">الحالة</th>
-                  <th scope="col" className="text-center">الإجراء</th>
+                  <th scope="col" className="text-center">الإجراءات</th>
                 </tr>
               </thead>
               <tbody>
@@ -241,23 +391,27 @@ export function AdminReportsSection({
                       String(rep.store_id ?? rep.store_name ?? ''),
                     ) ??
                     0;
+                  const statusTone =
+                    rep.status === 'resolved'
+                      ? 'approved'
+                      : rep.status === 'rejected'
+                        ? 'rejected'
+                        : 'pending';
 
                   return (
                     <tr key={rep.id}>
-                      <td>
-                        <div className="nataj-emp-name-cell">
-                          <strong>
-                            {rep.comment_id
-                              ? `تعليق #${rep.comment_id}`
-                              : rep.product_name || `منتج #${rep.product_id ?? rep.id}`}
-                          </strong>
-                          <span>بلاغ #{rep.id}</span>
-                        </div>
+                      <td className="tabular-nums">
+                        <strong>#{rep.id}</strong>
                       </td>
                       <td>{REASON_LABEL_MAP[rep.reason] ?? rep.reason}</td>
                       <td>
+                        {rep.reported_by_email ?? `مستخدم #${rep.reported_by_id}`}
+                      </td>
+                      <td>
                         <div className="nataj-emp-name-cell">
-                          <span>{rep.store_name ?? '—'}</span>
+                          <span>
+                            {rep.store_name || rep.product_name || '—'}
+                          </span>
                           {storeOpenCount >= 5 ? (
                             <span className="status-badge rejected">
                               {storeOpenCount} بلاغات مفتوحة
@@ -265,8 +419,11 @@ export function AdminReportsSection({
                           ) : null}
                         </div>
                       </td>
+                      <td className="tabular-nums text-center">
+                        {formatSlashDate(rep.created_at)}
+                      </td>
                       <td className="text-center">
-                        <span className={`status-badge ${rep.status}`}>
+                        <span className={`status-badge ${statusTone}`}>
                           {REPORT_STATUS_LABELS[rep.status]}
                         </span>
                       </td>
@@ -280,8 +437,7 @@ export function AdminReportsSection({
                             setSelectedReport(rep);
                           }}
                         >
-                          <EyeIcon size={16} />
-                          <span>مراجعة</span>
+                          <span>عرض التفاصيل</span>
                         </button>
                       </td>
                     </tr>

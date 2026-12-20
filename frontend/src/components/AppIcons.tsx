@@ -375,7 +375,7 @@ export function ArrowBackIcon({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M5 12H19M13 6L19 12L13 18"
+        d="M19 12H5M11 6L5 12L11 18"
         stroke="currentColor"
         strokeWidth="1.9"
         strokeLinecap="round"

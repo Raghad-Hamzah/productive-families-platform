@@ -2023,7 +2023,499 @@
   flex-wrap: wrap;
 }
 
+/* ==========================================================================
+   Admin Categories, Reports & Seasonal Campaigns (Stitch Redesign)
+   ========================================================================== */
+.nataj-admin-heading-sub.is-dark {
+  color: #1c1c18;
+  font-weight: 700;
+}
+
+.nataj-admin-cat-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1fr) minmax(150px, auto) auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.nataj-white-date-btn,
+.nataj-beige-date-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 3rem;
+  padding: 0 1.1rem;
+  border-radius: 12px;
+  border: 1px solid #dfd8ca;
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #3e4f37;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nataj-white-date-btn {
+  background-color: #ffffff;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 4%);
+}
+
+.nataj-beige-date-btn {
+  height: 3.15rem;
+  border-radius: 999px;
+  background-color: #f5efe6;
+  box-shadow: 0 2px 8px rgb(45 53 45 / 4%);
+}
+
+.nataj-white-date-btn.is-active,
+.nataj-beige-date-btn.is-active {
+  border-color: #465f48;
+  background-color: #eaf0e4;
+}
+
+.nataj-date-popover-wrap {
+  position: relative;
+}
+
+.nataj-date-range-popover {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  left: 0;
+  width: 245px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 14px;
+  box-shadow: 0 16px 32px rgba(28, 28, 24, 0.16);
+  padding: 0.85rem;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.nataj-date-popover-actions {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.nataj-date-popover-actions .btn-primary,
+.nataj-date-popover-actions .btn-secondary {
+  flex: 1;
+  width: auto;
+  padding: 0.42rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.nataj-cat-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid #dfd8ca;
+  background-color: #fdf9f3;
+  color: #1c1c18;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-cat-edit-btn:hover {
+  border-color: #465f48;
+  background-color: #f4efe6;
+}
+
+.nataj-cat-trash-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 0;
+  background-color: #d94c45;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.nataj-cat-trash-btn:hover:not(:disabled) {
+  background-color: #b83730;
+}
+
+.nataj-cat-trash-btn.is-restore {
+  background-color: #55674d;
+}
+
+/* Admin Reports KPI Cards & Beige Filter Strip */
+.nataj-reports-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.nataj-kpi-card.nataj-kpi-pink {
+  background-color: #f7ece9;
+  border-color: #ead5d0;
+}
+
+.nataj-kpi-card.nataj-kpi-amber {
+  background-color: #f9f0df;
+  border-color: #ecdcb9;
+}
+
+.nataj-kpi-corner-icon.pink {
+  background-color: rgba(255, 255, 255, 0.72);
+  color: #a94942;
+}
+
+.nataj-kpi-corner-icon.amber {
+  background-color: rgba(255, 255, 255, 0.75);
+  color: #b37322;
+}
+
+.nataj-reports-beige-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.4fr) minmax(145px, 0.8fr) minmax(150px, 0.85fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* Admin Seasonal Campaigns Toolbar & Table */
+.nataj-campaigns-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(220px, 1fr) minmax(150px, auto) auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.nataj-big-plus-inline {
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.nataj-campaign-swatches {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.nataj-swatch-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 1px solid #d2cab8;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.nataj-camp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.28rem 0.85rem;
+  border-radius: 9999px;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.nataj-camp-status-pill.is-active {
+  background-color: #e2ede0;
+  color: #2f4627;
+}
+
+.nataj-camp-status-pill.is-scheduled {
+  background-color: #e3edf7;
+  color: #245787;
+}
+
+.nataj-camp-status-pill.is-ended,
+.nataj-camp-status-pill.is-paused {
+  background-color: #ecebe7;
+  color: #555950;
+}
+
+.nataj-camp-actions-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  flex-wrap: nowrap;
+}
+
+.nataj-camp-stop-btn,
+.nataj-camp-activate-btn,
+.nataj-camp-edit-btn,
+.nataj-camp-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.34rem 0.72rem;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.nataj-camp-stop-btn {
+  border: 0;
+  background-color: #e0534d;
+  color: #ffffff;
+}
+
+.nataj-camp-stop-btn:hover:not(:disabled) {
+  background-color: #c73f39;
+}
+
+.nataj-camp-activate-btn {
+  border: 1px solid #c5d6bd;
+  background-color: #e4ede0;
+  color: #2f4627;
+}
+
+.nataj-camp-activate-btn:hover:not(:disabled) {
+  background-color: #d6e4cf;
+}
+
+.nataj-camp-edit-btn {
+  border: 1px solid #d9d1c0;
+  background-color: #f7f3eb;
+  color: #1c1c18;
+}
+
+.nataj-camp-edit-btn:hover {
+  border-color: #465f48;
+  background-color: #efe9dc;
+}
+
+.nataj-camp-delete-btn {
+  border: 1px solid #dfd5c5;
+  background-color: #f7f3eb;
+  color: #c93730;
+}
+
+.nataj-camp-delete-btn:hover:not(:disabled) {
+  border-color: #c93730;
+  background-color: #fdeeee;
+}
+
+/* Admin Add / Edit Seasonal Campaign Form */
+.nataj-camp-back-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.nataj-camp-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #444840;
+  font-weight: 700;
+  font-size: 0.94rem;
+  text-decoration: none;
+}
+
+.nataj-camp-back-link:hover {
+  color: #3e4f37;
+}
+
+.nataj-camp-form-card {
+  background-color: #f9f6ef;
+  border: 1px solid #e2dac9;
+  border-radius: 20px;
+  padding: 1.5rem 1.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  box-shadow: 0 4px 16px rgba(45, 53, 45, 0.05);
+}
+
+.nataj-camp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.nataj-camp-section + .nataj-camp-section {
+  padding-top: 1.1rem;
+  border-top: 1px solid #e6dfd1;
+}
+
+.nataj-camp-section-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-camp-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.nataj-camp-4col {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.nataj-camp-dropzone {
+  width: 100%;
+  min-height: 112px;
+  border-radius: 14px;
+  border: 1.8px dashed #cfc7b6;
+  background-color: #f7f3ea;
+  color: #1c1c18;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.nataj-camp-dropzone:hover {
+  border-color: #465f48;
+  background-color: #efe9dc;
+}
+
+.nataj-camp-dropzone strong {
+  font-size: 0.95rem;
+  color: #1c1c18;
+}
+
+.nataj-camp-dropzone span {
+  font-size: 0.82rem;
+  color: #5b6054;
+  font-weight: 600;
+}
+
+.nataj-camp-color-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid #d9d0be;
+  background-color: #ffffff;
+  cursor: pointer;
+}
+
+.nataj-camp-color-swatch-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #5b6054;
+}
+
+.nataj-camp-color-swatch-wrap input[type='color'] {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #d5cebe;
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.nataj-camp-hex-text {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #1c1c18;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.nataj-camp-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.nataj-camp-toggle-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.nataj-camp-toggle-note {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #5b6054;
+}
+
+.nataj-camp-submit-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nataj-camp-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 105px;
+  padding: 0.65rem 1.3rem;
+  border-radius: 12px;
+  border: 1px solid #d8d0bf;
+  background-color: #f3eee3;
+  color: #1c1c18;
+  font-weight: 800;
+  font-size: 0.95rem;
+  text-decoration: none;
+}
+
+.nataj-camp-cancel-btn:hover {
+  background-color: #e8e0cf;
+}
+
+.nataj-camp-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 170px;
+  padding: 0.68rem 1.45rem;
+  border-radius: 12px;
+  border: 0;
+  background-color: #465f48;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.nataj-camp-save-btn:hover:not(:disabled) {
+  background-color: #384d3a;
+}
+
 @media (max-width: 900px) {
+  .nataj-admin-cat-toolbar,
+  .nataj-reports-kpi-grid,
+  .nataj-reports-beige-filters,
+  .nataj-campaigns-toolbar,
+  .nataj-camp-2col,
+  .nataj-camp-4col {
+    grid-template-columns: 1fr;
+  }
+
   .nataj-admin-shell {
     flex-direction: column;
   }

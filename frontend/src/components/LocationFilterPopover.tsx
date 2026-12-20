@@ -11,6 +11,7 @@ type LocationFilterPopoverProps = {
   governorateName?: string;
   districtId?: number;
   districtName?: string;
+  align?: 'start' | 'end';
   onChange: (next: {
     governorateId?: number;
     governorateName?: string;
@@ -24,6 +25,7 @@ export function LocationFilterPopover({
   governorateName,
   districtId,
   districtName,
+  align = 'start',
   onChange,
 }: LocationFilterPopoverProps) {
   const [open, setOpen] = useState(false);
@@ -66,7 +68,7 @@ export function LocationFilterPopover({
         <div
           role="dialog"
           aria-label="اختيار المحافظة والمديرية"
-          className="nataj-filter-popover"
+          className={`nataj-filter-popover${align === 'end' ? ' is-align-end' : ''}`}
         >
           <div className="nataj-popover-header">
             <span className="nataj-popover-title">اختيار المحافظة والمديرية</span>
@@ -82,10 +84,10 @@ export function LocationFilterPopover({
 
           <div className="nataj-popover-step">
             <span className="nataj-popover-step-label">1. اختر المحافظة</span>
-            <div className="nataj-popover-chips">
+            <div className="nataj-popover-vertical-list">
               <button
                 type="button"
-                className={`nataj-choice-chip${!governorateId ? ' is-selected' : ''}`}
+                className={`nataj-choice-chip is-vertical${!governorateId ? ' is-selected' : ''}`}
                 onClick={() => {
                   onChange({});
                   setOpen(false);
@@ -99,7 +101,7 @@ export function LocationFilterPopover({
                   <button
                     key={gov.id}
                     type="button"
-                    className={`nataj-choice-chip${selected ? ' is-selected' : ''}`}
+                    className={`nataj-choice-chip is-vertical${selected ? ' is-selected' : ''}`}
                     onClick={() => {
                       onChange({
                         governorateId: gov.id,
@@ -117,10 +119,10 @@ export function LocationFilterPopover({
           {governorateId ? (
             <div className="nataj-popover-step nataj-popover-divider-top">
               <span className="nataj-popover-step-label">2. اختر المديرية</span>
-              <div className="nataj-popover-chips">
+              <div className="nataj-popover-vertical-list">
                 <button
                   type="button"
-                  className={`nataj-choice-chip${!districtId ? ' is-selected' : ''}`}
+                  className={`nataj-choice-chip is-vertical${!districtId ? ' is-selected' : ''}`}
                   onClick={() => {
                     onChange({
                       governorateId,
@@ -137,7 +139,7 @@ export function LocationFilterPopover({
                     <button
                       key={dist.id}
                       type="button"
-                      className={`nataj-choice-chip${selected ? ' is-selected' : ''}`}
+                      className={`nataj-choice-chip is-vertical${selected ? ' is-selected' : ''}`}
                       onClick={() => {
                         onChange({
                           governorateId,

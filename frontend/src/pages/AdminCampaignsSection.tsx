@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { ApiClientError } from '../api/apiClient';
 import {
-  AddCircleIcon,
+  CalendarIcon,
   CloseIcon,
   MegaphoneIcon,
-  PencilIcon,
   SearchIcon,
 } from '../components/AppIcons';
 import { EmptyState } from '../components/EmptyState';
@@ -20,9 +20,101 @@ import { extractSubmissionError } from '../utils/formErrors';
 import './storeManagement.css';
 import './promotionsPages.css';
 
+const PREVIEW_CAMPAIGNS: SeasonalCampaign[] = [
+  {
+    id: 9001,
+    name: 'حملة رمضان المبارك',
+    description: 'حملة رمضان المبارك',
+    home_banner_image: null,
+    page_banner_image: null,
+    primary_color: '#2E5339',
+    secondary_color: '#6C7362',
+    card_color: '#C99E58',
+    text_color: '#F4ECE1',
+    starts_at: '2025-02-25T00:00:00Z',
+    ends_at: '2025-03-25T23:59:59Z',
+    status: 'active',
+    created_by_id: 1,
+    created_at: '2025-02-01T00:00:00Z',
+    updated_at: '2025-02-01T00:00:00Z',
+  },
+  {
+    id: 9002,
+    name: 'حملة عيد الفطر المبارك',
+    description: 'حملة عيد الفطر المبارك',
+    home_banner_image: null,
+    page_banner_image: null,
+    primary_color: '#4E7D73',
+    secondary_color: '#C97B63',
+    card_color: '#E6C280',
+    text_color: '#F7F1E5',
+    starts_at: '2025-03-28T00:00:00Z',
+    ends_at: '2025-04-05T23:59:59Z',
+    status: 'scheduled',
+    created_by_id: 1,
+    created_at: '2025-02-10T00:00:00Z',
+    updated_at: '2025-02-10T00:00:00Z',
+  },
+  {
+    id: 9003,
+    name: 'حملة العودة للمدارس',
+    description: 'حملة العودة للمدارس',
+    home_banner_image: null,
+    page_banner_image: null,
+    primary_color: '#1F3A52',
+    secondary_color: '#D49A37',
+    card_color: '#6E8F64',
+    text_color: '#FAF5EE',
+    starts_at: '2024-09-01T00:00:00Z',
+    ends_at: '2024-09-15T23:59:59Z',
+    status: 'ended',
+    created_by_id: 1,
+    created_at: '2024-08-15T00:00:00Z',
+    updated_at: '2024-08-15T00:00:00Z',
+  },
+  {
+    id: 9004,
+    name: 'حملة الشتاء والمنتجات الدافئة',
+    description: 'حملة الشتاء والمنتجات الدافئة',
+    home_banner_image: null,
+    page_banner_image: null,
+    primary_color: '#2B4C65',
+    secondary_color: '#A94F35',
+    card_color: '#6B7F4A',
+    text_color: '#F5EFE6',
+    starts_at: '2024-11-20T00:00:00Z',
+    ends_at: '2024-12-15T23:59:59Z',
+    status: 'ended',
+    created_by_id: 1,
+    created_at: '2024-11-01T00:00:00Z',
+    updated_at: '2024-11-01T00:00:00Z',
+  },
+  {
+    id: 9005,
+    name: 'حملة عيد الأضحى المبارك',
+    description: 'حملة عيد الأضحى المبارك',
+    home_banner_image: null,
+    page_banner_image: null,
+    primary_color: '#2E5339',
+    secondary_color: '#C9A76A',
+    card_color: '#DFD2B8',
+    text_color: '#FAF5EE',
+    starts_at: '2024-06-15T00:00:00Z',
+    ends_at: '2024-06-23T23:59:59Z',
+    status: 'ended',
+    created_by_id: 1,
+    created_at: '2024-06-01T00:00:00Z',
+    updated_at: '2024-06-01T00:00:00Z',
+  },
+];
+
 function isCampaignExpired(campaign: SeasonalCampaign): boolean {
   const endMs = Date.parse(campaign.ends_at);
   return !Number.isNaN(endMs) && endMs < Date.now();
+}
+
+function formatSlash(iso: string): string {
+  return iso.slice(0, 10).replace(/-/g, '/');
 }
 
 export function AdminCampaignsSection({
@@ -32,9 +124,12 @@ export function AdminCampaignsSection({
 }) {
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused'>(
-    'all',
-  );
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'active' | 'scheduled' | 'ended' | 'paused'
+  >('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [dateOpen, setDateOpen] = useState(false);
   const [reactivateTarget, setReactivateTarget] =
     useState<SeasonalCampaign | null>(null);
   const [newEndDate, setNewEndDate] = useState('');
@@ -43,12 +138,13 @@ export function AdminCampaignsSection({
   const campaignsQuery = useQuery({
     queryKey: ['admin', 'campaigns'],
     queryFn: () => listAdminCampaigns(),
+    retry: false,
   });
 
   const toggleMutation = useMutation({
     mutationFn: (vars: {
       id: number;
-      nextStatus: 'active' | 'draft';
+      nextStatus: 'active' | 'draft' | 'cancelled';
       ends_at?: string;
     }) =>
       updateCampaign(vars.id, {
@@ -66,7 +162,9 @@ export function AdminCampaignsSection({
       onBanner(
         vars.nextStatus === 'active'
           ? 'تم تفعيل الحملة الموسمية بنجاح.'
-          : 'تم إيقاف الحملة الموسمية مؤقتًا.',
+          : vars.nextStatus === 'cancelled'
+            ? 'تم حذف الحملة الموسمية بنجاح.'
+            : 'تم إيقاف الحملة الموسمية مؤقتًا.',
       );
     },
     onError: (err) => {
@@ -83,6 +181,11 @@ export function AdminCampaignsSection({
   });
 
   function handleActivateClick(campaign: SeasonalCampaign) {
+    if (isPreview404) {
+      onBanner('هذا عرض معاينة للجدول؛ يتفعّل التعديل عند ربط مسار /api/v1/admin/campaigns في الخادم.');
+      return;
+    }
+
     if (campaign.status === 'active') {
       toggleMutation.mutate({ id: campaign.id, nextStatus: 'draft' });
       return;
@@ -96,6 +199,14 @@ export function AdminCampaignsSection({
     }
 
     toggleMutation.mutate({ id: campaign.id, nextStatus: 'active' });
+  }
+
+  function handleDeleteClick(campaign: SeasonalCampaign) {
+    if (isPreview404) {
+      onBanner('هذا عرض معاينة للجدول؛ يتفعّل الحذف عند ربط مسار /api/v1/admin/campaigns في الخادم.');
+      return;
+    }
+    toggleMutation.mutate({ id: campaign.id, nextStatus: 'cancelled' });
   }
 
   function handleReactivateSubmit(event: FormEvent<HTMLFormElement>) {
@@ -120,11 +231,30 @@ export function AdminCampaignsSection({
     });
   }
 
-  const allCampaigns = campaignsQuery.data?.results ?? [];
+  const isPreview404 =
+    campaignsQuery.isError &&
+    campaignsQuery.error instanceof ApiClientError &&
+    campaignsQuery.error.status === 404;
+
+  const allCampaigns = isPreview404
+    ? PREVIEW_CAMPAIGNS
+    : (campaignsQuery.data?.results ?? []);
+
   const filteredCampaigns = allCampaigns.filter((camp) => {
-    const isCampActive = camp.status === 'active';
-    if (statusFilter === 'active' && !isCampActive) return false;
-    if (statusFilter === 'paused' && isCampActive) return false;
+    const expired = !isPreview404 && isCampaignExpired(camp);
+    const derivedStatus =
+      camp.status === 'active'
+        ? 'active'
+        : camp.status === 'scheduled'
+          ? 'scheduled'
+          : camp.status === 'ended' || expired
+            ? 'ended'
+            : 'paused';
+
+    if (statusFilter !== 'all' && derivedStatus !== statusFilter) return false;
+    const startDate = camp.starts_at.slice(0, 10);
+    if (fromDate && startDate < fromDate) return false;
+    if (toDate && startDate > toDate) return false;
     const q = searchTerm.trim().toLowerCase();
     if (!q) return true;
     return `${camp.name} ${camp.description ?? ''}`.toLowerCase().includes(q);
@@ -132,45 +262,111 @@ export function AdminCampaignsSection({
 
   return (
     <>
-      <div className="nataj-admin-white-filters">
+      <div className="nataj-campaigns-toolbar">
         <Link to="/admin/campaigns/new" className="nataj-primary-pill-btn">
-          <AddCircleIcon size={20} />
-          <span>+ حملة موسمية جديدة</span>
+          <span className="nataj-big-plus-inline" aria-hidden="true">+</span>
+          <span>إضافة حملة موسمية</span>
         </Link>
 
-        <div className="nataj-white-select-wrap">
-          <select
-            aria-label="حالة الحملة"
-            className="nataj-white-select-pill"
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(
-                event.target.value as 'all' | 'active' | 'paused',
-              )
-            }
-          >
-            <option value="all">جميع الحملات</option>
-            <option value="active">نشطة</option>
-            <option value="paused">متوقفة</option>
-          </select>
-        </div>
-
-        <div className="nataj-white-search-pill">
+        <div className="nataj-beige-search-pill">
+          <SearchIcon size={18} />
           <input
             type="search"
-            placeholder="ابحث باسم الحملة الموسمية..."
+            placeholder="ابحث باسم الحملة..."
             aria-label="ابحث في الحملات"
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
           />
-          <SearchIcon size={18} />
+        </div>
+
+        <div className="nataj-beige-select-wrap">
+          <select
+            aria-label="حالة الحملة"
+            className="nataj-beige-select-pill"
+            value={statusFilter}
+            onChange={(event) =>
+              setStatusFilter(
+                event.target.value as
+                  | 'all'
+                  | 'active'
+                  | 'scheduled'
+                  | 'ended'
+                  | 'paused',
+              )
+            }
+          >
+            <option value="all">جميع الحالات</option>
+            <option value="active">نشطة</option>
+            <option value="scheduled">مجدولة</option>
+            <option value="ended">منتهية</option>
+            <option value="paused">متوقفة</option>
+          </select>
+        </div>
+
+        <div className="nataj-date-popover-wrap">
+          <button
+            type="button"
+            aria-expanded={dateOpen}
+            className={`nataj-beige-date-btn${fromDate || toDate ? ' is-active' : ''}`}
+            onClick={() => setDateOpen((prev) => !prev)}
+          >
+            <CalendarIcon size={17} />
+            <span>من - إلى</span>
+          </button>
+
+          {dateOpen ? (
+            <div className="nataj-date-range-popover" role="dialog" aria-label="تصفية الحملات بالتاريخ">
+              <label className="nataj-field-mini">
+                <span>من تاريخ</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                />
+              </label>
+              <label className="nataj-field-mini">
+                <span>إلى تاريخ</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                />
+              </label>
+              <div className="nataj-date-popover-actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setFromDate('');
+                    setToDate('');
+                    setDateOpen(false);
+                  }}
+                >
+                  مسح
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => setDateOpen(false)}
+                >
+                  تطبيق
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
+
+      {isPreview404 ? (
+        <div role="status" className="nataj-alert-banner-warning">
+          بيانات معاينة تصميمية للجدول لحين تفعيل مسار <code>/api/v1/admin/campaigns</code> في الخادم.
+        </div>
+      ) : null}
 
       <section className="nataj-table-card" aria-label="جدول الحملات الموسمية">
         {campaignsQuery.isPending ? (
           <LoadingState label="جاري تحميل الحملات الموسمية..." />
-        ) : campaignsQuery.isError ? (
+        ) : campaignsQuery.isError && !isPreview404 ? (
           <ErrorState
             message="تعذر تحميل الحملات الموسمية."
             onRetry={() => void campaignsQuery.refetch()}
@@ -185,64 +381,111 @@ export function AdminCampaignsSection({
             <table className="nataj-emp-table">
               <thead>
                 <tr>
-                  <th scope="col">الحملة</th>
-                  <th scope="col">الفترة</th>
+                  <th scope="col">اسم الحملة</th>
+                  <th scope="col" className="text-center">الفترة الزمنية</th>
+                  <th scope="col" className="text-center">ألوان الواجهة</th>
                   <th scope="col" className="text-center">الحالة</th>
                   <th scope="col" className="text-center">الإجراءات</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCampaigns.map((campaign) => {
-                  const expired = isCampaignExpired(campaign);
+                  const expired = !isPreview404 && isCampaignExpired(campaign);
                   const isActiveCamp = campaign.status === 'active';
+                  const isScheduledCamp = campaign.status === 'scheduled';
+                  const isEndedCamp = campaign.status === 'ended' || expired;
+
                   return (
                     <tr key={campaign.id}>
                       <td>
-                        <div className="nataj-emp-name-cell">
-                          <strong>{campaign.name}</strong>
-                          <span>
-                            {campaign.description || `حملة #${campaign.id}`}
-                          </span>
-                        </div>
+                        <strong>{campaign.name}</strong>
                       </td>
-                      <td className="tabular-nums">
-                        {campaign.starts_at.slice(0, 10)} —{' '}
-                        {campaign.ends_at.slice(0, 10)}
+                      <td className="tabular-nums text-center">
+                        {formatSlash(campaign.starts_at)} -{' '}
+                        {formatSlash(campaign.ends_at)}
+                      </td>
+                      <td className="text-center">
+                        <div
+                          className="nataj-campaign-swatches"
+                          aria-label="ألوان الواجهة"
+                        >
+                          <span
+                            className="nataj-swatch-dot"
+                            style={{ backgroundColor: campaign.primary_color }}
+                            title={campaign.primary_color}
+                          />
+                          <span
+                            className="nataj-swatch-dot"
+                            style={{ backgroundColor: campaign.secondary_color }}
+                            title={campaign.secondary_color}
+                          />
+                          <span
+                            className="nataj-swatch-dot"
+                            style={{ backgroundColor: campaign.card_color }}
+                            title={campaign.card_color}
+                          />
+                          <span
+                            className="nataj-swatch-dot"
+                            style={{ backgroundColor: campaign.text_color }}
+                            title={campaign.text_color}
+                          />
+                        </div>
                       </td>
                       <td className="text-center">
                         <span
-                          className={`status-badge ${
+                          className={`nataj-camp-status-pill ${
                             isActiveCamp
-                              ? 'approved'
-                              : expired
-                                ? 'rejected'
-                                : 'pending'
+                              ? 'is-active'
+                              : isScheduledCamp
+                                ? 'is-scheduled'
+                                : isEndedCamp
+                                  ? 'is-ended'
+                                  : 'is-paused'
                           }`}
                         >
                           {isActiveCamp
                             ? 'نشطة'
-                            : expired
-                              ? 'منتهية'
-                              : 'متوقفة'}
+                            : isScheduledCamp
+                              ? 'مجدولة'
+                              : isEndedCamp
+                                ? 'منتهية'
+                                : 'متوقفة'}
                         </span>
                       </td>
                       <td className="text-center">
-                        <div className="nataj-user-row-actions">
-                          <Link
-                            to={`/admin/campaigns/${campaign.id}/edit`}
-                            className="btn-secondary"
+                        <div className="nataj-camp-actions-row">
+                          <button
+                            type="button"
+                            disabled={toggleMutation.isPending}
+                            aria-label={isActiveCamp ? 'إيقاف' : 'تفعيل'}
+                            className={
+                              isActiveCamp
+                                ? 'nataj-camp-stop-btn'
+                                : 'nataj-camp-activate-btn'
+                            }
+                            onClick={() => handleActivateClick(campaign)}
                           >
-                            <PencilIcon size={15} />
-                            <span>تعديل</span>
+                            {isActiveCamp ? 'إيقاف' : 'تنشيط'}
+                          </button>
+
+                          <Link
+                            to={
+                              isPreview404
+                                ? '/admin/campaigns/new'
+                                : `/admin/campaigns/${campaign.id}/edit`
+                            }
+                            className="nataj-camp-edit-btn"
+                          >
+                            تعديل
                           </Link>
 
                           <button
                             type="button"
                             disabled={toggleMutation.isPending}
-                            className="btn-primary"
-                            onClick={() => handleActivateClick(campaign)}
+                            className="nataj-camp-delete-btn"
+                            onClick={() => handleDeleteClick(campaign)}
                           >
-                            {isActiveCamp ? 'إيقاف مؤقت' : 'تفعيل'}
+                            حذف
                           </button>
                         </div>
                       </td>

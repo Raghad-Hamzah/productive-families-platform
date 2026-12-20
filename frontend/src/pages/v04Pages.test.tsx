@@ -163,7 +163,11 @@ describe('v0.4 Interactions, Promotions, Store Upgrades & Admin Moderation UI', 
 
     renderApp('/favorites');
     expect(await screen.findByText('ورق عنب بالزيت')).toBeTruthy();
-    expect(screen.getByText(/تسجيل الدخول للمزامنة/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /مفضلتك محفوظة على هذا الجهاز مؤقتًا — سجّل دخولك لمزامنتها/,
+      ),
+    ).toBeTruthy();
 
     cleanup();
     const { container } = renderApp('/campaign');
@@ -267,7 +271,7 @@ describe('v0.4 Interactions, Promotions, Store Upgrades & Admin Moderation UI', 
     fireEvent.change(screen.getByLabelText('أضف تعليقك'), {
       target: { value: 'تعليق تجريبي' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'نشر التعليق' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
     expect(
       await screen.findByText('تم حظرك من التفاعل مع هذا المتجر.'),
     ).toBeTruthy();
@@ -430,5 +434,72 @@ describe('v0.4 Interactions, Promotions, Store Upgrades & Admin Moderation UI', 
       );
       expect(leaveCall).toBeTruthy();
     });
+  });
+
+  it('يعرض صفحة /offers بالترويسة الوردية وفلاتر الكل والمحافظة والمديرية بدون العملات', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/v1/locations/governorates')) {
+        return jsonResponse([{ id: 1, name: 'إب' }]);
+      }
+      if (url.includes('/api/v1/offers')) {
+        return jsonResponse({ count: 0, results: [] });
+      }
+      return jsonResponse({ count: 0, results: [] });
+    });
+
+    renderApp('/offers');
+
+    expect(
+      await screen.findByRole('heading', { name: 'العروض الخاصة' }),
+    ).toBeTruthy();
+    expect(screen.getByText('فرصتك للتسوق بأفضل الأسعار')).toBeTruthy();
+    expect(screen.getByPlaceholderText('ابحث عن عرض...')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'الكل' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'المحافظة' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'المديرية' })).toBeTruthy();
+    expect(screen.queryByText('جميع العملات')).toBeNull();
+  });
+
+  it('يعرض إدارة عروض المتجر ونموذج إضافة عرض بتصميم نتاج', async () => {
+    tokenStorage.setAccess('acc-merchant');
+    tokenStorage.setRefresh('ref-merchant');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/v1/auth/me')) {
+        return jsonResponse({
+          ...SAMPLE_MEMBER_PROFILE,
+          owned_store_ids: [4],
+        });
+      }
+      if (url.includes('/api/v1/offers/my')) {
+        return jsonResponse({ count: 0, results: [] });
+      }
+      if (url.includes('/api/v1/campaigns/active')) {
+        return jsonResponse({ detail: 'Not found' }, 404);
+      }
+      if (url.includes('/api/v1/products/my')) {
+        return jsonResponse({ count: 0, results: [] });
+      }
+      return jsonResponse({ count: 0, results: [] });
+    });
+
+    renderApp('/store/4/offers');
+    expect(await screen.findByRole('tab', { name: 'الكل' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'مسودة' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'منتهية' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'مفعلة' })).toBeTruthy();
+
+    cleanup();
+    renderApp('/store/4/offers/new');
+    expect(
+      await screen.findByRole('heading', { name: 'إضافة عرض جديد' }),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('اختر منتج من المتجر')).toBeTruthy();
+    expect(screen.getByPlaceholderText('عرض خاص على المعجنات')).toBeTruthy();
+    expect(screen.getByPlaceholderText('خصم مميز لفترة محدودة')).toBeTruthy();
+    expect(screen.getByText('إضافة لمنتجات رمضان')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'حفظ العرض' })).toBeTruthy();
   });
 });

@@ -28,6 +28,11 @@ export function PublicLayout() {
   );
 
   const isHome = location.pathname === '/';
+  const isWideSubpage =
+    location.pathname.startsWith('/products') ||
+    location.pathname.startsWith('/offers') ||
+    location.pathname.startsWith('/favorites') ||
+    location.pathname.startsWith('/campaign');
   const isMerchant = Boolean(user && user.ownedStoreIds.length > 0);
   const hasStoreAccess = Boolean(
     user && (user.ownedStoreIds.length > 0 || user.employeeStores.length > 0),
@@ -214,7 +219,13 @@ export function PublicLayout() {
       </header>
 
       <main
-        className={`app-content${isHome ? ' home-app-content' : ' nataj-page-content'}${showGuestEntryGate ? ' is-blurred-under-modal' : ''}`}
+        className={`app-content${
+          isHome
+            ? ' home-app-content'
+            : isWideSubpage
+              ? ' nataj-page-content is-wide-subpage'
+              : ' nataj-page-content'
+        }${showGuestEntryGate ? ' is-blurred-under-modal' : ''}`}
       >
         <Outlet />
       </main>

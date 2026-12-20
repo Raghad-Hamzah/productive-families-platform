@@ -1,11 +1,22 @@
-import { useState, type FormEvent } from 'react';
+import {
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CheckIcon, MegaphoneIcon, TagIcon } from '../components/AppIcons';
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CloseIcon,
+  SearchIcon,
+} from '../components/AppIcons';
 import { BackButton } from '../components/BackButton';
 import { BotanicalCornerDecor } from '../components/BotanicalDecor';
-import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { RamadanCampaignBand } from '../components/RamadanCampaignBand';
+import { productImageUploadSchema } from '../schemas/catalogSchemas';
 import { offerFormSchema } from '../schemas/promotionsSchemas';
 import { formatCurrencyArabic, listMyProducts } from '../services/catalogService';
 import {
@@ -16,6 +27,7 @@ import {
   removeProductFromActiveCampaign,
   updateOffer,
 } from '../services/promotionsService';
+import type { OfferStatus } from '../types/promotions';
 import {
   extractSubmissionError,
   mapZodErrorToFieldErrors,
@@ -23,6 +35,28 @@ import {
 } from '../utils/formErrors';
 import './catalogPages.css';
 import './promotionsPages.css';
+
+type PreviewImage = {
+  localId: string;
+  previewUrl: string;
+  isPrimary: boolean;
+  name: string;
+};
+
+function GiftHeaderIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="4" y="10" width="16" height="10" rx="2" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M3 7.5H21V10H3V7.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M12 7.5V20" stroke="currentColor" strokeWidth="1.7" />
+      <path
+        d="M12 7.5C9.5 7.5 8 6.2 8 4.8C8 3.6 9.1 3 10.2 3.4C11.2 3.8 11.8 5.4 12 7.5ZM12 7.5C14.5 7.5 16 6.2 16 4.8C16 3.6 14.9 3 13.8 3.4C12.8 3.8 12.2 5.4 12 7.5Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+    </svg>
+  );
+}
 
 function toDateInputValue(iso: string | undefined): string {
   if (!iso) {
@@ -39,6 +73,12 @@ function toIsoEndOfDay(dateStr: string): string {
   return dateStr.includes('T') ? dateStr : `${dateStr}T23:59:59Z`;
 }
 
+function getDefaultDateOffset(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return d.toISOString().slice(0, 10);
+}
+
 export function StoreOfferFormPage() {
   const { storeId, offerId } = useParams();
   const activeStoreId = Number(storeId);
@@ -46,6 +86,7 @@ export function StoreOfferFormPage() {
   const isEditing = Boolean(editingOfferId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const [draftProductId, setDraftProductId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState<string | null>(null);
@@ -54,7 +95,10 @@ export function StoreOfferFormPage() {
   const [draftStartsAt, setDraftStartsAt] = useState<string | null>(null);
   const [draftEndsAt, setDraftEndsAt] = useState<string | null>(null);
   const [draftDescription, setDraftDescription] = useState<string | null>(null);
+  const [draftStatus, setDraftStatus] = useState<OfferStatus | null>(null);
+  const [previewImages, setPreviewImages] = useState<PreviewImage[]>([]);
   const [joinActiveCampaign, setJoinActiveCampaign] = useState(false);
+  const [campaignQuantity, setCampaignQuantity] = useState('');
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -94,6 +138,7 @@ export function StoreOfferFormPage() {
     selectedProduct?.price ?? existingOffer?.original_price ?? '';
   const currency =
     selectedProduct?.currency ?? existingOffer?.currency ?? 'YER';
+  const currencyLabel = formatCurrencyArabic(currency);
   const offerTitle =
     draftTitle ??
     existingOffer?.title ??
@@ -104,11 +149,50 @@ export function StoreOfferFormPage() {
     draftQuantityLimit ??
     (existingOffer?.quantity_limit ? String(existingOffer.quantity_limit) : '');
   const startsAt =
-    draftStartsAt ?? toDateInputValue(existingOffer?.starts_at);
+    draftStartsAt ??
+    (existingOffer ? toDateInputValue(existingOffer.starts_at) : getDefaultDateOffset(0));
   const endsAt =
-    draftEndsAt ?? toDateInputValue(existingOffer?.ends_at);
+    draftEndsAt ??
+    (existingOffer ? toDateInputValue(existingOffer.ends_at) : getDefaultDateOffset(7));
   const description =
     draftDescription ?? existingOffer?.description ?? '';
+  const offerStatus = draftStatus ?? existingOffer?.status ?? 'active';
+
+  function handleSelectPreviewImages(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (files.length === 0) {
+      return;
+    }
+
+    const nextItems: PreviewImage[] = [];
+    for (const file of files) {
+      const check = productImageUploadSchema.safeParse({ image: file });
+      if (!check.success) {
+        const errors = mapZodErrorToFieldErrors(check.error);
+        setSubmitError(errors.image ?? 'تعذر قبول إحدى الصور المختارة.');
+        continue;
+      }
+      const hasPrimary =
+        previewImages.some((item) => item.isPrimary) ||
+        nextItems.some((item) => item.isPrimary) ||
+        Boolean(selectedProduct?.primary_image);
+      nextItems.push({
+        localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name: file.name,
+        previewUrl:
+          typeof URL.createObjectURL === 'function'
+            ? URL.createObjectURL(file)
+            : '',
+        isPrimary: !hasPrimary,
+      });
+    }
+
+    if (nextItems.length > 0) {
+      setSubmitError(null);
+      setPreviewImages((prev) => [...prev, ...nextItems]);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,6 +213,7 @@ export function StoreOfferFormPage() {
       starts_at: startsAt ? toIsoStartOfDay(startsAt) : '',
       ends_at: endsAt ? toIsoEndOfDay(endsAt) : '',
       description: description.trim() || undefined,
+      status: offerStatus,
     });
 
     if (!parsed.success) {
@@ -148,6 +233,7 @@ export function StoreOfferFormPage() {
           starts_at: parsed.data.starts_at,
           ends_at: parsed.data.ends_at,
           description: parsed.data.description,
+          status: parsed.data.status,
         });
       } else {
         await createOffer({
@@ -160,6 +246,7 @@ export function StoreOfferFormPage() {
           starts_at: parsed.data.starts_at,
           ends_at: parsed.data.ends_at,
           description: parsed.data.description,
+          status: parsed.data.status,
         });
       }
 
@@ -197,210 +284,333 @@ export function StoreOfferFormPage() {
     );
   }
 
+  const campaignTitle = activeCampaignQuery.data?.name
+    ? `إضافة لمنتجات ${activeCampaignQuery.data.name}`
+    : 'إضافة لمنتجات رمضان';
+  const isStatusActive = offerStatus === 'active';
+
   return (
     <div className="nataj-subpage-shell">
       <BotanicalCornerDecor />
 
       <main className="nataj-subpage-container">
-        <div className="nataj-pdp-header">
-          <div className="nataj-product-card-meta">
-            <TagIcon size={24} />
+        <header className="nataj-pf-page-header">
+          <div className="nataj-of-header-title">
+            <GiftHeaderIcon size={24} />
             <h1>{isEditing ? 'تعديل العرض' : 'إضافة عرض جديد'}</h1>
           </div>
-          <BackButton fallbackTo={`/store/${activeStoreId}/offers`} />
-        </div>
+          <BackButton
+            fallbackTo={`/store/${activeStoreId}/offers`}
+            label="عودة"
+            variant="pill"
+          />
+        </header>
 
-        {storeProducts.length === 0 ? (
-          <div className="nataj-empty-wrap">
-            <EmptyState
-              title="أضف منتجًا قبل إنشاء العرض"
-              description="العروض تُربط بمنتجات متجرك الموجودة مسبقًا. أضف منتجًا أولًا ثم أنشئ العرض عليه."
-            />
-            <div className="nataj-empty-action-row">
-              <Link to={`/store/${activeStoreId}/products/new`} className="btn-primary">
-                إضافة منتج جديد
-              </Link>
-            </div>
+        {submitError ? (
+          <div role="alert" className="nataj-inline-alert-error">
+            {submitError}
           </div>
-        ) : (
-          <form className="nataj-product-form" onSubmit={handleSubmit} noValidate>
-            <div className="nataj-form-section-card">
-              <div className="nataj-form-field">
-                <label htmlFor="offer-product-select">اختر المنتج المشمول بالعرض *</label>
-                <select
-                  id="offer-product-select"
-                  disabled={isEditing}
-                  value={selectedProductIdStr}
-                  onChange={(event) => setDraftProductId(event.target.value)}
+        ) : null}
+
+        <form className="nataj-pf-form-shell" onSubmit={handleSubmit} noValidate>
+          {/* Top beige card */}
+          <section className="nataj-of-top-card">
+            <div className="nataj-of-top-split">
+              <div className="nataj-pf-top-fields">
+                <div className="nataj-pf-field">
+                  <label htmlFor="offer-product-select">اختر منتج من المتجر</label>
+                  <div className="nataj-pf-control-wrap">
+                    <span className="nataj-pf-control-icon" aria-hidden="true">
+                      <SearchIcon size={17} />
+                    </span>
+                    <select
+                      id="offer-product-select"
+                      disabled={isEditing}
+                      className="nataj-pf-select has-icon"
+                      value={selectedProductIdStr}
+                      onChange={(event) => setDraftProductId(event.target.value)}
+                    >
+                      <option value="">
+                        {storeProducts.length === 0
+                          ? 'اختر منتج... (أضف منتجًا أولًا لربطه بالعرض)'
+                          : 'اختر منتج...'}
+                      </option>
+                      {storeProducts.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name} ({item.price} {formatCurrencyArabic(item.currency)})
+                        </option>
+                      ))}
+                    </select>
+                    <span className="nataj-pf-control-chevron" aria-hidden="true">
+                      <ChevronDownIcon size={16} />
+                    </span>
+                  </div>
+                  {fieldErrors.product_id ? (
+                    <span className="nataj-inline-error">{fieldErrors.product_id}</span>
+                  ) : null}
+                </div>
+
+                <div className="nataj-pf-field">
+                  <label htmlFor="offer-title-input">
+                    العنوان <span aria-hidden="true">*</span>
+                  </label>
+                  <input
+                    id="offer-title-input"
+                    type="text"
+                    placeholder="عرض خاص على المعجنات"
+                    className="nataj-pf-input"
+                    value={offerTitle}
+                    onChange={(event) => setDraftTitle(event.target.value)}
+                  />
+                  {fieldErrors.title ? (
+                    <span className="nataj-inline-error">{fieldErrors.title}</span>
+                  ) : null}
+                </div>
+
+                <div className="nataj-pf-field">
+                  <label htmlFor="offer-description">الوصف</label>
+                  <textarea
+                    id="offer-description"
+                    rows={3}
+                    placeholder="خصم مميز لفترة محدودة"
+                    className="nataj-pf-textarea"
+                    value={description}
+                    onChange={(event) => setDraftDescription(event.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="nataj-pf-images-panel">
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="visually-hidden"
+                  onChange={handleSelectPreviewImages}
+                />
+
+                <button
+                  type="button"
+                  className="nataj-pf-upload-btn"
+                  onClick={() => imageInputRef.current?.click()}
                 >
-                  <option value="">-- اختاري المنتج --</option>
-                  {storeProducts.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({item.price} {formatCurrencyArabic(item.currency)})
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors.product_id ? (
-                  <span className="field-error">{fieldErrors.product_id}</span>
+                  <span className="nataj-pf-upload-plus" aria-hidden="true">+</span>
+                  <span>إضافة صورة</span>
+                </button>
+
+                {selectedProduct?.primary_image ? (
+                  <div className="nataj-uploaded-thumb-card">
+                    <img
+                      src={
+                        selectedProduct.primary_thumbnail ||
+                        selectedProduct.primary_image
+                      }
+                      alt={selectedProduct.name}
+                    />
+                    <span className="nataj-thumb-primary-btn is-primary">
+                      الرئيسية ✓
+                    </span>
+                  </div>
                 ) : null}
-              </div>
 
-              <div className="nataj-form-field">
-                <label htmlFor="offer-title-input">عنوان العرض *</label>
-                <input
-                  id="offer-title-input"
-                  type="text"
-                  placeholder="مثال: عرض نهاية الأسبوع"
-                  value={offerTitle}
-                  onChange={(event) => setDraftTitle(event.target.value)}
-                />
-                {fieldErrors.title ? (
-                  <span className="field-error">{fieldErrors.title}</span>
-                ) : null}
+                {previewImages.map((img) => (
+                  <div key={img.localId} className="nataj-uploaded-thumb-card">
+                    <img src={img.previewUrl} alt={img.name} />
+                    <button
+                      type="button"
+                      className="nataj-thumb-remove-btn"
+                      aria-label="إزالة الصورة"
+                      onClick={() =>
+                        setPreviewImages((prev) =>
+                          prev.filter((item) => item.localId !== img.localId),
+                        )
+                      }
+                    >
+                      <CloseIcon size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`nataj-thumb-primary-btn${img.isPrimary ? ' is-primary' : ''}`}
+                      onClick={() =>
+                        setPreviewImages((prev) =>
+                          prev.map((item) => ({
+                            ...item,
+                            isPrimary: item.localId === img.localId,
+                          })),
+                        )
+                      }
+                    >
+                      {img.isPrimary ? 'الرئيسية ✓' : 'تعيين رئيسية'}
+                    </button>
+                  </div>
+                ))}
               </div>
+            </div>
 
-              <div className="nataj-form-field">
-                <label htmlFor="offer-original-price">السعر الأصلي (تلقائي من المنتج)</label>
-                <input
-                  id="offer-original-price"
-                  type="text"
-                  readOnly
-                  value={
-                    originalPrice
-                      ? `${originalPrice} ${formatCurrencyArabic(currency)}`
-                      : 'اختر منتجًا لعرض سعره الأصلي'
-                  }
-                />
-              </div>
-
-              <div className="nataj-product-price-split">
-                <div className="nataj-form-field">
-                  <label htmlFor="offer-discount-price">السعر بعد الخصم *</label>
+            <div className="nataj-of-prices-row">
+              <div className="nataj-pf-field">
+                <label htmlFor="offer-discount-price">
+                  السعر المخفض <span aria-hidden="true">*</span>
+                </label>
+                <div className="nataj-of-price-box">
                   <input
                     id="offer-discount-price"
                     type="number"
                     step="0.01"
                     min="0"
-                    placeholder="مثال: 2200"
+                    placeholder="2,000"
+                    className="nataj-of-price-input"
                     value={discountPrice}
                     onChange={(event) => setDraftDiscountPrice(event.target.value)}
                   />
-                  {fieldErrors.discount_price ? (
-                    <span className="field-error">{fieldErrors.discount_price}</span>
-                  ) : null}
+                  <span className="nataj-of-price-currency">{currencyLabel}</span>
                 </div>
+                {fieldErrors.discount_price ? (
+                  <span className="nataj-inline-error">
+                    {fieldErrors.discount_price}
+                  </span>
+                ) : null}
+              </div>
 
-                <div className="nataj-form-field">
-                  <label htmlFor="offer-quantity-limit">الكمية المخصصة للعرض (اختياري)</label>
+              <div className="nataj-pf-field">
+                <label htmlFor="offer-original-price">السعر الأصلي</label>
+                <div className="nataj-of-price-box is-readonly">
                   <input
-                    id="offer-quantity-limit"
-                    type="number"
-                    min="1"
-                    placeholder="مثال: 15"
-                    value={quantityLimit}
-                    onChange={(event) => setDraftQuantityLimit(event.target.value)}
+                    id="offer-original-price"
+                    type="text"
+                    readOnly
+                    placeholder="2,500"
+                    className="nataj-of-price-input"
+                    value={originalPrice}
                   />
-                  {fieldErrors.quantity_limit ? (
-                    <span className="field-error">{fieldErrors.quantity_limit}</span>
-                  ) : null}
+                  <span className="nataj-of-price-currency">{currencyLabel}</span>
                 </div>
               </div>
 
-              <div className="nataj-product-price-split">
-                <div className="nataj-form-field">
-                  <label htmlFor="offer-starts-at">تاريخ بداية العرض *</label>
-                  <input
-                    id="offer-starts-at"
-                    type="date"
-                    value={startsAt}
-                    onChange={(event) => setDraftStartsAt(event.target.value)}
-                  />
-                  {fieldErrors.starts_at ? (
-                    <span className="field-error">{fieldErrors.starts_at}</span>
-                  ) : null}
-                </div>
-
-                <div className="nataj-form-field">
-                  <label htmlFor="offer-ends-at">تاريخ نهاية العرض *</label>
-                  <input
-                    id="offer-ends-at"
-                    type="date"
-                    value={endsAt}
-                    onChange={(event) => setDraftEndsAt(event.target.value)}
-                  />
-                  {fieldErrors.ends_at ? (
-                    <span className="field-error">{fieldErrors.ends_at}</span>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="nataj-form-field">
-                <label htmlFor="offer-description">وصف مختصر للعرض (اختياري)</label>
-                <textarea
-                  id="offer-description"
-                  rows={3}
-                  value={description}
-                  onChange={(event) => setDraftDescription(event.target.value)}
-                  placeholder="تفاصيل الخصم أو ملاحظات العرض..."
+              <div className="nataj-pf-field">
+                <label htmlFor="offer-quantity-limit">كمية العرض (اختيارية)</label>
+                <input
+                  id="offer-quantity-limit"
+                  type="number"
+                  min="1"
+                  placeholder="50"
+                  className="nataj-pf-input"
+                  value={quantityLimit}
+                  onChange={(event) => setDraftQuantityLimit(event.target.value)}
                 />
+                {fieldErrors.quantity_limit ? (
+                  <span className="nataj-inline-error">
+                    {fieldErrors.quantity_limit}
+                  </span>
+                ) : null}
               </div>
-            </div>
 
-            {activeCampaignQuery.data ? (
-              <div className="nataj-switch-card">
-                <div className="nataj-switch-header">
-                  <div className="nataj-switch-title">
-                    <strong>
-                      <MegaphoneIcon size={18} /> إضافة المنتج إلى الحملة الموسمية الحالية (
-                      {activeCampaignQuery.data.name})
-                    </strong>
-                    <span>
-                      سيظهر المنتج ضمن صفحة الحملة الموسمية النشطة بدون تحديد كمية.
+              <div className="nataj-pf-field">
+                <label htmlFor="offer-status">
+                  الحالة <span aria-hidden="true">*</span>
+                </label>
+                <div
+                  className={`nataj-pf-control-wrap nataj-pf-status-wrap${
+                    isStatusActive ? ' is-active-status' : ''
+                  }`}
+                >
+                  {isStatusActive ? (
+                    <span className="nataj-pf-status-check" aria-hidden="true">
+                      <CheckIcon size={13} />
                     </span>
-                  </div>
-                  <input
-                    type="checkbox"
-                    aria-label={`المشاركة في ${activeCampaignQuery.data.name}`}
-                    checked={joinActiveCampaign}
+                  ) : null}
+                  <select
+                    id="offer-status"
+                    className={`nataj-pf-select${isStatusActive ? ' is-active-status' : ''}`}
+                    value={offerStatus}
                     onChange={(event) =>
-                      setJoinActiveCampaign(event.target.checked)
+                      setDraftStatus(event.target.value as OfferStatus)
                     }
-                  />
+                  >
+                    <option value="active">مفعلة</option>
+                    <option value="draft">مسودة</option>
+                    <option value="expired">منتهية</option>
+                    <option value="cancelled">ملغاة</option>
+                  </select>
+                  <span className="nataj-pf-control-chevron" aria-hidden="true">
+                    <ChevronDownIcon size={16} />
+                  </span>
                 </div>
               </div>
-            ) : null}
-
-            {submitError ? (
-              <div role="alert" className="nataj-inline-alert-error">
-                {submitError}
-              </div>
-            ) : null}
-
-            <div className="nataj-form-submit-row">
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="btn-primary nataj-submit-wide-btn"
-              >
-                <CheckIcon size={20} />
-                <span>
-                  {isSubmitting
-                    ? 'جاري الحفظ...'
-                    : isEditing
-                      ? 'حفظ التعديلات'
-                      : 'نشر العرض'}
-                </span>
-              </button>
-
-              <Link
-                to={`/store/${activeStoreId}/offers`}
-                className="btn-secondary nataj-submit-wide-btn"
-              >
-                إلغاء
-              </Link>
             </div>
-          </form>
-        )}
+          </section>
+
+          {/* Darker beige dates band */}
+          <section className="nataj-of-dates-band">
+            <div className="nataj-pf-field">
+              <label htmlFor="offer-starts-at">
+                تاريخ البداية <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="offer-starts-at"
+                type="date"
+                className="nataj-pf-input"
+                value={startsAt}
+                onChange={(event) => setDraftStartsAt(event.target.value)}
+              />
+              {fieldErrors.starts_at ? (
+                <span className="nataj-inline-error">{fieldErrors.starts_at}</span>
+              ) : null}
+            </div>
+
+            <div className="nataj-pf-field">
+              <label htmlFor="offer-ends-at">
+                تاريخ النهاية <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id="offer-ends-at"
+                type="date"
+                className="nataj-pf-input"
+                value={endsAt}
+                onChange={(event) => setDraftEndsAt(event.target.value)}
+              />
+              {fieldErrors.ends_at ? (
+                <span className="nataj-inline-error">{fieldErrors.ends_at}</span>
+              ) : null}
+            </div>
+          </section>
+
+          {/* Warm orange Ramadan campaign band */}
+          <RamadanCampaignBand
+            greenSwitch
+            title={campaignTitle}
+            checked={joinActiveCampaign}
+            onToggle={() => setJoinActiveCampaign((prev) => !prev)}
+            quantityValue={campaignQuantity}
+            onQuantityChange={setCampaignQuantity}
+            quantityInputId="offer-campaign-qty"
+          />
+
+          <div className="nataj-pf-actions-row">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="nataj-pf-submit-btn"
+            >
+              <CheckIcon size={19} />
+              <span>
+                {isSubmitting
+                  ? 'جاري الحفظ...'
+                  : isEditing
+                    ? 'حفظ التعديلات'
+                    : 'حفظ العرض'}
+              </span>
+            </button>
+
+            <Link
+              to={`/store/${activeStoreId}/offers`}
+              className="nataj-pf-cancel-btn"
+            >
+              إلغاء
+            </Link>
+          </div>
+        </form>
       </main>
     </div>
   );

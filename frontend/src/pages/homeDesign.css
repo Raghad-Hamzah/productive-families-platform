@@ -27,6 +27,13 @@
   flex: 1;
 }
 
+.app-content.nataj-page-content.is-wide-subpage {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
 .is-blurred-under-modal {
   filter: blur(4px);
   transform: scale(1.008);

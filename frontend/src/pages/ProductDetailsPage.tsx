@@ -4,6 +4,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { useFavorites } from '../app/useFavorites';
 import {
+  CalendarIcon,
+  CartIcon,
   ChatIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -11,9 +13,14 @@ import {
   FlagIcon,
   HeartIcon,
   LockIcon,
+  PackageIcon,
   PaymentsIcon,
+  PencilIcon,
   PinIcon,
   ShareIcon,
+  TagIcon,
+  TrashIcon,
+  UserIcon,
   VerifiedBadgeIcon,
 } from '../components/AppIcons';
 import { BackButton } from '../components/BackButton';
@@ -40,6 +47,7 @@ import {
   listProductComments,
   unlikeProduct,
 } from '../services/interactionsService';
+import { listPublicOffers } from '../services/promotionsService';
 import { getStoreById } from '../services/storesService';
 import type { ProductReportReason } from '../types/interactions';
 import {
@@ -89,6 +97,7 @@ export function ProductDetailsPage() {
 
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentText, setCommentText] = useState('');
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
 
   const [reportTarget, setReportTarget] = useState<{
@@ -118,6 +127,13 @@ export function ProductDetailsPage() {
     queryKey: ['stores', 'detail', storeId],
     queryFn: () => getStoreById(storeId as number),
     enabled: Boolean(storeId),
+  });
+
+  const activeOffersQuery = useQuery({
+    queryKey: ['promotions', 'product-offer', parsedProductId],
+    queryFn: () => listPublicOffers(),
+    enabled: isValidId,
+    retry: false,
   });
 
   const commentsQuery = useQuery({
@@ -407,18 +423,18 @@ export function ProductDetailsPage() {
                       <strong className="nataj-subpage-h1">
                         {product.store_name}
                       </strong>
-                      {product.store_is_verified ? (
+                      {product.store_is_verified || store?.is_verified_store ? (
                         <span className="nataj-verified-inline" title="متجر موثق">
                           <VerifiedBadgeIcon size={18} />
                         </span>
                       ) : null}
                     </div>
 
-                    {product.store_username ? (
-                      <span dir="ltr" className="nataj-store-handle">
-                        @{product.store_username.replace(/^@/, '')}
-                      </span>
-                    ) : null}
+                      {product.store_username || store?.username ? (
+                        <span dir="ltr" className="nataj-store-handle">
+                          @{(product.store_username || store?.username || '').replace(/^@/, '')}
+                        </span>
+                      ) : null}
 
                     <div className="nataj-product-card-meta">
                       <PinIcon size={16} />
@@ -433,20 +449,76 @@ export function ProductDetailsPage() {
                 <ChevronLeftIcon size={20} />
               </Link>
 
-              <div className="nataj-pdp-payment-chip">
-                <PaymentsIcon size={22} />
-                <span>طرق الدفع: {paymentLabel}</span>
+              <div className="nataj-pdp-payment-line">
+                <PaymentsIcon size={20} />
+                <span>طريقة الدفع ( {paymentLabel} )</span>
               </div>
 
-              <div className="nataj-product-price-row">
-                <span className="nataj-pdp-main-price">
-                  {formatNumericPrice(product.price)}{' '}
-                  {formatCurrencyArabic(product.currency)}
-                </span>
-                <span className="nataj-pdp-qty-badge">
-                  الكمية المتوفرة: {product.quantity}
-                </span>
-              </div>
+              {(() => {
+                const activeOffer = (activeOffersQuery.data?.results ?? []).find(
+                  (offer) =>
+                    offer.product_id === product.id && offer.status === 'active',
+                );
+                const originalNum = activeOffer
+                  ? activeOffer.original_price
+                  : product.price;
+                const displayCurrency = formatCurrencyArabic(
+                  activeOffer ? activeOffer.currency : product.currency,
+                );
+                const endsDateLabel = activeOffer
+                  ? new Date(activeOffer.ends_at).toLocaleDateString('ar-YE', {
+                      day: 'numeric',
+                      month: 'long',
+                    })
+                  : null;
+                const remainingCount =
+                  activeOffer?.remaining_quantity ?? product.quantity;
+
+                return (
+                  <div className="nataj-pdp-pricing-stack">
+                    <div className="nataj-pdp-original-row">
+                      <span className="nataj-pdp-original-label">
+                        {activeOffer ? 'السعر الأصلي' : 'السعر'}
+                      </span>
+                      <span
+                        className={
+                          activeOffer
+                            ? 'nataj-pdp-original-strike'
+                            : 'nataj-pdp-main-price'
+                        }
+                      >
+                        {formatNumericPrice(originalNum)} {displayCurrency}
+                      </span>
+                    </div>
+
+                    {activeOffer ? (
+                      <div className="nataj-pdp-offer-stitch-pill">
+                        <span className="is-offer-tag">
+                          <TagIcon size={15} />
+                          <span>
+                            عرض خاص {formatNumericPrice(activeOffer.discount_price)}{' '}
+                            {displayCurrency}
+                          </span>
+                        </span>
+                        <span aria-hidden="true">|</span>
+                        <span>
+                          <CalendarIcon size={14} /> ينتهي في {endsDateLabel}
+                        </span>
+                        <span aria-hidden="true">|</span>
+                        <span>
+                          <PackageIcon size={14} /> (المتبقي: {remainingCount})
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="nataj-pdp-offer-stitch-pill is-regular">
+                        <span>
+                          <PackageIcon size={15} /> الكمية المتبقية: {remainingCount}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="nataj-pdp-description-box">
                 <h2>{product.name}</h2>
@@ -481,7 +553,7 @@ export function ProductDetailsPage() {
                     title="يتوفر في v0.5"
                     className="nataj-v05-btn is-secondary is-lg"
                   >
-                    <LockIcon size={18} />
+                    <CartIcon size={19} />
                     <span>إضافة للسلة</span>
                   </button>
                   <span role="tooltip" className="nataj-v05-tooltip">
@@ -491,7 +563,7 @@ export function ProductDetailsPage() {
               </div>
             </div>
 
-            <div>
+            <div className="nataj-pdp-gallery-col">
               <div className="nataj-pdp-gallery-card">
                 <button
                   type="button"
@@ -704,15 +776,15 @@ export function ProductDetailsPage() {
           }}
         >
           <div className="nataj-modal-card">
-            <div className="nataj-modal-head">
+            <div className="nataj-modal-head is-olive-head">
               <div className="nataj-modal-title-group">
                 <ChatIcon size={22} />
-                <h2>تعليقات المنتج ({commentsQuery.data?.results.length ?? 0})</h2>
+                <h2>التعليقات ({commentsQuery.data?.results.length ?? 0})</h2>
               </div>
               <button
                 type="button"
                 aria-label="إغلاق التعليقات"
-                className="nataj-modal-close-icon-btn"
+                className="nataj-modal-close-icon-btn is-olive-close"
                 onClick={() => setCommentsOpen(false)}
               >
                 <CloseIcon size={18} />
@@ -734,55 +806,90 @@ export function ProductDetailsPage() {
             ) : (
               <div className="nataj-comments-list">
                 {(commentsQuery.data?.results ?? []).map((comment) => {
-                  const canDelete =
-                    user?.id === comment.user_id || canModerateComments;
+                  const isAuthor = user?.id === comment.user_id;
+                  const canDelete = isAuthor || canModerateComments;
+                  const formattedDate = new Date(
+                    comment.created_at,
+                  ).toLocaleDateString('ar-YE', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  });
+
                   return (
                     <article key={comment.id} className="nataj-comment-item">
-                      <div className="nataj-comment-meta-row">
-                        <div className="nataj-comment-author-wrap">
-                          <span className="nataj-comment-author">
-                            {comment.user_name?.trim() || 'مستخدم نتاج'}
-                          </span>
-                          {comment.is_verified_buyer ? (
-                            <span className="nataj-verified-buyer-pill">
-                              <VerifiedBadgeIcon size={14} />
-                              <span>مشتري موثق</span>
-                            </span>
-                          ) : null}
-                          <span className="nataj-comment-date">
-                            {new Date(comment.created_at).toLocaleDateString('ar-YE')}
-                          </span>
-                        </div>
+                      <div className="nataj-comment-row-layout">
+                        <span className="nataj-comment-avatar" aria-hidden="true">
+                          <UserIcon size={20} />
+                        </span>
 
-                        <div className="nataj-comment-actions">
-                          <button
-                            type="button"
-                            className="nataj-comment-action-btn"
-                            onClick={() => {
-                              setCommentsOpen(false);
-                              openReportModal(comment.id);
-                            }}
-                          >
-                            <FlagIcon size={14} />
-                            <span>إبلاغ</span>
-                          </button>
+                        <div className="nataj-comment-content-col">
+                          <div className="nataj-comment-meta-row">
+                            <div className="nataj-comment-author-wrap">
+                              <span className="nataj-comment-author">
+                                {comment.user_name?.trim() || 'مستخدم نتاج'}
+                              </span>
+                              {comment.is_verified_buyer ? (
+                                <span className="nataj-verified-buyer-pill">
+                                  <CartIcon size={13} />
+                                  <span>مشتري موثق</span>
+                                </span>
+                              ) : null}
+                            </div>
 
-                          {canDelete ? (
-                            <button
-                              type="button"
-                              disabled={deleteCommentMutation.isPending}
-                              className="nataj-comment-action-btn is-danger"
-                              onClick={() =>
-                                deleteCommentMutation.mutate(comment.id)
-                              }
-                            >
-                              حذف
-                            </button>
-                          ) : null}
+                            <div className="nataj-comment-actions">
+                              {isAuthor ? (
+                                <button
+                                  type="button"
+                                  aria-label="تعديل التعليق"
+                                  title="حذف وإعادة الكتابة"
+                                  className="nataj-comment-icon-btn"
+                                  onClick={() => {
+                                    setCommentText(comment.comment);
+                                    setCommentError(
+                                      'لتعديل تعليقكِ يمكنكِ حذفه ثم إرسال النسخة المعدّلة.',
+                                    );
+                                  }}
+                                >
+                                  <PencilIcon size={14} />
+                                </button>
+                              ) : null}
+
+                              {canDelete ? (
+                                <button
+                                  type="button"
+                                  aria-label="حذف التعليق"
+                                  disabled={deleteCommentMutation.isPending}
+                                  className="nataj-comment-icon-btn is-danger"
+                                  onClick={() =>
+                                    deleteCommentMutation.mutate(comment.id)
+                                  }
+                                >
+                                  <TrashIcon size={14} />
+                                </button>
+                              ) : null}
+
+                              <button
+                                type="button"
+                                className="nataj-comment-action-btn"
+                                onClick={() => {
+                                  setCommentsOpen(false);
+                                  openReportModal(comment.id);
+                                }}
+                              >
+                                <FlagIcon size={14} />
+                                <span>إبلاغ</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <p className="nataj-comment-body">{comment.comment}</p>
+
+                          <div className="nataj-comment-date-line">
+                            {formattedDate}
+                          </div>
                         </div>
                       </div>
-
-                      <p className="nataj-comment-body">{comment.comment}</p>
                     </article>
                   );
                 })}
@@ -790,33 +897,57 @@ export function ProductDetailsPage() {
             )}
 
             {isAuthenticated ? (
-              <form className="nataj-comment-form" onSubmit={handleCommentSubmit}>
-                <label htmlFor="product-comment-input" className="nataj-field-label">
-                  أضف تعليقك
-                </label>
-                <textarea
-                  id="product-comment-input"
-                  value={commentText}
-                  onChange={(event) => setCommentText(event.target.value)}
-                  placeholder="اكتب رأيك أو استفسارك عن المنتج..."
-                />
+              <form className="nataj-comment-composer-wrap" onSubmit={handleCommentSubmit}>
                 {commentError ? (
                   <p role="alert" className="nataj-inline-error">
                     {commentError}
                   </p>
                 ) : null}
-                <div className="nataj-comment-form-footer">
-                  <span className="nataj-field-hint">
-                    التعليقات محترمة وتخضع لمراجعة المنصة
-                  </span>
+
+                {emojiPickerOpen ? (
+                  <div className="nataj-emoji-strip" role="group" aria-label="اختيار إيموجي">
+                    {['👍', '❤️', '😍', '😊', '✨', '🌟', '🌿'].map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        className="nataj-emoji-choice"
+                        onClick={() => {
+                          setCommentText((prev) => `${prev}${emoji}`);
+                          setEmojiPickerOpen(false);
+                        }}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="nataj-comment-composer-bar">
+                  <input
+                    id="product-comment-input"
+                    type="text"
+                    aria-label="أضف تعليقك"
+                    className="nataj-comment-composer-input"
+                    value={commentText}
+                    onChange={(event) => setCommentText(event.target.value)}
+                    placeholder="اكتب تعليقك هنا..."
+                  />
+
+                  <button
+                    type="button"
+                    aria-label="إضافة إيموجي"
+                    className="nataj-emoji-trigger-btn"
+                    onClick={() => setEmojiPickerOpen((prev) => !prev)}
+                  >
+                    😊
+                  </button>
+
                   <button
                     type="submit"
-                    className="btn-primary"
+                    className="nataj-comment-send-btn"
                     disabled={createCommentMutation.isPending}
                   >
-                    {createCommentMutation.isPending
-                      ? 'جاري الإرسال...'
-                      : 'نشر التعليق'}
+                    {createCommentMutation.isPending ? 'جاري...' : 'إرسال'}
                   </button>
                 </div>
               </form>
@@ -851,7 +982,7 @@ export function ProductDetailsPage() {
           }}
         >
           <div className="nataj-modal-card">
-            <div className="nataj-modal-head">
+            <div className="nataj-modal-head is-olive-head">
               <div className="nataj-modal-title-group">
                 <FlagIcon size={22} />
                 <h2>
@@ -863,7 +994,7 @@ export function ProductDetailsPage() {
               <button
                 type="button"
                 aria-label="إغلاق نافذة الإبلاغ"
-                className="nataj-modal-close-icon-btn"
+                className="nataj-modal-close-icon-btn is-olive-close"
                 onClick={() => setReportTarget(null)}
               >
                 <CloseIcon size={18} />
@@ -921,13 +1052,6 @@ export function ProductDetailsPage() {
                 ) : null}
 
                 <div className="nataj-comment-form-footer">
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => setReportTarget(null)}
-                  >
-                    إلغاء
-                  </button>
                   <button
                     type="submit"
                     className="btn-primary"

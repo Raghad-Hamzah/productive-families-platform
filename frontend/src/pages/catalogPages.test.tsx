@@ -151,7 +151,7 @@ describe('v0.3 Catalog, Search, ProductDetails, StoreProducts & Categories', () 
     renderApp('/products/42');
 
     expect(
-      await screen.findByText('طرق الدفع: عند الاستلام'),
+      await screen.findByText(/طريقة الدفع \( عند الاستلام \)/),
     ).toBeTruthy();
     expect(screen.queryByText(/دفع نص مقدم/)).toBeNull();
 

@@ -144,7 +144,7 @@ export function ProductsSearchPage() {
               className="nataj-search-camera-btn"
               onClick={() => cameraInputRef.current?.click()}
             >
-              <CameraIcon size={22} />
+              <CameraIcon size={25} />
             </button>
 
             <input
@@ -158,6 +158,7 @@ export function ProductsSearchPage() {
           </form>
 
           <LocationFilterPopover
+            align="end"
             governorateId={locFilter.governorateId}
             governorateName={locFilter.governorateName}
             districtId={locFilter.districtId}

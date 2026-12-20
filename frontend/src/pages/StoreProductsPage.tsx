@@ -8,7 +8,6 @@ import {
   DiscoverGridIcon,
   PackageIcon,
   PencilIcon,
-  PlusBoxIcon,
   SearchIcon,
 } from '../components/AppIcons';
 import { BackButton } from '../components/BackButton';
@@ -118,8 +117,8 @@ export function StoreProductsPage() {
       <BotanicalCornerDecor />
 
       <main className="nataj-subpage-container">
-        <div className="nataj-top-search-row">
-          <div className="nataj-pill-search-bar">
+        <div className="nataj-top-search-row nataj-store-products-top-row">
+          <div className="nataj-pill-search-bar nataj-store-search-compact">
             <span className="nataj-search-submit-circle" aria-hidden="true">
               <SearchIcon size={20} />
             </span>
@@ -135,10 +134,10 @@ export function StoreProductsPage() {
 
           <Link
             to={`/store/${activeStoreId}/products/new`}
-            className="btn-primary nataj-add-cta-btn"
+            className="nataj-store-add-cta-btn"
           >
-            <PlusBoxIcon size={20} />
-            <span>+ إضافة منتج</span>
+            <span className="nataj-big-plus-mark" aria-hidden="true">+</span>
+            <span>إضافة منتج</span>
           </Link>
 
           <BackButton fallbackTo={`/store/${activeStoreId}`} />

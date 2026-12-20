@@ -2,7 +2,17 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
-import { PlusBoxIcon, SearchIcon, TagIcon } from '../components/AppIcons';
+import {
+  BlockUserIcon,
+  CalendarIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  DiscoverGridIcon,
+  DocumentIcon,
+  PencilIcon,
+  SearchIcon,
+  TrashIcon,
+} from '../components/AppIcons';
 import { BackButton } from '../components/BackButton';
 import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import { EmptyState } from '../components/EmptyState';
@@ -24,10 +34,23 @@ const STATUS_LABELS: Record<OfferStatus, string> = {
 
 const STATUS_TABS: Array<{ value: OfferStatus | 'all'; label: string }> = [
   { value: 'all', label: 'الكل' },
-  { value: 'active', label: 'مفعلة' },
   { value: 'draft', label: 'مسودة' },
   { value: 'expired', label: 'منتهية' },
+  { value: 'active', label: 'مفعلة' },
 ];
+
+function renderTabIcon(value: OfferStatus | 'all') {
+  switch (value) {
+    case 'all':
+      return <DiscoverGridIcon size={16} />;
+    case 'draft':
+      return <DocumentIcon size={16} />;
+    case 'expired':
+      return <BlockUserIcon size={16} />;
+    case 'active':
+      return <CheckIcon size={16} />;
+  }
+}
 
 export function StoreOffersPage() {
   const { storeId } = useParams();
@@ -66,7 +89,8 @@ export function StoreOffersPage() {
     const term = searchText.trim().toLowerCase();
     const matchesSearch = !term
       ? true
-      : (offer.product_name ?? '').toLowerCase().includes(term) ||
+      : (offer.title ?? '').toLowerCase().includes(term) ||
+        (offer.product_name ?? '').toLowerCase().includes(term) ||
         (offer.description ?? '').toLowerCase().includes(term);
     return matchesStatus && matchesSearch;
   });
@@ -76,8 +100,8 @@ export function StoreOffersPage() {
       <BotanicalCornerDecor />
 
       <div className="nataj-subpage-container">
-        <div className="nataj-store-toolbar">
-          <div className="nataj-pill-search-bar" style={{ flex: 1 }}>
+        <div className="nataj-store-products-top-row">
+          <div className="nataj-pill-search-bar nataj-store-search-compact">
             <span className="nataj-search-submit-circle" aria-hidden="true">
               <SearchIcon size={20} />
             </span>
@@ -91,36 +115,40 @@ export function StoreOffersPage() {
             />
           </div>
 
-          <div className="nataj-user-row-actions">
-            <Link
-              to={`/store/${activeStoreId}/offers/new`}
-              className="btn-primary nataj-card-action-link"
-            >
-              <PlusBoxIcon size={20} />
-              <span>عرض جديد</span>
-            </Link>
-            <BackButton fallbackTo={`/store/${activeStoreId}`} />
-          </div>
+          <Link
+            to={`/store/${activeStoreId}/offers/new`}
+            className="nataj-store-add-cta-btn"
+          >
+            <span className="nataj-big-plus-mark" aria-hidden="true">+</span>
+            <span>عرض جديد</span>
+          </Link>
+
+          <BackButton fallbackTo={`/store/${activeStoreId}`} />
         </div>
 
-        <div
-          role="tablist"
-          aria-label="تصفية العروض حسب الحالة"
-          className="nataj-status-tabs-row"
-        >
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === tab.value}
-              className={`nataj-status-tab-btn${statusFilter === tab.value ? ' is-active' : ''}`}
-              onClick={() => setStatusFilter(tab.value)}
-            >
-              <TagIcon size={16} />
-              <span>{tab.label}</span>
-            </button>
-          ))}
+        <div className="nataj-offers-tabs-center-wrap">
+          <div
+            role="tablist"
+            aria-label="تصفية العروض حسب الحالة"
+            className="nataj-store-status-tabs nataj-offers-tabs-pillbox"
+          >
+            {STATUS_TABS.map((tab) => {
+              const isSelected = statusFilter === tab.value;
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  className={`nataj-offers-tab-item${isSelected ? ' is-active' : ''}`}
+                  onClick={() => setStatusFilter(tab.value)}
+                >
+                  {renderTabIcon(tab.value)}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {offersQuery.isPending ? (
@@ -137,8 +165,12 @@ export function StoreOffersPage() {
               description="أضف عرضًا جديدًا لأحد منتجات متجرك لزيادة الظهور والمبيعات."
             />
             <div className="nataj-empty-action-row">
-              <Link to={`/store/${activeStoreId}/offers/new`} className="btn-primary">
-                إضافة عرض جديد
+              <Link
+                to={`/store/${activeStoreId}/offers/new`}
+                className="nataj-store-add-cta-btn"
+              >
+                <span className="nataj-big-plus-mark" aria-hidden="true">+</span>
+                <span>إضافة عرض جديد</span>
               </Link>
             </div>
           </div>
@@ -148,60 +180,69 @@ export function StoreOffersPage() {
               const currencyLabel = formatCurrencyArabic(offer.currency ?? 'YER');
               const isCancelledOrExpired =
                 offer.status === 'cancelled' || offer.status === 'expired';
+              const startText = new Date(offer.starts_at).toLocaleDateString('en-GB');
+              const endText = new Date(offer.ends_at).toLocaleDateString('en-GB');
+
               return (
                 <article key={offer.id} className="nataj-merchant-offer-card">
                   <div className="nataj-merchant-offer-media">
                     <img
                       src={offer.product_image || '/images/hero-banner.jpg'}
-                      alt={offer.product_name ?? 'منتج العرض'}
+                      alt={offer.title || offer.product_name || 'منتج العرض'}
                     />
                     <span
                       className={`nataj-offer-status-pill is-${offer.status}`}
                     >
-                      {STATUS_LABELS[offer.status]}
+                      {offer.status === 'active' ? (
+                        <CheckCircleIcon size={14} />
+                      ) : offer.status === 'draft' ? (
+                        <DocumentIcon size={13} />
+                      ) : offer.status === 'expired' ? (
+                        <BlockUserIcon size={13} />
+                      ) : null}
+                      <span>{STATUS_LABELS[offer.status]}</span>
                     </span>
                   </div>
 
                   <div className="nataj-merchant-offer-body">
-                    <h2>{offer.product_name ?? `عرض #${offer.id}`}</h2>
+                    <h2>{offer.title || offer.product_name || `عرض #${offer.id}`}</h2>
 
-                    <div className="nataj-merchant-offer-prices">
-                      <span className="nataj-price-old">
-                        {offer.original_price} {currencyLabel}
-                      </span>
+                    <div className="nataj-merchant-offer-price-stack">
+                      <span className="nataj-price-old">{offer.original_price}</span>
                       <span className="nataj-price-discount">
-                        {offer.discount_price} {currencyLabel}
+                        {offer.discount_price}
+                      </span>
+                      <span className="nataj-price-currency-text">
+                        {currencyLabel}
                       </span>
                     </div>
 
                     <div className="nataj-merchant-offer-dates">
-                      من {new Date(offer.starts_at).toLocaleDateString('ar-YE')} إلى{' '}
-                      {new Date(offer.ends_at).toLocaleDateString('ar-YE')}
+                      <CalendarIcon size={15} />
+                      <span>
+                        من {startText} إلى {endText}
+                      </span>
                     </div>
-
-                    {typeof offer.remaining_quantity === 'number' ? (
-                      <div className="nataj-field-hint">
-                        الكمية المتبقية في العرض: {offer.remaining_quantity}
-                      </div>
-                    ) : null}
 
                     <div className="nataj-merchant-offer-actions">
                       <Link
                         to={`/store/${activeStoreId}/offers/${offer.id}/edit`}
-                        className="btn-primary nataj-card-action-link"
+                        className="nataj-offer-edit-pill"
                       >
-                        تعديل
+                        <PencilIcon size={15} />
+                        <span>تعديل</span>
                       </Link>
                       <button
                         type="button"
                         disabled={isCancelledOrExpired}
-                        className="btn-secondary"
+                        className="nataj-offer-cancel-pill"
                         onClick={() => {
                           setCancelError(null);
                           setOfferToCancel(offer);
                         }}
                       >
-                        إلغاء
+                        <TrashIcon size={15} />
+                        <span>إلغاء</span>
                       </button>
                     </div>
                   </div>
@@ -215,7 +256,7 @@ export function StoreOffersPage() {
       <ActionConfirmModal
         isOpen={Boolean(offerToCancel)}
         title="إلغاء العرض الخاص"
-        description={`هل أنت متأكد من إلغاء العرض على منتج «${offerToCancel?.product_name ?? ''}»؟ لن يظهر للعملاء بعد الآن.`}
+        description={`هل أنت متأكد من إلغاء العرض على منتج «${offerToCancel?.product_name ?? offerToCancel?.title ?? ''}»؟ لن يظهر للعملاء بعد الآن.`}
         danger
         confirmLabel="تأكيد الإلغاء"
         cancelLabel="تراجع"

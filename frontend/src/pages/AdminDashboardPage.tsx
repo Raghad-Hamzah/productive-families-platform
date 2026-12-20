@@ -587,6 +587,9 @@ export function AdminDashboardPage() {
 
   const [catSearch, setCatSearch] = useState('');
   const [catStatusFilter, setCatStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [catFromDate, setCatFromDate] = useState('');
+  const [catToDate, setCatToDate] = useState('');
+  const [catDateOpen, setCatDateOpen] = useState(false);
   const [categoryModal, setCategoryModal] = useState<
     | { mode: 'add' }
     | { mode: 'edit'; category: Category }
@@ -875,28 +878,38 @@ export function AdminDashboardPage() {
           </div>
         </header>
       ) : activeTab === 'reports' ? (
-        <header className="nataj-admin-stitch-heading centered">
+        <header className="nataj-admin-stitch-heading">
           <div className="nataj-admin-heading-main">
             <span className="nataj-admin-heading-icon">
-              <FlagIcon size={32} />
+              <FlagIcon size={30} />
             </span>
-            <h1>إدارة البلاغات</h1>
+            <div>
+              <h1>إدارة البلاغات</h1>
+              <p className="nataj-admin-heading-sub">
+                متابعة ومعالجة بلاغات المستخدمين والمتاجر
+              </p>
+            </div>
           </div>
         </header>
       ) : activeTab === 'campaigns' ? (
-        <header className="nataj-admin-stitch-heading centered">
+        <header className="nataj-admin-stitch-heading">
           <div className="nataj-admin-heading-main">
             <span className="nataj-admin-heading-icon">
-              <MegaphoneIcon size={32} />
+              <MegaphoneIcon size={30} />
             </span>
-            <h1>إدارة الحملات الموسمية</h1>
+            <div>
+              <h1>إدارة الحملات الموسمية</h1>
+              <p className="nataj-admin-heading-sub is-dark">
+                عرض وإدارة الحملات الموسمية (حملة واحدة نشطة فقط في كل وقت)
+              </p>
+            </div>
           </div>
         </header>
       ) : activeTab === 'categories' ? (
         <header className="nataj-admin-stitch-heading">
           <div className="nataj-admin-heading-main">
             <span className="nataj-admin-heading-icon">
-              <TagIcon size={32} />
+              <TagIcon size={30} />
             </span>
             <div>
               <h1>إدارة التصنيفات</h1>
@@ -905,22 +918,6 @@ export function AdminDashboardPage() {
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            className="nataj-primary-pill-btn"
-            onClick={() => {
-              setCatError(null);
-              setCatFieldErrors({});
-              setCatName('');
-              setCatDesc('');
-              setCatActive(true);
-              setCategoryModal({ mode: 'add' });
-            }}
-          >
-            <AddCircleIcon size={20} />
-            <span>+ إضافة تصنيف جديد</span>
-          </button>
         </header>
       ) : (
         <header className="nataj-admin-stitch-heading centered">
@@ -1588,7 +1585,33 @@ export function AdminDashboardPage() {
             </article>
           </section>
 
-          <div className="nataj-admin-white-filters">
+          <div className="nataj-admin-cat-toolbar">
+            <button
+              type="button"
+              className="nataj-primary-pill-btn"
+              onClick={() => {
+                setCatError(null);
+                setCatFieldErrors({});
+                setCatName('');
+                setCatDesc('');
+                setCatActive(true);
+                setCategoryModal({ mode: 'add' });
+              }}
+            >
+              <span>+ إضافة تصنيف جديد</span>
+            </button>
+
+            <div className="nataj-white-search-pill">
+              <SearchIcon size={18} />
+              <input
+                type="search"
+                placeholder="ابحث عن تصنيف..."
+                aria-label="ابحث عن تصنيف"
+                value={catSearch}
+                onChange={(event) => setCatSearch(event.target.value)}
+              />
+            </div>
+
             <div className="nataj-white-select-wrap">
               <select
                 aria-label="حالة التصنيف"
@@ -1606,15 +1629,57 @@ export function AdminDashboardPage() {
               </select>
             </div>
 
-            <div className="nataj-white-search-pill">
-              <input
-                type="search"
-                placeholder="ابحث عن تصنيف..."
-                aria-label="ابحث عن تصنيف"
-                value={catSearch}
-                onChange={(event) => setCatSearch(event.target.value)}
-              />
-              <SearchIcon size={18} />
+            <div className="nataj-date-popover-wrap">
+              <button
+                type="button"
+                aria-expanded={catDateOpen}
+                className={`nataj-white-date-btn${catFromDate || catToDate ? ' is-active' : ''}`}
+                onClick={() => setCatDateOpen((prev) => !prev)}
+              >
+                <CalendarIcon size={17} />
+                <span>من - إلى</span>
+              </button>
+
+              {catDateOpen ? (
+                <div className="nataj-date-range-popover" role="dialog" aria-label="تصفية بالتاريخ">
+                  <label className="nataj-field-mini">
+                    <span>من تاريخ</span>
+                    <input
+                      type="date"
+                      value={catFromDate}
+                      onChange={(e) => setCatFromDate(e.target.value)}
+                    />
+                  </label>
+                  <label className="nataj-field-mini">
+                    <span>إلى تاريخ</span>
+                    <input
+                      type="date"
+                      value={catToDate}
+                      onChange={(e) => setCatToDate(e.target.value)}
+                    />
+                  </label>
+                  <div className="nataj-date-popover-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        setCatFromDate('');
+                        setCatToDate('');
+                        setCatDateOpen(false);
+                      }}
+                    >
+                      مسح
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => setCatDateOpen(false)}
+                    >
+                      تطبيق
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -1635,6 +1700,9 @@ export function AdminDashboardPage() {
                     return false;
                   if (catStatusFilter === 'inactive' && cat.is_active)
                     return false;
+                  const createdDate = cat.created_at.slice(0, 10);
+                  if (catFromDate && createdDate < catFromDate) return false;
+                  if (catToDate && createdDate > catToDate) return false;
                   const q = catSearch.trim().toLowerCase();
                   if (!q) return true;
                   return `${cat.name} ${cat.description ?? ''}`
@@ -1657,7 +1725,9 @@ export function AdminDashboardPage() {
                       <thead>
                         <tr>
                           <th scope="col">اسم التصنيف</th>
-                          <th scope="col">الوصف</th>
+                          <th scope="col" className="text-center">
+                            عدد المنتجات
+                          </th>
                           <th scope="col" className="text-center">
                             الحالة
                           </th>
@@ -1670,80 +1740,95 @@ export function AdminDashboardPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredCategories.map((cat) => (
-                          <tr key={cat.id}>
-                            <td>
-                              <strong>{cat.name}</strong>
-                            </td>
-                            <td>{cat.description || '—'}</td>
-                            <td className="text-center">
-                              <span
-                                className={`status-badge ${cat.is_active ? 'approved' : 'suspended'}`}
-                              >
-                                {cat.is_active ? 'نشط' : 'غير نشط'}
-                              </span>
-                            </td>
-                            <td className="tabular-nums text-center">
-                              {formatDateCell(cat.created_at)}
-                            </td>
-                            <td className="text-center">
-                              <div className="nataj-inline-actions-cell">
-                                <button
-                                  type="button"
-                                  className="nataj-review-pill-btn"
-                                  onClick={() => {
-                                    setCatError(null);
-                                    setCatFieldErrors({});
-                                    setCatName(cat.name);
-                                    setCatDesc(cat.description ?? '');
-                                    setCatActive(cat.is_active);
-                                    setCategoryModal({
-                                      mode: 'edit',
-                                      category: cat,
-                                    });
-                                  }}
+                        {filteredCategories.map((cat) => {
+                          const catProductsCount = (
+                            cat as Category & { products_count?: number }
+                          ).products_count;
+                          return (
+                            <tr key={cat.id}>
+                              <td>
+                                <strong>{cat.name}</strong>
+                              </td>
+                              <td className="text-center tabular-nums">
+                                {typeof catProductsCount === 'number'
+                                  ? `${catProductsCount} منتج`
+                                  : '0 منتج'}
+                              </td>
+                              <td className="text-center">
+                                <span
+                                  className={`status-badge ${cat.is_active ? 'approved' : 'suspended'}`}
                                 >
-                                  <PencilIcon size={15} />
-                                  <span>تعديل</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  className="nataj-review-pill-btn"
-                                  disabled={toggleCategoryMutation.isPending}
-                                  onClick={async () => {
-                                    try {
-                                      await toggleCategoryMutation.mutateAsync({
-                                        id: cat.id,
-                                        nextActive: !cat.is_active,
+                                  {cat.is_active ? 'نشط' : 'غير نشط'}
+                                </span>
+                              </td>
+                              <td className="tabular-nums text-center">
+                                {formatDateCell(cat.created_at)}
+                              </td>
+                              <td className="text-center">
+                                <div className="nataj-inline-actions-cell">
+                                  <button
+                                    type="button"
+                                    className="nataj-cat-edit-btn"
+                                    onClick={() => {
+                                      setCatError(null);
+                                      setCatFieldErrors({});
+                                      setCatName(cat.name);
+                                      setCatDesc(cat.description ?? '');
+                                      setCatActive(cat.is_active);
+                                      setCategoryModal({
+                                        mode: 'edit',
+                                        category: cat,
                                       });
-                                      await Promise.all([
-                                        queryClient.invalidateQueries({
-                                          queryKey: ['admin', 'categories'],
-                                        }),
-                                        queryClient.invalidateQueries({
-                                          queryKey: ['catalog', 'categories'],
-                                        }),
-                                      ]);
-                                      setAdminActionBanner(
-                                        `تم ${cat.is_active ? 'تعطيل' : 'تفعيل'} التصنيف «${cat.name}».`,
-                                      );
-                                    } catch (error) {
-                                      setAdminActionBanner(
-                                        extractSubmissionError(
-                                          error,
-                                          'تعذر تحديث حالة التصنيف.',
-                                        ).message,
-                                      );
+                                    }}
+                                  >
+                                    <PencilIcon size={15} />
+                                    <span>تعديل</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className={`nataj-cat-trash-btn${cat.is_active ? '' : ' is-restore'}`}
+                                    aria-label={
+                                      cat.is_active
+                                        ? `تعطيل ${cat.name}`
+                                        : `تفعيل ${cat.name}`
                                     }
-                                  }}
-                                >
-                                  <span>{cat.is_active ? 'تعطيل' : 'تفعيل'}</span>
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                                    title={cat.is_active ? 'تعطيل التصنيف' : 'تفعيل التصنيف'}
+                                    disabled={toggleCategoryMutation.isPending}
+                                    onClick={async () => {
+                                      try {
+                                        await toggleCategoryMutation.mutateAsync({
+                                          id: cat.id,
+                                          nextActive: !cat.is_active,
+                                        });
+                                        await Promise.all([
+                                          queryClient.invalidateQueries({
+                                            queryKey: ['admin', 'categories'],
+                                          }),
+                                          queryClient.invalidateQueries({
+                                            queryKey: ['catalog', 'categories'],
+                                          }),
+                                        ]);
+                                        setAdminActionBanner(
+                                          `تم ${cat.is_active ? 'تعطيل' : 'تفعيل'} التصنيف «${cat.name}».`,
+                                        );
+                                      } catch (error) {
+                                        setAdminActionBanner(
+                                          extractSubmissionError(
+                                            error,
+                                            'تعذر تحديث حالة التصنيف.',
+                                          ).message,
+                                        );
+                                      }
+                                    }}
+                                  >
+                                    <TrashIcon size={16} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
