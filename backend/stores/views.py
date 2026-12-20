@@ -19,6 +19,7 @@ from config.exceptions import ConflictError
 from interactions.models import StoreFollow
 from security.permissions import has_admin_permission_with_2fa
 
+from .analytics import can_view_store_analytics, compute_store_analytics_metrics
 from .models import (
     Store,
     StoreBlockedUser,
@@ -28,6 +29,7 @@ from .models import (
 )
 from .serializers import (
     EmployeeInvitationRespondSerializer,
+    StoreAnalyticsMetricsSerializer,
     StoreBlockedUserCreateSerializer,
     StoreBlockedUserSerializer,
     StoreCreateSerializer,
@@ -1057,3 +1059,23 @@ class AdminVerificationDocumentReviewView(APIView):
             ).data,
             status=status.HTTP_200_OK,
         )
+
+
+class StoreAnalyticsMetricsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Store Analytics"],
+        summary="عرض مؤشرات المتجر المحسوبة من قاعدة البيانات (للمالك أو view_analytics)",
+        responses={200: StoreAnalyticsMetricsSerializer},
+    )
+    def get(self, request, store_id):
+        store = get_object_or_404(Store, pk=store_id)
+        if not can_view_store_analytics(request.user, store):
+            raise PermissionDenied(
+                "ليس لديك صلاحية عرض تحليلات ومؤشرات هذا المتجر."
+            )
+
+        metrics = compute_store_analytics_metrics(store)
+        serializer = StoreAnalyticsMetricsSerializer(metrics)
+        return Response(serializer.data, status=status.HTTP_200_OK)

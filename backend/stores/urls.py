@@ -8,6 +8,7 @@ from .views import (
     EmployeeInvitationListView,
     EmployeeInvitationRespondView,
     MyStoresListView,
+    StoreAnalyticsMetricsView,
     StoreBlockDeleteView,
     StoreBlockListCreateView,
     StoreDetailView,
@@ -83,6 +84,11 @@ urlpatterns = [
         "stores/<int:store_id>/followers/<int:user_id>",
         StoreFollowerRemoveView.as_view(),
         name="store-follower-remove",
+    ),
+    path(
+        "stores/<int:store_id>/analytics/metrics",
+        StoreAnalyticsMetricsView.as_view(),
+        name="store-analytics-metrics",
     ),
     path(
         "employee-invitations",

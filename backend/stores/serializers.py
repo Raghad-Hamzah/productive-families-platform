@@ -953,3 +953,46 @@ class StoreBlockedUserCreateSerializer(serializers.Serializer):
             StoreFollow.objects.filter(store=store, user=target_user).delete()
 
         return StoreBlockedUser.objects.select_related("user").get(pk=block.pk)
+
+
+class StoreAnalyticsTopProductSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    name = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    total_quantity = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+
+
+class StoreAnalyticsLowDemandProductSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    name = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+
+
+class StoreAnalyticsCampaignItemSerializer(serializers.Serializer):
+    campaign_id = serializers.IntegerField()
+    name = serializers.CharField()
+    status = serializers.CharField()
+    products_count = serializers.IntegerField()
+
+
+class StoreAnalyticsMetricsSerializer(serializers.Serializer):
+    store_id = serializers.IntegerField()
+    active_products = serializers.IntegerField()
+    total_orders = serializers.IntegerField()
+    completed_orders = serializers.IntegerField()
+    rejected_orders = serializers.IntegerField()
+    total_order_value_sar = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+    )
+    total_order_value_yer = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+    )
+    top_products = StoreAnalyticsTopProductSerializer(many=True)
+    active_offers = serializers.IntegerField()
+    low_demand_products = StoreAnalyticsLowDemandProductSerializer(many=True)
+    participating_campaigns = StoreAnalyticsCampaignItemSerializer(many=True)
+    generated_at = serializers.DateTimeField()

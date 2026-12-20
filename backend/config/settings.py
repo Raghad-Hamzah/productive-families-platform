@@ -197,7 +197,7 @@ SIMPLE_JWT = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Productive Families Platform API",
     "DESCRIPTION": "Backend API for the Productive Families Platform.",
-    "VERSION": "0.3.0",
+    "VERSION": "0.4.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "COMPONENT_SPLIT_REQUEST": True,
@@ -210,6 +210,13 @@ IMAGE_SEARCH_CONNECT_TIMEOUT = float(
     os.getenv("IMAGE_SEARCH_CONNECT_TIMEOUT") or "5"
 )
 IMAGE_SEARCH_TIMEOUT = float(os.getenv("IMAGE_SEARCH_TIMEOUT") or "35")
+ANALYTICS_SERVICE_URL = (
+    os.getenv("ANALYTICS_SERVICE_URL") or "http://127.0.0.1:5001"
+).rstrip("/")
+COORDINATOR_SERVICE_URL = (
+    os.getenv("COORDINATOR_SERVICE_URL") or "http://127.0.0.1:5002"
+).rstrip("/")
+AI_INTERNAL_TOKEN = (os.getenv("AI_INTERNAL_TOKEN") or "").strip()
 
 EMAIL_BACKEND = os.getenv(
     "EMAIL_BACKEND",
