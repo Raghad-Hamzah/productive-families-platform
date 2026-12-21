@@ -50,13 +50,17 @@ export function StoreLayout() {
 
   const activeSubSection = location.pathname.includes('/products')
     ? '/products'
-    : location.pathname.endsWith('/details')
-      ? '/details'
-      : location.pathname.endsWith('/employees')
-        ? '/employees'
-        : location.pathname.endsWith('/documents')
-          ? '/documents'
-          : '';
+    : location.pathname.includes('/offers')
+      ? '/offers'
+      : location.pathname.endsWith('/details')
+        ? '/details'
+        : location.pathname.endsWith('/employees')
+          ? '/employees'
+          : location.pathname.endsWith('/documents')
+            ? '/documents'
+            : location.pathname.endsWith('/followers')
+              ? '/followers'
+              : '';
 
   return (
     <div className="nataj-store-stage">

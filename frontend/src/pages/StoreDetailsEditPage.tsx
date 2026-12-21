@@ -5,7 +5,6 @@ import { useAuth } from '../app/useAuth';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import {
   BadgeIcon,
-  ChevronLeftIcon,
   DocumentIcon,
   PaymentsIcon,
   PencilIcon,
@@ -16,6 +15,7 @@ import {
   TrashIcon,
   UploadCloudIcon,
 } from '../components/AppIcons';
+import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
@@ -46,7 +46,7 @@ function StoreDetailsEditForm({
   onCancel,
 }: {
   store: StoreDetails;
-  onSaved: () => Promise<void>;
+  onSaved: (updated: StoreDetails) => Promise<void>;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(store.name);
@@ -55,6 +55,9 @@ function StoreDetailsEditForm({
   const [governorateId, setGovernorateId] = useState(store.governorate_id ?? 0);
   const [districtId, setDistrictId] = useState(store.district_id);
   const [address, setAddress] = useState(store.address ?? '');
+  const [showOnMap, setShowOnMap] = useState(Boolean(store.show_on_map));
+  const [latitude, setLatitude] = useState(store.latitude ?? '');
+  const [longitude, setLongitude] = useState(store.longitude ?? '');
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
@@ -96,6 +99,9 @@ function StoreDetailsEditForm({
       governorate_id: governorateId,
       district_id: districtId,
       address,
+      show_on_map: showOnMap,
+      latitude: showOnMap ? latitude : '',
+      longitude: showOnMap ? longitude : '',
       logo: logoFile ?? undefined,
       cover_image: coverFile ?? undefined,
     });
@@ -108,16 +114,23 @@ function StoreDetailsEditForm({
     setFieldErrors({});
 
     try {
-      await updateMutation.mutateAsync({
+      const updated = await updateMutation.mutateAsync({
         name: parsed.data.name,
         username: parsed.data.username,
         description: parsed.data.description,
         district_id: parsed.data.district_id,
         address: parsed.data.address,
+        show_on_map: showOnMap,
+        ...(showOnMap
+          ? {
+              latitude: latitude.trim() || null,
+              longitude: longitude.trim() || null,
+            }
+          : { latitude: null, longitude: null }),
         logo: parsed.data.logo,
         cover_image: parsed.data.cover_image,
       });
-      await onSaved();
+      await onSaved(updated);
       setLogoFile(null);
       setCoverFile(null);
       setSuccessMessage('تم تحديث بيانات المتجر بنجاح.');
@@ -335,6 +348,39 @@ function StoreDetailsEditForm({
               <span className="field-error" role="alert">
                 {fieldErrors.address}
               </span>
+            ) : null}
+          </div>
+
+          <div className="nataj-icon-field">
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={showOnMap}
+                onChange={(event) => setShowOnMap(event.target.checked)}
+              />
+              <span>إظهار موقع المتجر على الخريطة (اختياري)</span>
+            </label>
+            {showOnMap ? (
+              <div className="nataj-location-grid" style={{ marginTop: '0.5rem' }}>
+                <input
+                  type="text"
+                  dir="ltr"
+                  className="nataj-pill-input"
+                  aria-label="خط العرض"
+                  placeholder="خط العرض (Latitude)"
+                  value={latitude}
+                  onChange={(event) => setLatitude(event.target.value)}
+                />
+                <input
+                  type="text"
+                  dir="ltr"
+                  className="nataj-pill-input"
+                  aria-label="خط الطول"
+                  placeholder="خط الطول (Longitude)"
+                  value={longitude}
+                  onChange={(event) => setLongitude(event.target.value)}
+                />
+              </div>
             ) : null}
           </div>
         </section>
@@ -691,20 +737,13 @@ export function StoreDetailsEditPage() {
             <div className="nataj-subpage-divider" aria-hidden="true" />
           </div>
 
-          <Link
-            to={`/store/${store.id}`}
-            className="nataj-round-back-btn"
-            aria-label="العودة"
-            title="العودة"
-          >
-            <ChevronLeftIcon size={24} />
-          </Link>
+          <BackButton to={`/store/${store.id}`} label="العودة" />
         </header>
 
         <StoreDetailsEditForm
           key={`${store.id}-${store.updated_at}`}
           store={store}
-          onSaved={async () => {
+          onSaved={async (updated) => {
             await queryClient.invalidateQueries({
               queryKey: ['stores', 'detail', store.id],
             });
@@ -712,6 +751,13 @@ export function StoreDetailsEditPage() {
               queryKey: ['stores', 'my'],
             });
             await refreshSession();
+            const targetPath = updated.username
+              ? `/stores/@${updated.username.replace(/^@/, '')}`
+              : `/stores/${updated.id}`;
+            navigate(targetPath, {
+              replace: true,
+              state: { successMessage: 'تم تحديث بيانات المتجر بنجاح.' },
+            });
           }}
           onCancel={() => navigate(`/store/${store.id}`)}
         />

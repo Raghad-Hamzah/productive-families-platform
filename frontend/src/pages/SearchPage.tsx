@@ -233,7 +233,7 @@ export function SearchPage() {
 
     const myDistrictItems: Product[] = [];
     const myGovItems: Product[] = [];
-    const otherGovMap = new Map<string, Product[]>();
+    const otherGovItems: Product[] = [];
 
     for (const item of items) {
       const matchesDistrict =
@@ -248,20 +248,18 @@ export function SearchPage() {
       } else if (matchesGov) {
         myGovItems.push(item);
       } else {
-        const govName = item.store_governorate_name || 'محافظات أخرى';
-        const bucket = otherGovMap.get(govName) ?? [];
-        bucket.push(item);
-        otherGovMap.set(govName, bucket);
+        otherGovItems.push(item);
       }
     }
 
     return {
       total: items.length,
+      locationLabel: [userGovName, userDistrictName].filter(Boolean).join(' - '),
       districtTitle: userDistrictName || 'مديريتك',
       govTitle: userGovName || 'محافظتك',
       myDistrictItems,
       myGovItems,
-      otherGovGroups: Array.from(otherGovMap.entries()),
+      otherGovItems,
     };
   }, [
     textSearchQuery.data?.results,
@@ -569,7 +567,9 @@ export function SearchPage() {
                   <div className="nataj-geo-section">
                     <div className="nataj-section-divider-heading">
                       <PinIcon size={20} />
-                      <h2>مديرية {groupedResults.districtTitle}</h2>
+                      <h2>
+                        {groupedResults.locationLabel || groupedResults.districtTitle}
+                      </h2>
                       <div className="nataj-divider-line" />
                     </div>
                     <div className="nataj-search-cards-scroll">
@@ -605,27 +605,20 @@ export function SearchPage() {
                   </div>
                 ) : null}
 
-                {groupedResults.otherGovGroups.length > 0 &&
-                (groupedResults.myDistrictItems.length > 0 ||
-                  groupedResults.myGovItems.length > 0) ? (
-                  <div className="nataj-other-gov-divider">
-                    <div className="nataj-other-gov-divider-line" />
-                    <span className="nataj-other-gov-label">
-                      نتائج من محافظات أخرى
-                    </span>
-                    <div className="nataj-other-gov-divider-line" />
-                  </div>
-                ) : null}
-
-                {groupedResults.otherGovGroups.map(([govName, list]) => (
-                  <div key={govName} className="nataj-geo-section">
-                    <div className="nataj-section-divider-heading">
-                      <PinIcon size={20} />
-                      <h2>محافظة {govName}</h2>
-                      <div className="nataj-divider-line" />
-                    </div>
+                {groupedResults.otherGovItems.length > 0 ? (
+                  <div className="nataj-geo-section">
+                    {(groupedResults.myDistrictItems.length > 0 ||
+                      groupedResults.myGovItems.length > 0) ? (
+                      <div className="nataj-other-gov-divider">
+                        <div className="nataj-other-gov-divider-line" />
+                        <span className="nataj-other-gov-label">
+                          نتائج من مناطق أخرى
+                        </span>
+                        <div className="nataj-other-gov-divider-line" />
+                      </div>
+                    ) : null}
                     <div className="nataj-search-cards-scroll">
-                      {list.map((product) => (
+                      {groupedResults.otherGovItems.map((product) => (
                         <ProductCard
                           key={product.id}
                           product={product}
@@ -635,7 +628,7 @@ export function SearchPage() {
                       ))}
                     </div>
                   </div>
-                ))}
+                ) : null}
               </>
             )}
           </section>

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import type { Product } from '../types/catalog';
 import { formatCurrencyArabic } from '../services/catalogService';
 import {
+  CalendarIcon,
+  ClockIcon,
   HeartIcon,
   LockIcon,
   PinIcon,
@@ -105,56 +107,69 @@ export function ProductCard({
       </div>
 
       <div className="nataj-product-card-body">
-        <div className="nataj-product-card-info">
-          <h3 className="nataj-product-card-title">{product.name}</h3>
+        <h3 className="nataj-product-card-title">{product.name}</h3>
 
-          <div className="nataj-product-card-meta">
-            <StoreIcon size={16} />
-            <span className="nataj-product-store-name">{product.store_name}</span>
-            {product.store_is_verified ? (
-              <span className="nataj-verified-inline" title="متجر موثق">
-                <VerifiedBadgeIcon size={15} />
-                <span>موثق</span>
-              </span>
+        <div className="nataj-product-split-grid">
+          <div className="nataj-product-card-info">
+            <div className="nataj-product-card-meta">
+              <StoreIcon size={15} />
+              <span className="nataj-product-store-name">{product.store_name}</span>
+              {product.store_is_verified ? (
+                <span
+                  className="nataj-verified-inline"
+                  title="متجر موثق"
+                  aria-label="متجر موثق"
+                >
+                  <VerifiedBadgeIcon size={15} />
+                </span>
+              ) : null}
+            </div>
+
+            {product.store_governorate_name || product.store_district_name ? (
+              <div className="nataj-product-card-meta">
+                <PinIcon size={15} />
+                <span>
+                  {[product.store_governorate_name, product.store_district_name]
+                    .filter(Boolean)
+                    .join(' - ')}
+                </span>
+              </div>
+            ) : null}
+
+            {offerBadge?.endsAtLabel ? (
+              <div className="nataj-product-card-meta">
+                <CalendarIcon size={14} />
+                <span>{offerBadge.endsAtLabel}</span>
+              </div>
             ) : null}
           </div>
 
-          <div className="nataj-product-card-meta">
-            <PinIcon size={16} />
-            <span>
-              {product.store_governorate_name} - {product.store_district_name}
-            </span>
-          </div>
-
-          {offerBadge?.endsAtLabel ? (
-            <div className="nataj-product-offer-meta">
-              <span>{offerBadge.endsAtLabel}</span>
-              {typeof offerBadge.remainingQuantity === 'number' ? (
-                <span> • المتبقي: {offerBadge.remainingQuantity}</span>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="nataj-product-card-footer">
-          <div className="nataj-product-price-row">
+          <div className="nataj-product-price-col">
+            {oldPrice ? (
+              <span className="nataj-product-old-price">
+                {formatNumericPrice(oldPrice)}
+              </span>
+            ) : null}
             <span className="nataj-product-price">
               {formatNumericPrice(displayPrice)} {currencyLabel}
             </span>
-            {oldPrice ? (
-              <span className="nataj-product-old-price">
-                {formatNumericPrice(oldPrice)} {currencyLabel}
+            {typeof offerBadge?.remainingQuantity === 'number' ? (
+              <span className="nataj-product-offer-meta">
+                <ClockIcon size={13} />
+                <span>متبقي {offerBadge.remainingQuantity}</span>
               </span>
             ) : null}
           </div>
+        </div>
 
+        <div className="nataj-product-card-footer">
           <div className="nataj-v05-locked-group">
             <div className="nataj-v05-btn-wrap">
               <button
                 type="button"
                 disabled
                 aria-disabled="true"
-                title="يتوفر في v0.5"
+                title="سيتوفر لاحقًا"
                 className="nataj-v05-btn is-primary"
                 onClick={handleLockedClick}
               >
@@ -162,7 +177,7 @@ export function ProductCard({
                 <span>اطلب الآن</span>
               </button>
               <span role="tooltip" className="nataj-v05-tooltip">
-                يتوفر في v0.5
+                سيتوفر لاحقًا
               </span>
             </div>
 
@@ -171,7 +186,7 @@ export function ProductCard({
                 type="button"
                 disabled
                 aria-disabled="true"
-                title="يتوفر في v0.5"
+                title="سيتوفر لاحقًا"
                 className="nataj-v05-btn is-secondary"
                 onClick={handleLockedClick}
               >
@@ -179,7 +194,7 @@ export function ProductCard({
                 <span>إضافة للسلة</span>
               </button>
               <span role="tooltip" className="nataj-v05-tooltip">
-                يتوفر في v0.5
+                سيتوفر لاحقًا
               </span>
             </div>
           </div>

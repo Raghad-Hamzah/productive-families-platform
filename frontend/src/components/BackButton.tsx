@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowBackIcon } from './AppIcons';
+import { ChevronLeftIcon } from './AppIcons';
 
 type BackButtonProps = {
+  to?: string;
   fallbackTo?: string;
   label?: string;
   variant?: 'icon' | 'pill';
@@ -9,6 +10,7 @@ type BackButtonProps = {
 };
 
 export function BackButton({
+  to,
   fallbackTo = '/',
   label = 'العودة',
   variant = 'icon',
@@ -17,6 +19,10 @@ export function BackButton({
   const navigate = useNavigate();
 
   function handleBack() {
+    if (to) {
+      navigate(to);
+      return;
+    }
     if (window.history.length > 1) {
       navigate(-1);
       return;
@@ -32,7 +38,7 @@ export function BackButton({
         className={`nataj-back-pill-btn ${className}`.trim()}
       >
         <span>{label}</span>
-        <ArrowBackIcon size={20} />
+        <ChevronLeftIcon size={20} />
       </button>
     );
   }
@@ -43,9 +49,9 @@ export function BackButton({
       onClick={handleBack}
       aria-label={label}
       title={label}
-      className={`nataj-back-circle-btn ${className}`.trim()}
+      className={`nataj-round-back-btn nataj-back-circle-btn ${className}`.trim()}
     >
-      <ArrowBackIcon size={22} />
+      <ChevronLeftIcon size={24} />
     </button>
   );
 }

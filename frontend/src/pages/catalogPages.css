@@ -581,10 +581,26 @@
 
 .nataj-product-card-title {
   margin: 0;
-  font-size: 1.05rem;
+  text-align: center;
+  font-size: 1.08rem;
   font-weight: 800;
   color: #1c1c18;
   line-height: 1.35;
+}
+
+.nataj-product-split-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.nataj-product-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  text-align: left;
 }
 
 .nataj-product-card-meta {
@@ -593,7 +609,7 @@
   flex-wrap: wrap;
   gap: 0.35rem;
   color: #444840;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
 }
 
@@ -606,15 +622,18 @@
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  color: #0369a1;
+  color: #2e6b3e;
   font-weight: 700;
   font-size: 0.82rem;
 }
 
 .nataj-product-offer-meta {
-  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  color: #7e562e;
+  color: #ba1a1a;
 }
 
 .nataj-product-card-footer {
@@ -1934,7 +1953,7 @@
   border-radius: 18px;
   padding: 1.15rem 1.4rem;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
   gap: 1.25rem;
   align-items: start;
 }
@@ -1978,6 +1997,13 @@
   color: #d99b4d;
   display: inline-flex;
   align-items: center;
+}
+
+.nataj-pf-ramadan-hint {
+  margin: 0;
+  color: #7a5229;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
 .nataj-switch-btn.is-ramadan.is-checked {

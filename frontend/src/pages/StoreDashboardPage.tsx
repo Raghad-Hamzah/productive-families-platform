@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import {
-  ArrowBackIcon,
   BarChartIcon,
   ChevronLeftIcon,
   FollowPersonIcon,
@@ -204,7 +203,7 @@ export function StoreDashboardPage() {
           title: 'نشاطات المتجر',
           icon: <BarChartIcon size={22} />,
           description:
-            'شاشة التقارير وإحصائيات المبيعات ستتوفر في الإصدار v0.5.',
+            'شاشة التقارير وإحصائيات المبيعات غير متاحة في هذا الإصدار وستتوفر قريبًا.',
         }),
     },
     {
@@ -258,7 +257,7 @@ export function StoreDashboardPage() {
             aria-label="العودة"
             title="العودة"
           >
-            <ArrowBackIcon size={22} />
+            <ChevronLeftIcon size={24} />
           </Link>
 
           <div className="nataj-dash-title-center">

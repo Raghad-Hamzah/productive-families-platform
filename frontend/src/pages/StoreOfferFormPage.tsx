@@ -1,28 +1,22 @@
-import {
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   CheckIcon,
   ChevronDownIcon,
-  CloseIcon,
   SearchIcon,
 } from '../components/AppIcons';
 import { BackButton } from '../components/BackButton';
 import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import { LoadingState } from '../components/LoadingState';
 import { RamadanCampaignBand } from '../components/RamadanCampaignBand';
-import { productImageUploadSchema } from '../schemas/catalogSchemas';
 import { offerFormSchema } from '../schemas/promotionsSchemas';
 import { formatCurrencyArabic, listMyProducts } from '../services/catalogService';
 import {
   addProductToActiveCampaign,
   createOffer,
   getActiveCampaign,
+  listCampaignProducts,
   listMyOffers,
   removeProductFromActiveCampaign,
   updateOffer,
@@ -35,13 +29,6 @@ import {
 } from '../utils/formErrors';
 import './catalogPages.css';
 import './promotionsPages.css';
-
-type PreviewImage = {
-  localId: string;
-  previewUrl: string;
-  isPrimary: boolean;
-  name: string;
-};
 
 function GiftHeaderIcon({ size = 24 }: { size?: number }) {
   return (
@@ -86,7 +73,6 @@ export function StoreOfferFormPage() {
   const isEditing = Boolean(editingOfferId);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const imageInputRef = useRef<HTMLInputElement | null>(null);
 
   const [draftProductId, setDraftProductId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState<string | null>(null);
@@ -96,9 +82,7 @@ export function StoreOfferFormPage() {
   const [draftEndsAt, setDraftEndsAt] = useState<string | null>(null);
   const [draftDescription, setDraftDescription] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<OfferStatus | null>(null);
-  const [previewImages, setPreviewImages] = useState<PreviewImage[]>([]);
-  const [joinActiveCampaign, setJoinActiveCampaign] = useState(false);
-  const [campaignQuantity, setCampaignQuantity] = useState('');
+  const [draftJoinCampaign, setDraftJoinCampaign] = useState<boolean | null>(null);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -122,6 +106,8 @@ export function StoreOfferFormPage() {
     retry: false,
   });
 
+  const activeCampaign = activeCampaignQuery.data ?? null;
+
   const existingOffer = isEditing
     ? (myOffersQuery.data?.results ?? []).find((o) => o.id === editingOfferId)
     : undefined;
@@ -130,6 +116,26 @@ export function StoreOfferFormPage() {
   const selectedProductIdStr =
     draftProductId ??
     (existingOffer ? String(existingOffer.product_id) : '');
+  const selectedProductIdNum = Number(selectedProductIdStr);
+
+  const campaignProductsQuery = useQuery({
+    queryKey: ['promotions', 'campaign-products', activeCampaign?.id ?? null],
+    queryFn: () => listCampaignProducts(activeCampaign?.id),
+    enabled:
+      Boolean(activeCampaign?.id) &&
+      Number.isInteger(selectedProductIdNum) &&
+      selectedProductIdNum > 0,
+    retry: false,
+  });
+
+  const isAlreadyInCampaign = Boolean(
+    Number.isInteger(selectedProductIdNum) &&
+      selectedProductIdNum > 0 &&
+      (campaignProductsQuery.data?.results ?? []).some(
+        (item) => item.id === selectedProductIdNum,
+      ),
+  );
+  const joinActiveCampaign = draftJoinCampaign ?? isAlreadyInCampaign;
   const selectedProduct = storeProducts.find(
     (p) => String(p.id) === selectedProductIdStr,
   );
@@ -157,42 +163,6 @@ export function StoreOfferFormPage() {
   const description =
     draftDescription ?? existingOffer?.description ?? '';
   const offerStatus = draftStatus ?? existingOffer?.status ?? 'active';
-
-  function handleSelectPreviewImages(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    if (files.length === 0) {
-      return;
-    }
-
-    const nextItems: PreviewImage[] = [];
-    for (const file of files) {
-      const check = productImageUploadSchema.safeParse({ image: file });
-      if (!check.success) {
-        const errors = mapZodErrorToFieldErrors(check.error);
-        setSubmitError(errors.image ?? 'تعذر قبول إحدى الصور المختارة.');
-        continue;
-      }
-      const hasPrimary =
-        previewImages.some((item) => item.isPrimary) ||
-        nextItems.some((item) => item.isPrimary) ||
-        Boolean(selectedProduct?.primary_image);
-      nextItems.push({
-        localId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        name: file.name,
-        previewUrl:
-          typeof URL.createObjectURL === 'function'
-            ? URL.createObjectURL(file)
-            : '',
-        isPrimary: !hasPrimary,
-      });
-    }
-
-    if (nextItems.length > 0) {
-      setSubmitError(null);
-      setPreviewImages((prev) => [...prev, ...nextItems]);
-    }
-  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -284,9 +254,6 @@ export function StoreOfferFormPage() {
     );
   }
 
-  const campaignTitle = activeCampaignQuery.data?.name
-    ? `إضافة لمنتجات ${activeCampaignQuery.data.name}`
-    : 'إضافة لمنتجات رمضان';
   const isStatusActive = offerStatus === 'active';
 
   return (
@@ -299,11 +266,7 @@ export function StoreOfferFormPage() {
             <GiftHeaderIcon size={24} />
             <h1>{isEditing ? 'تعديل العرض' : 'إضافة عرض جديد'}</h1>
           </div>
-          <BackButton
-            fallbackTo={`/store/${activeStoreId}/offers`}
-            label="عودة"
-            variant="pill"
-          />
+          <BackButton fallbackTo={`/store/${activeStoreId}/offers`} />
         </header>
 
         {submitError ? (
@@ -318,7 +281,9 @@ export function StoreOfferFormPage() {
             <div className="nataj-of-top-split">
               <div className="nataj-pf-top-fields">
                 <div className="nataj-pf-field">
-                  <label htmlFor="offer-product-select">اختر منتج من المتجر</label>
+                  <label htmlFor="offer-product-select">
+                    اختر منتج من المتجر <span aria-hidden="true">*</span>
+                  </label>
                   <div className="nataj-pf-control-wrap">
                     <span className="nataj-pf-control-icon" aria-hidden="true">
                       <SearchIcon size={17} />
@@ -381,24 +346,6 @@ export function StoreOfferFormPage() {
               </div>
 
               <div className="nataj-pf-images-panel">
-                <input
-                  ref={imageInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  className="visually-hidden"
-                  onChange={handleSelectPreviewImages}
-                />
-
-                <button
-                  type="button"
-                  className="nataj-pf-upload-btn"
-                  onClick={() => imageInputRef.current?.click()}
-                >
-                  <span className="nataj-pf-upload-plus" aria-hidden="true">+</span>
-                  <span>إضافة صورة</span>
-                </button>
-
                 {selectedProduct?.primary_image ? (
                   <div className="nataj-uploaded-thumb-card">
                     <img
@@ -409,42 +356,14 @@ export function StoreOfferFormPage() {
                       alt={selectedProduct.name}
                     />
                     <span className="nataj-thumb-primary-btn is-primary">
-                      الرئيسية ✓
+                      صورة المنتج
                     </span>
                   </div>
-                ) : null}
-
-                {previewImages.map((img) => (
-                  <div key={img.localId} className="nataj-uploaded-thumb-card">
-                    <img src={img.previewUrl} alt={img.name} />
-                    <button
-                      type="button"
-                      className="nataj-thumb-remove-btn"
-                      aria-label="إزالة الصورة"
-                      onClick={() =>
-                        setPreviewImages((prev) =>
-                          prev.filter((item) => item.localId !== img.localId),
-                        )
-                      }
-                    >
-                      <CloseIcon size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`nataj-thumb-primary-btn${img.isPrimary ? ' is-primary' : ''}`}
-                      onClick={() =>
-                        setPreviewImages((prev) =>
-                          prev.map((item) => ({
-                            ...item,
-                            isPrimary: item.localId === img.localId,
-                          })),
-                        )
-                      }
-                    >
-                      {img.isPrimary ? 'الرئيسية ✓' : 'تعيين رئيسية'}
-                    </button>
-                  </div>
-                ))}
+                ) : (
+                  <p className="nataj-field-helper" style={{ margin: 0, textAlign: 'center' }}>
+                    تُعرض صورة المنتج المختار تلقائيًا عند تحديده.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -576,16 +495,14 @@ export function StoreOfferFormPage() {
             </div>
           </section>
 
-          {/* Warm orange Ramadan campaign band */}
-          <RamadanCampaignBand
-            greenSwitch
-            title={campaignTitle}
-            checked={joinActiveCampaign}
-            onToggle={() => setJoinActiveCampaign((prev) => !prev)}
-            quantityValue={campaignQuantity}
-            onQuantityChange={setCampaignQuantity}
-            quantityInputId="offer-campaign-qty"
-          />
+          {activeCampaign ? (
+            <RamadanCampaignBand
+              greenSwitch
+              title={`إضافة لمنتجات ${activeCampaign.name}`}
+              checked={joinActiveCampaign}
+              onToggle={() => setDraftJoinCampaign(!joinActiveCampaign)}
+            />
+          ) : null}
 
           <div className="nataj-pf-actions-row">
             <button

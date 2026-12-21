@@ -7,6 +7,7 @@ type StoreListRowProps = {
   username?: string | null;
   isVerified?: boolean;
   hasBankTransfer?: boolean;
+  followersCount?: number | null;
   description?: string | null;
   logo?: string | null;
   locationText?: string;
@@ -23,6 +24,7 @@ export function StoreListRow({
   username,
   isVerified,
   hasBankTransfer,
+  followersCount,
   description,
   logo,
   locationText,
@@ -42,9 +44,12 @@ export function StoreListRow({
         <div className="nataj-store-row-title-line">
           <h2>{name}</h2>
           {isVerified ? (
-            <span className="nataj-verified-inline" title="متجر موثّق">
+            <span
+              className="nataj-verified-inline"
+              title="متجر موثّق"
+              aria-label="متجر موثّق"
+            >
               <VerifiedBadgeIcon size={16} />
-              <span>موثّق</span>
             </span>
           ) : null}
           {username ? (
@@ -71,6 +76,9 @@ export function StoreListRow({
             <PaymentsIcon size={15} /> الدفع عند الاستلام
             {hasBankTransfer ? ' • تحويل بنكي' : ''}
           </span>
+          {typeof followersCount === 'number' ? (
+            <span>• {followersCount} متابع</span>
+          ) : null}
         </div>
       </div>
     </>

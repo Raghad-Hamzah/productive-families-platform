@@ -175,6 +175,14 @@ function normalizeAdminStore(input: unknown): StoreDetails {
     address: typeof raw.address === 'string' ? raw.address : '',
     status,
     is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
+    pending_reports_count:
+      typeof raw.pending_reports_count === 'number'
+        ? raw.pending_reports_count
+        : undefined,
+    has_report_alert:
+      raw.has_report_alert !== undefined
+        ? Boolean(raw.has_report_alert)
+        : undefined,
     created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : '',
   };

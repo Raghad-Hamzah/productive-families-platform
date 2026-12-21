@@ -41,6 +41,9 @@ export const storeFormSchema = z.object({
     .default(''),
   logo: productImageFileSchema.optional().nullable(),
   cover_image: productImageFileSchema.optional().nullable(),
+  latitude: z.string().trim().optional().default(''),
+  longitude: z.string().trim().optional().default(''),
+  show_on_map: z.boolean().optional().default(false),
 });
 
 export type StoreFormValues = z.infer<typeof storeFormSchema>;

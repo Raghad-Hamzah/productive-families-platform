@@ -1,7 +1,10 @@
 ﻿import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
+import { useFavorites } from '../app/useFavorites';
 import { CameraIcon, SearchIcon } from '../components/AppIcons';
+import { ProductCard } from '../components/ProductCard';
+import { listCategories, listPublicProducts } from '../services/catalogService';
 import { getActiveCampaign } from '../services/promotionsService';
 
 const QUICK_SUGGESTIONS = [
@@ -236,8 +239,12 @@ function NatajCalendarHeartIcon() {
 
 export function HomePage() {
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(
+    undefined,
+  );
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
+  const { isFavorited, toggleFavorite } = useFavorites();
 
   const activeCampaignQuery = useQuery({
     queryKey: ['promotions', 'active-campaign'],
@@ -246,8 +253,27 @@ export function HomePage() {
     staleTime: 2 * 60 * 1000,
   });
 
+  const categoriesQuery = useQuery({
+    queryKey: ['catalog', 'categories', 'public'],
+    queryFn: () => listCategories({ is_active: true }),
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const discoverProductsQuery = useQuery({
+    queryKey: ['catalog', 'home-discover', selectedCategoryId ?? null],
+    queryFn: () =>
+      listPublicProducts({
+        category_id: selectedCategoryId,
+      }),
+    retry: false,
+    staleTime: 60 * 1000,
+  });
+
   const activeCampaign = activeCampaignQuery.data;
   const hasCampaignBanner = Boolean(activeCampaign?.home_banner_image);
+  const categories = categoriesQuery.data?.results ?? [];
+  const discoverProducts = (discoverProductsQuery.data?.results ?? []).slice(0, 8);
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -441,6 +467,70 @@ export function HomePage() {
             <NatajCalendarHeartIcon />
           </div>
         </button>
+      </section>
+
+      {/* Discover Section below Coordinator Banner */}
+      <section
+        className="nataj-section nataj-home-discover-section"
+        aria-label="اكتشف منتجات نتاج"
+      >
+        <div className="nataj-section-heading">
+          <h2>اكتشف منتجات نتاج</h2>
+          <div className="nataj-heading-line" aria-hidden="true" />
+          <Link to="/products" className="nataj-discover-more-link">
+            تصفح جميع المنتجات
+          </Link>
+        </div>
+
+        <div className="nataj-home-cat-strip" role="tablist" aria-label="التصنيفات">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedCategoryId === undefined}
+            className={`nataj-home-cat-pill${selectedCategoryId === undefined ? ' is-active' : ''}`}
+            onClick={() => setSelectedCategoryId(undefined)}
+          >
+            الكل
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              role="tab"
+              aria-selected={selectedCategoryId === cat.id}
+              className={`nataj-home-cat-pill${selectedCategoryId === cat.id ? ' is-active' : ''}`}
+              onClick={() =>
+                setSelectedCategoryId((prev) =>
+                  prev === cat.id ? undefined : cat.id,
+                )
+              }
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+
+        {discoverProductsQuery.isPending ? (
+          <p className="nataj-home-discover-status">جارٍ تحميل المنتجات...</p>
+        ) : discoverProducts.length > 0 ? (
+          <div className="nataj-home-products-grid">
+            {discoverProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                isFavorited={isFavorited(product.id)}
+                onToggleFavorite={(p) => void toggleFavorite(p)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="nataj-home-discover-empty">
+            <p>لا توجد منتجات مطابقة في هذا التصنيف حاليًا.</p>
+            <Link to="/products" className="nataj-discover-more-link">
+              انتقل إلى صفحة الاكتشاف
+            </Link>
+          </div>
+        )}
       </section>
     </div>
   );

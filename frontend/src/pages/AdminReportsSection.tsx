@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { ActionConfirmModal } from '../components/ActionConfirmModal';
+import { AdminDateFilterPopover } from '../components/AdminDateFilterPopover';
+import { matchesDateRangeFilter } from '../utils/dateFilters';
 import {
   ArchiveIcon,
-  CalendarIcon,
   CheckCircleIcon,
   CloseIcon,
   FlagIcon,
@@ -90,12 +92,18 @@ export function AdminReportsSection({
   const [searchTerm, setSearchTerm] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [dateOpen, setDateOpen] = useState(false);
   const [selectedReport, setSelectedReport] = useState<ProductReport | null>(
     null,
   );
   const [reviewNote, setReviewNote] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
+  const [pendingReportConfirm, setPendingReportConfirm] = useState<{
+    report: ProductReport;
+    action: 'archive_product' | 'delete_comment' | 'rejected';
+    note: string;
+    title: string;
+    description: string;
+  } | null>(null);
 
   const allReportsSummaryQuery = useQuery({
     queryKey: ['admin', 'reports', 'summary-all'],
@@ -183,6 +191,7 @@ export function AdminReportsSection({
 
   const allSummaryReports = allReportsSummaryQuery.data?.results ?? [];
   const openReportsByStore = new Map<string, number>();
+  const apiAlertedStoreKeys = new Set<string>();
   let underReviewCount = 0;
   let resolvedCount = 0;
 
@@ -196,18 +205,24 @@ export function AdminReportsSection({
     } else if (rep.status === 'resolved') {
       resolvedCount += 1;
     }
+
+    if (rep.has_report_alert || (rep.store_pending_reports_count ?? 0) >= 5) {
+      const key = String(rep.store_id ?? rep.store_name ?? rep.id);
+      apiAlertedStoreKeys.add(key);
+    }
   }
 
-  const alertedStores = Array.from(openReportsByStore.entries()).filter(
-    ([, count]) => count >= 5,
-  );
+  const alertedStores = new Set<string>([
+    ...Array.from(openReportsByStore.entries())
+      .filter(([, count]) => count >= 5)
+      .map(([key]) => key),
+    ...Array.from(apiAlertedStoreKeys),
+  ]);
 
   const reports = reportsQuery.data?.results ?? [];
   const filteredReports = reports.filter((rep) => {
     if (reasonFilter && rep.reason !== reasonFilter) return false;
-    const createdDate = rep.created_at.slice(0, 10);
-    if (fromDate && createdDate < fromDate) return false;
-    if (toDate && createdDate > toDate) return false;
+    if (!matchesDateRangeFilter(rep.created_at, fromDate, toDate)) return false;
     const q = searchTerm.trim().toLowerCase();
     if (!q) return true;
     return `${rep.id} #${rep.id} ${rep.product_name ?? ''} ${rep.store_name ?? ''} ${rep.reported_by_email ?? ''} ${rep.description ?? ''}`
@@ -249,7 +264,7 @@ export function AdminReportsSection({
         </article>
       </section>
 
-      {alertedStores.length > 0 ? (
+      {alertedStores.size > 0 ? (
         <div role="alert" className="nataj-alert-banner-warning">
           تنبيه رقابي: يوجد متجر أو أكثر لديه 5 بلاغات مفتوحة أو أكثر تحتاج مراجعة عاجلة.
         </div>
@@ -302,58 +317,16 @@ export function AdminReportsSection({
           </select>
         </div>
 
-        <div className="nataj-date-popover-wrap">
-          <button
-            type="button"
-            aria-expanded={dateOpen}
-            className={`nataj-beige-date-btn${fromDate || toDate ? ' is-active' : ''}`}
-            onClick={() => setDateOpen((prev) => !prev)}
-          >
-            <CalendarIcon size={17} />
-            <span>من - إلى</span>
-          </button>
-
-          {dateOpen ? (
-            <div className="nataj-date-range-popover" role="dialog" aria-label="تصفية البلاغات بالتاريخ">
-              <label className="nataj-field-mini">
-                <span>من تاريخ</span>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                />
-              </label>
-              <label className="nataj-field-mini">
-                <span>إلى تاريخ</span>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                />
-              </label>
-              <div className="nataj-date-popover-actions">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setFromDate('');
-                    setToDate('');
-                    setDateOpen(false);
-                  }}
-                >
-                  مسح
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => setDateOpen(false)}
-                >
-                  تطبيق
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
+        <AdminDateFilterPopover
+          fromDate={fromDate}
+          toDate={toDate}
+          variant="beige"
+          dialogLabel="تصفية البلاغات بالتاريخ"
+          onChange={(nextFrom, nextTo) => {
+            setFromDate(nextFrom);
+            setToDate(nextTo);
+          }}
+        />
       </div>
 
       <section className="nataj-table-card" aria-label="جدول البلاغات">
@@ -529,10 +502,12 @@ export function AdminReportsSection({
                   disabled={reviewMutation.isPending}
                   className="btn-primary"
                   onClick={() =>
-                    reviewMutation.mutate({
+                    setPendingReportConfirm({
                       report: selectedReport,
                       action: 'delete_comment',
                       note: reviewNote,
+                      title: 'تأكيد حذف التعليق وحل البلاغ',
+                      description: `هل أنت متأكد من حذف التعليق المرتبط بالبلاغ #${selectedReport.id} وإغلاق البلاغ كمحلول؟`,
                     })
                   }
                 >
@@ -544,10 +519,12 @@ export function AdminReportsSection({
                   disabled={reviewMutation.isPending}
                   className="btn-primary"
                   onClick={() =>
-                    reviewMutation.mutate({
+                    setPendingReportConfirm({
                       report: selectedReport,
                       action: 'archive_product',
                       note: reviewNote,
+                      title: 'تأكيد أرشفة المنتج وحل البلاغ',
+                      description: `هل أنت متأكد من أرشفة المنتج وإخفائه عن المتجر لحل البلاغ #${selectedReport.id}؟`,
                     })
                   }
                 >
@@ -576,10 +553,12 @@ export function AdminReportsSection({
                 disabled={reviewMutation.isPending}
                 className="nataj-comment-action-btn is-danger"
                 onClick={() =>
-                  reviewMutation.mutate({
+                  setPendingReportConfirm({
                     report: selectedReport,
                     action: 'rejected',
                     note: reviewNote,
+                    title: 'تأكيد رفض البلاغ',
+                    description: `هل تريد رفض البلاغ #${selectedReport.id}؟`,
                   })
                 }
               >
@@ -589,6 +568,28 @@ export function AdminReportsSection({
           </div>
         </div>
       ) : null}
+
+      <ActionConfirmModal
+        isOpen={Boolean(pendingReportConfirm)}
+        title={pendingReportConfirm?.title ?? ''}
+        description={pendingReportConfirm?.description ?? ''}
+        danger
+        confirmLabel="تأكيد الإجراء"
+        cancelLabel="تراجع"
+        isPending={reviewMutation.isPending}
+        onConfirm={() => {
+          if (pendingReportConfirm) {
+            const target = pendingReportConfirm;
+            setPendingReportConfirm(null);
+            reviewMutation.mutate({
+              report: target.report,
+              action: target.action,
+              note: target.note,
+            });
+          }
+        }}
+        onClose={() => setPendingReportConfirm(null)}
+      />
     </>
   );
 }

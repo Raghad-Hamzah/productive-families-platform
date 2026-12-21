@@ -130,9 +130,9 @@ export function ProductDetailsPage() {
   });
 
   const activeOffersQuery = useQuery({
-    queryKey: ['promotions', 'product-offer', parsedProductId],
-    queryFn: () => listPublicOffers(),
-    enabled: isValidId,
+    queryKey: ['promotions', 'product-offer', parsedProductId, storeId ?? null],
+    queryFn: () => listPublicOffers({ store_id: storeId }),
+    enabled: isValidId && Boolean(storeId),
     retry: false,
   });
 
@@ -159,6 +159,13 @@ export function ProductDetailsPage() {
       });
     },
     onError: (err) => {
+      const apiErr = err as { status?: number };
+      if (apiErr?.status === 404) {
+        setInteractionNotice(
+          'التفاعل غير متاح لهذا المنتج حاليًا لأنه غير نشط أو قيد المراجعة.',
+        );
+        return;
+      }
       setInteractionNotice(
         extractSubmissionError(err, 'تعذر تحديث الإعجاب حاليًا.').message,
       );
@@ -176,6 +183,13 @@ export function ProductDetailsPage() {
       });
     },
     onError: (err) => {
+      const apiErr = err as { status?: number };
+      if (apiErr?.status === 404) {
+        setCommentError(
+          'لا يمكن إضافة تعليق لأن المنتج غير نشط أو قيد المراجعة حاليًا.',
+        );
+        return;
+      }
       setCommentError(
         extractSubmissionError(err, 'تعذر نشر التعليق حاليًا.').message,
       );
@@ -471,8 +485,7 @@ export function ProductDetailsPage() {
                       month: 'long',
                     })
                   : null;
-                const remainingCount =
-                  activeOffer?.remaining_quantity ?? product.quantity;
+                const remainingCount = activeOffer?.remaining_quantity ?? null;
 
                 return (
                   <div className="nataj-pdp-pricing-stack">
@@ -504,18 +517,16 @@ export function ProductDetailsPage() {
                         <span>
                           <CalendarIcon size={14} /> ينتهي في {endsDateLabel}
                         </span>
-                        <span aria-hidden="true">|</span>
-                        <span>
-                          <PackageIcon size={14} /> (المتبقي: {remainingCount})
-                        </span>
+                        {typeof remainingCount === 'number' ? (
+                          <>
+                            <span aria-hidden="true">|</span>
+                            <span>
+                              <PackageIcon size={14} /> (المتبقي: {remainingCount})
+                            </span>
+                          </>
+                        ) : null}
                       </div>
-                    ) : (
-                      <div className="nataj-pdp-offer-stitch-pill is-regular">
-                        <span>
-                          <PackageIcon size={15} /> الكمية المتبقية: {remainingCount}
-                        </span>
-                      </div>
-                    )}
+                    ) : null}
                   </div>
                 );
               })()}
@@ -534,14 +545,14 @@ export function ProductDetailsPage() {
                     type="button"
                     disabled
                     aria-disabled="true"
-                    title="يتوفر في v0.5"
+                    title="سيتوفر لاحقًا"
                     className="nataj-v05-btn is-primary is-lg"
                   >
                     <LockIcon size={18} />
                     <span>اطلب الآن</span>
                   </button>
                   <span role="tooltip" className="nataj-v05-tooltip">
-                    يتوفر في v0.5
+                    سيتوفر لاحقًا
                   </span>
                 </div>
 
@@ -550,14 +561,14 @@ export function ProductDetailsPage() {
                     type="button"
                     disabled
                     aria-disabled="true"
-                    title="يتوفر في v0.5"
+                    title="سيتوفر لاحقًا"
                     className="nataj-v05-btn is-secondary is-lg"
                   >
                     <CartIcon size={19} />
                     <span>إضافة للسلة</span>
                   </button>
                   <span role="tooltip" className="nataj-v05-tooltip">
-                    يتوفر في v0.5
+                    سيتوفر لاحقًا
                   </span>
                 </div>
               </div>

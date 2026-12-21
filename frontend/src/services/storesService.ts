@@ -9,6 +9,8 @@ export type StoreDetails = Store & {
   owner_name?: string;
   likes_count?: number;
   followers_count?: number;
+  pending_reports_count?: number;
+  has_report_alert?: boolean;
 };
 
 export type ListStoresParams = {
@@ -24,6 +26,9 @@ export type CreateStorePayload = {
   description?: string;
   district_id: number;
   address?: string;
+  latitude?: string | number | null;
+  longitude?: string | number | null;
+  show_on_map?: boolean;
   logo?: File | null;
   cover_image?: File | null;
 };
@@ -201,6 +206,15 @@ function buildStoreRequestBody(payload: UpdateStorePayload): BodyInit {
     if (payload.address !== undefined) {
       formData.append('address', payload.address.trim());
     }
+    if (payload.show_on_map !== undefined) {
+      formData.append('show_on_map', String(payload.show_on_map));
+    }
+    if (payload.latitude !== undefined && payload.latitude !== null && String(payload.latitude).trim() !== '') {
+      formData.append('latitude', String(payload.latitude).trim());
+    }
+    if (payload.longitude !== undefined && payload.longitude !== null && String(payload.longitude).trim() !== '') {
+      formData.append('longitude', String(payload.longitude).trim());
+    }
     if (payload.is_active !== undefined) {
       formData.append('is_active', String(payload.is_active));
     }
@@ -230,6 +244,17 @@ function buildStoreRequestBody(payload: UpdateStorePayload): BodyInit {
   }
   if (payload.address !== undefined) {
     jsonBody.address = payload.address.trim();
+  }
+  if (payload.show_on_map !== undefined) {
+    jsonBody.show_on_map = payload.show_on_map;
+  }
+  if (payload.latitude !== undefined) {
+    const trimmedLat = payload.latitude === null ? '' : String(payload.latitude).trim();
+    jsonBody.latitude = trimmedLat || null;
+  }
+  if (payload.longitude !== undefined) {
+    const trimmedLon = payload.longitude === null ? '' : String(payload.longitude).trim();
+    jsonBody.longitude = trimmedLon || null;
   }
   if (payload.is_active !== undefined) {
     jsonBody.is_active = payload.is_active;

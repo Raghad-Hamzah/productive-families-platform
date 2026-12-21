@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { useFavorites } from '../app/useFavorites';
 import {
-  ArrowBackIcon,
   ChatIcon,
   ClipboardOrdersIcon,
+  CloseIcon,
   FollowPersonIcon,
   PaymentsIcon,
   PinIcon,
@@ -16,6 +16,7 @@ import {
   StoreIcon,
   VerifiedBadgeIcon,
 } from '../components/AppIcons';
+import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
@@ -29,24 +30,24 @@ import {
 } from '../services/interactionsService';
 import { listPublicOffers } from '../services/promotionsService';
 import { getStoreById } from '../services/storesService';
-import type { StoreStatus } from '../types/stores';
 import { extractSubmissionError } from '../utils/formErrors';
 import './catalogPages.css';
 import './promotionsPages.css';
 
-const STATUS_LABELS: Record<StoreStatus, string> = {
-  approved: 'متجر معتمد',
-  pending: 'قيد المراجعة',
-  rejected: 'مرفوض',
-  suspended: 'موقوف',
-};
+type StoreDetailsLocationState = {
+  successMessage?: string;
+} | null;
 
 export function StoreDetailsPage() {
   const { user, isAuthenticated } = useAuth();
   const { storeId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isFavorited, toggleFavorite } = useFavorites();
+
+  const initialNotice =
+    ((location.state as StoreDetailsLocationState)?.successMessage) ?? null;
 
   const rawParam = storeId ?? '';
   const isUsernameSlug = rawParam.startsWith('@');
@@ -60,9 +61,11 @@ export function StoreDetailsPage() {
     : parsedNumericId;
 
   const [activeTab, setActiveTab] = useState<'products' | 'offers'>('products');
-  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [noticeMessage] = useState<string | null>(initialNotice);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [draftFollowState, setDraftFollowState] = useState<boolean | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const storeQuery = useQuery({
     queryKey: ['stores', 'detail', lookupKey],
@@ -158,24 +161,45 @@ export function StoreDetailsPage() {
   );
   const isFollowing = draftFollowState ?? serverFollowing;
 
+  const sharePath = store.username
+    ? `/stores/@${store.username.replace(/^@/, '')}`
+    : `/stores/${store.id}`;
+  const shareUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${sharePath}`
+      : sharePath;
+
   async function handleShareClick() {
-    const sharePath = store.username
-      ? `/stores/@${store.username.replace(/^@/, '')}`
-      : `/stores/${store.id}`;
-    const shareUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${sharePath}`
-        : sharePath;
+    setShareCopied(false);
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function'
+    ) {
+      try {
+        await navigator.share({
+          title: store.name,
+          text: store.description || `تصفح متجر ${store.name} على نتاج`,
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+    setShareModalOpen(true);
+  }
+
+  async function handleManualCopyShare() {
     try {
       if (navigator.clipboard && shareUrl) {
         await navigator.clipboard.writeText(shareUrl);
-        setNoticeMessage('تم نسخ رابط المتجر للمشاركة.');
-        return;
+        setShareCopied(true);
       }
     } catch {
-      // Fallback notice when clipboard is restricted
+      setShareCopied(false);
     }
-    setNoticeMessage(`رابط المتجر: ${shareUrl}`);
   }
 
   function handleFollowClick() {
@@ -206,14 +230,7 @@ export function StoreDetailsPage() {
             <ShareIcon size={22} />
           </button>
 
-          <Link
-            to="/stores"
-            className="nataj-circle-utility"
-            aria-label="الرجوع"
-            title="العودة إلى قائمة المتاجر"
-          >
-            <ArrowBackIcon size={22} />
-          </Link>
+          <BackButton to="/stores" label="العودة إلى قائمة المتاجر" />
         </div>
 
         <section
@@ -241,9 +258,12 @@ export function StoreDetailsPage() {
               <div className="nataj-store-row-title-line">
                 <h1>{store.name}</h1>
                 {store.is_verified_store ? (
-                  <span className="nataj-verified-inline" title="متجر موثّق">
+                  <span
+                    className="nataj-verified-inline"
+                    title="متجر موثّق"
+                    aria-label="متجر موثّق"
+                  >
                     <VerifiedBadgeIcon size={18} />
-                    <span>موثّق</span>
                   </span>
                 ) : null}
                 {store.username ? (
@@ -258,10 +278,6 @@ export function StoreDetailsPage() {
               ) : null}
 
               <div className="nataj-store-badges-inline">
-                <span className={`status-badge ${store.status}`}>
-                  {STATUS_LABELS[store.status]}
-                </span>
-
                 {store.district_name || store.address ? (
                   <span className="nataj-store-loc-inline">
                     <PinIcon size={16} />
@@ -269,6 +285,19 @@ export function StoreDetailsPage() {
                       .filter(Boolean)
                       .join(' — ')}
                   </span>
+                ) : null}
+
+                {store.show_on_map && store.latitude && store.longitude ? (
+                  <a
+                    href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(store.latitude)}&mlon=${encodeURIComponent(store.longitude)}#map=16/${encodeURIComponent(store.latitude)}/${encodeURIComponent(store.longitude)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="nataj-store-loc-inline"
+                    style={{ color: '#3e4f37', fontWeight: 700 }}
+                  >
+                    <PinIcon size={16} />
+                    <span>عرض الموقع على الخريطة</span>
+                  </a>
                 ) : null}
 
                 <span className="nataj-store-loc-inline">
@@ -331,11 +360,11 @@ export function StoreDetailsPage() {
                   type="button"
                   disabled
                   aria-disabled="true"
-                  title="يتوفر في v0.5"
+                  title="سيتوفر لاحقًا"
                   className="nataj-sage-pill"
                 >
                   <ClipboardOrdersIcon size={20} />
-                  <span>الطلبات (v0.5)</span>
+                  <span>الطلبات</span>
                 </button>
               ) : null}
 
@@ -344,17 +373,17 @@ export function StoreDetailsPage() {
                   type="button"
                   disabled
                   aria-disabled="true"
-                  title="يتوفر في v0.5"
+                  title="سيتوفر لاحقًا"
                   className="nataj-sage-pill"
                 >
                   <ChatIcon size={20} />
-                  <span>المحادثات (v0.5)</span>
+                  <span>المحادثات</span>
                 </button>
               ) : null}
 
               <Link to={`/store/${store.id}`} className="nataj-sage-pill">
                 <SettingsIcon size={20} />
-                <span>إعدادات المتجر</span>
+                <span>لوحة المتجر</span>
               </Link>
             </div>
           ) : (
@@ -374,11 +403,11 @@ export function StoreDetailsPage() {
                 type="button"
                 disabled
                 aria-disabled="true"
-                title="يتوفر في v0.5"
+                title="سيتوفر لاحقًا"
                 className="nataj-sage-pill nataj-action-wide"
               >
                 <ChatIcon size={20} />
-                <span>محادثة (v0.5)</span>
+                <span>محادثة</span>
               </button>
             </div>
           )}
@@ -488,6 +517,84 @@ export function StoreDetailsPage() {
           </div>
         )}
       </div>
+
+      {shareModalOpen ? (
+        <div
+          className="nataj-modal-overlay"
+          role="presentation"
+          onClick={() => setShareModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-store-heading"
+            className="nataj-inline-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="nataj-inline-modal-header">
+              <h2 id="share-store-heading">مشاركة المتجر</h2>
+              <button
+                type="button"
+                className="nataj-modal-close-btn"
+                aria-label="إغلاق"
+                onClick={() => setShareModalOpen(false)}
+              >
+                <CloseIcon size={20} />
+              </button>
+            </div>
+
+            <p style={{ margin: '0 0 0.75rem', color: '#444840' }}>
+              شارك رابط متجر <strong>{store.name}</strong> مع الآخرين عبر تطبيقات التواصل أو بنسخ الرابط:
+            </p>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(`${store.name} ${shareUrl}`)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="nataj-sage-pill"
+              >
+                واتساب
+              </a>
+              <a
+                href={`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(store.name)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="nataj-sage-pill"
+              >
+                تيليجرام
+              </a>
+              <a
+                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(store.name)}&url=${encodeURIComponent(shareUrl)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="nataj-sage-pill"
+              >
+                إكس (X)
+              </a>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <input
+                type="text"
+                readOnly
+                dir="ltr"
+                value={shareUrl}
+                aria-label="رابط المتجر"
+                className="nataj-pill-input"
+                style={{ flex: 1 }}
+              />
+              <button
+                type="button"
+                className="nataj-olive-pill"
+                onClick={() => void handleManualCopyShare()}
+              >
+                {shareCopied ? 'تم النسخ ✓' : 'نسخ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

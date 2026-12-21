@@ -716,3 +716,78 @@
     height: 48px;
   }
 }
+
+/* Home Discover Section */
+.nataj-home-discover-section {
+  padding-top: 0.75rem;
+  padding-bottom: 3rem;
+}
+
+.nataj-discover-more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 1rem;
+  border-radius: 9999px;
+  background-color: #efebe0;
+  color: #3e4f37;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: background-color 150ms ease-out;
+}
+
+.nataj-discover-more-link:hover {
+  background-color: #e3decb;
+}
+
+.nataj-home-cat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 1.5rem;
+}
+
+.nataj-home-cat-pill {
+  padding: 0.5rem 1.15rem;
+  border-radius: 9999px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  color: #3e4f37;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.nataj-home-cat-pill:hover {
+  border-color: #55674d;
+  background-color: #f6f2e8;
+}
+
+.nataj-home-cat-pill.is-active {
+  background-color: #465f48;
+  border-color: #465f48;
+  color: #ffffff;
+}
+
+.nataj-home-products-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.25rem;
+}
+
+.nataj-home-discover-status,
+.nataj-home-discover-empty {
+  background: #ffffff;
+  border: 1px solid #e8e2d5;
+  border-radius: 20px;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  color: #55594f;
+}
+
+.nataj-home-discover-empty p {
+  margin: 0 0 0.85rem;
+}

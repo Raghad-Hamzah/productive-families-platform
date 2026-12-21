@@ -10,6 +10,7 @@ import { CreateStorePage } from '../pages/CreateStorePage';
 import { EmployeeStoresPage } from '../pages/EmployeeStoresPage';
 import { FavoritesPage } from '../pages/FavoritesPage';
 import { LoginPage } from '../pages/LoginPage';
+import { MyStoresPage } from '../pages/MyStoresPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { OffersPage } from '../pages/OffersPage';
 import { HomePage } from '../pages/pages';
@@ -56,6 +57,7 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<PublicLayout />}>
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/my-stores" element={<MyStoresPage />} />
           <Route path="/stores/new" element={<CreateStorePage />} />
           <Route path="/store/my-work" element={<EmployeeStoresPage />} />
           <Route path="/store/invitations" element={<EmployeeStoresPage />} />

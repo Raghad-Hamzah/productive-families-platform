@@ -496,10 +496,10 @@ describe('v0.4 Interactions, Promotions, Store Upgrades & Admin Moderation UI', 
     expect(
       await screen.findByRole('heading', { name: 'إضافة عرض جديد' }),
     ).toBeTruthy();
-    expect(screen.getByLabelText('اختر منتج من المتجر')).toBeTruthy();
+    expect(screen.getByLabelText(/اختر منتج من المتجر/)).toBeTruthy();
     expect(screen.getByPlaceholderText('عرض خاص على المعجنات')).toBeTruthy();
     expect(screen.getByPlaceholderText('خصم مميز لفترة محدودة')).toBeTruthy();
-    expect(screen.getByText('إضافة لمنتجات رمضان')).toBeTruthy();
+    expect(screen.queryByText(/إضافة لمنتجات/)).toBeNull();
     expect(screen.getByRole('button', { name: 'حفظ العرض' })).toBeTruthy();
   });
 });

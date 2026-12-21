@@ -138,7 +138,7 @@ describe('Store pages (List, Details, Create)', () => {
     expect(
       await screen.findByRole('heading', { name: 'لمسة للهدايا والتوزيعات' }),
     ).toBeTruthy();
-    expect(screen.getByText('متجر معتمد')).toBeTruthy();
+    expect(screen.queryByText('متجر معتمد')).toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: 'العروض' }));
     expect(await screen.findByText('لا توجد عروض نشطة لهذا المتجر')).toBeTruthy();
@@ -289,9 +289,11 @@ describe('Store pages (List, Details, Create)', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('heading', { name: 'لوحة تحكم المتجر' }),
+        screen.getByRole('heading', { name: 'مخبز سارة' }),
       ).toBeTruthy();
-      expect(screen.getByText('لوحة المتجر: مخبز سارة')).toBeTruthy();
+      expect(
+        screen.getByRole('link', { name: 'لوحة المتجر' }),
+      ).toBeTruthy();
     });
 
     const postCall = fetchSpy.mock.calls.find(

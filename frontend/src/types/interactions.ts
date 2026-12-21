@@ -83,6 +83,7 @@ export type ProductReport = {
   store_id?: number | null;
   store_name?: string | null;
   store_pending_reports_count?: number;
+  has_report_alert?: boolean;
   reason: ProductReportReason;
   description: string | null;
   status: ProductReportStatus;

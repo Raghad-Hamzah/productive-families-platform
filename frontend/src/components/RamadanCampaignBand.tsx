@@ -1,5 +1,3 @@
-import { PackageIcon } from './AppIcons';
-
 function CrescentIcon({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -69,10 +67,7 @@ type RamadanCampaignBandProps = {
   title: string;
   checked: boolean;
   onToggle: () => void;
-  quantityValue: string;
-  onQuantityChange: (value: string) => void;
-  quantityInputId?: string;
-  quantityError?: string;
+  subtitle?: string;
   greenSwitch?: boolean;
 };
 
@@ -81,10 +76,7 @@ export function RamadanCampaignBand({
   title,
   checked,
   onToggle,
-  quantityValue,
-  onQuantityChange,
-  quantityInputId = 'campaign-qty',
-  quantityError,
+  subtitle = 'عند تفعيل هذا الخيار سيظهر المنتج ضمن صفحة الحملة الموسمية النشطة.',
   greenSwitch = false,
 }: RamadanCampaignBandProps) {
   return (
@@ -107,30 +99,7 @@ export function RamadanCampaignBand({
           <strong>{title}</strong>
         </div>
 
-        <div className="nataj-pf-ramadan-qty-wrap">
-          <div className="nataj-pf-field">
-            <label htmlFor={quantityInputId}>
-              الكمية <span aria-hidden="true">*</span>
-            </label>
-            <div className="nataj-pf-control-wrap">
-              <span className="nataj-pf-control-icon" aria-hidden="true">
-                <PackageIcon size={17} />
-              </span>
-              <input
-                id={quantityInputId}
-                type="number"
-                min="0"
-                placeholder="أدخل الكمية"
-                className="nataj-pf-input has-icon"
-                value={quantityValue}
-                onChange={(event) => onQuantityChange(event.target.value)}
-              />
-            </div>
-            {quantityError ? (
-              <span className="nataj-inline-error">{quantityError}</span>
-            ) : null}
-          </div>
-        </div>
+        <p className="nataj-pf-ramadan-hint">{subtitle}</p>
       </div>
 
       <div className="nataj-pf-ramadan-art">

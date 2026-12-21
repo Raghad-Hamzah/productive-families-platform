@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
@@ -8,7 +8,6 @@ import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
-import { storeBlockCreateSchema } from '../schemas/storeManagementSchemas';
 import {
   blockStoreUser,
   listStoreBlocks,
@@ -17,11 +16,7 @@ import {
   unblockStoreUser,
 } from '../services/storeManagementService';
 import type { StoreBlockedUser, StoreFollower } from '../types/stores';
-import {
-  extractSubmissionError,
-  mapZodErrorToFieldErrors,
-  type FieldErrorMap,
-} from '../utils/formErrors';
+import { extractSubmissionError } from '../utils/formErrors';
 import { useActiveStore } from './useActiveStore';
 import './storeManagement.css';
 import './promotionsPages.css';
@@ -35,9 +30,6 @@ export function StoreFollowersBlocksPage() {
   const [activeTab, setActiveTab] = useState<'followers' | 'blocked'>(
     'followers',
   );
-  const [blockEmail, setBlockEmail] = useState('');
-  const [blockReason, setBlockReason] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [followerToRemove, setFollowerToRemove] =
@@ -76,11 +68,9 @@ export function StoreFollowersBlocksPage() {
   });
 
   const blockUserMutation = useMutation({
-    mutationFn: (payload: { email?: string; user_id?: number; reason?: string }) =>
+    mutationFn: (payload: { user_id: number; reason?: string }) =>
       blockStoreUser(activeStoreId, payload),
     onSuccess: () => {
-      setBlockEmail('');
-      setBlockReason('');
       setActionError(null);
       setActionSuccess('تم حظر المستخدم بنجاح وإلغاء متابعته للمتجر.');
       void queryClient.invalidateQueries({
@@ -91,12 +81,9 @@ export function StoreFollowersBlocksPage() {
       });
     },
     onError: (err) => {
-      const extracted = extractSubmissionError(
-        err,
-        'تعذر حظر المستخدم حاليًا.',
+      setActionError(
+        extractSubmissionError(err, 'تعذر حظر المستخدم حاليًا.').message,
       );
-      setActionError(extracted.message);
-      setFieldErrors(extracted.fieldErrors);
     },
   });
 
@@ -116,28 +103,6 @@ export function StoreFollowersBlocksPage() {
       setUserToUnblock(null);
     },
   });
-
-  function handleBlockByEmailSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setActionError(null);
-    setActionSuccess(null);
-
-    const parsed = storeBlockCreateSchema.safeParse({
-      email: blockEmail,
-      reason: blockReason.trim() || undefined,
-    });
-
-    if (!parsed.success) {
-      setFieldErrors(mapZodErrorToFieldErrors(parsed.error));
-      return;
-    }
-
-    setFieldErrors({});
-    blockUserMutation.mutate({
-      email: parsed.data.email,
-      ...(parsed.data.reason ? { reason: parsed.data.reason } : {}),
-    });
-  }
 
   if (!isOwner) {
     return (
@@ -263,52 +228,52 @@ export function StoreFollowersBlocksPage() {
           )
         ) : (
           <>
-            <form
-              className="nataj-edit-card form-stack"
-              onSubmit={handleBlockByEmailSubmit}
-              noValidate
-            >
-              <h2>حظر مستخدم بالبريد الإلكتروني</h2>
+            <div className="nataj-edit-card form-stack">
+              <h2>حظر المستخدمين</h2>
+              <p className="nataj-field-helper" style={{ margin: 0 }}>
+                حظر مستخدم بالبريد الإلكتروني غير متاح من هذه الشاشة؛ سيتم حظر المستخدمين مباشرة من داخل المحادثات لاحقًا.
+              </p>
+
               <div className="nataj-product-price-split">
                 <div className="form-field">
-                  <label htmlFor="block-email">البريد الإلكتروني للمستخدم *</label>
+                  <label htmlFor="block-email">البريد الإلكتروني للمستخدم</label>
                   <input
                     id="block-email"
                     type="email"
                     dir="ltr"
                     className="nataj-pill-input"
-                    placeholder="user@example.com"
-                    value={blockEmail}
-                    onChange={(event) => setBlockEmail(event.target.value)}
+                    placeholder="سيتاح الحظر من المحادثات لاحقًا"
+                    disabled
+                    style={{ cursor: 'not-allowed', opacity: 0.7 }}
                   />
-                  {fieldErrors.email ? (
-                    <span className="field-error">{fieldErrors.email}</span>
-                  ) : null}
                 </div>
 
                 <div className="form-field">
-                  <label htmlFor="block-reason">سبب الحظر (اختياري)</label>
+                  <label htmlFor="block-reason">سبب الحظر</label>
                   <input
                     id="block-reason"
                     type="text"
                     className="nataj-pill-input"
-                    placeholder="مثال: تعليقات مسيئة متكررة"
-                    value={blockReason}
-                    onChange={(event) => setBlockReason(event.target.value)}
+                    placeholder="غير متاح حاليًا"
+                    disabled
+                    style={{ cursor: 'not-allowed', opacity: 0.7 }}
                   />
                 </div>
               </div>
 
               <div>
                 <button
-                  type="submit"
+                  type="button"
                   className="btn-primary"
-                  disabled={blockUserMutation.isPending}
+                  disabled
+                  aria-disabled="true"
+                  title="سيتم حظر المستخدم من داخل المحادثات لاحقًا"
+                  style={{ cursor: 'not-allowed', opacity: 0.65 }}
                 >
-                  {blockUserMutation.isPending ? 'جاري الحظر...' : 'تأكيد الحظر'}
+                  حظر من المحادثات (قريبًا)
                 </button>
               </div>
-            </form>
+            </div>
 
             {blocksQuery.isPending ? (
               <LoadingState label="جاري تحميل قائمة المحظورين..." />

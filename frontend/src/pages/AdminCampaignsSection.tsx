@@ -2,8 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ApiClientError } from '../api/apiClient';
+import { ActionConfirmModal } from '../components/ActionConfirmModal';
+import { AdminDateFilterPopover } from '../components/AdminDateFilterPopover';
+import { matchesDateRangeFilter } from '../utils/dateFilters';
 import {
-  CalendarIcon,
   CloseIcon,
   MegaphoneIcon,
   SearchIcon,
@@ -129,9 +131,15 @@ export function AdminCampaignsSection({
   >('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [dateOpen, setDateOpen] = useState(false);
   const [reactivateTarget, setReactivateTarget] =
     useState<SeasonalCampaign | null>(null);
+  const [confirmCampaignAction, setConfirmCampaignAction] = useState<{
+    campaign: SeasonalCampaign;
+    nextStatus: 'draft' | 'cancelled';
+    title: string;
+    description: string;
+    confirmLabel: string;
+  } | null>(null);
   const [newEndDate, setNewEndDate] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -187,7 +195,13 @@ export function AdminCampaignsSection({
     }
 
     if (campaign.status === 'active') {
-      toggleMutation.mutate({ id: campaign.id, nextStatus: 'draft' });
+      setConfirmCampaignAction({
+        campaign,
+        nextStatus: 'draft',
+        title: 'تأكيد إيقاف الحملة الموسمية',
+        description: `هل تريد إيقاف حملة «${campaign.name}» مؤقتًا وإخفاءها عن الصفحة الرئيسية؟`,
+        confirmLabel: 'إيقاف الحملة',
+      });
       return;
     }
 
@@ -206,7 +220,13 @@ export function AdminCampaignsSection({
       onBanner('هذا عرض معاينة للجدول؛ يتفعّل الحذف عند ربط مسار /api/v1/admin/campaigns في الخادم.');
       return;
     }
-    toggleMutation.mutate({ id: campaign.id, nextStatus: 'cancelled' });
+    setConfirmCampaignAction({
+      campaign,
+      nextStatus: 'cancelled',
+      title: 'تأكيد حذف الحملة الموسمية',
+      description: `هل أنت متأكد من حذف حملة «${campaign.name}»؟ لا يمكن التراجع عن هذا الإجراء.`,
+      confirmLabel: 'حذف الحملة',
+    });
   }
 
   function handleReactivateSubmit(event: FormEvent<HTMLFormElement>) {
@@ -252,9 +272,7 @@ export function AdminCampaignsSection({
             : 'paused';
 
     if (statusFilter !== 'all' && derivedStatus !== statusFilter) return false;
-    const startDate = camp.starts_at.slice(0, 10);
-    if (fromDate && startDate < fromDate) return false;
-    if (toDate && startDate > toDate) return false;
+    if (!matchesDateRangeFilter(camp.starts_at, fromDate, toDate)) return false;
     const q = searchTerm.trim().toLowerCase();
     if (!q) return true;
     return `${camp.name} ${camp.description ?? ''}`.toLowerCase().includes(q);
@@ -303,58 +321,16 @@ export function AdminCampaignsSection({
           </select>
         </div>
 
-        <div className="nataj-date-popover-wrap">
-          <button
-            type="button"
-            aria-expanded={dateOpen}
-            className={`nataj-beige-date-btn${fromDate || toDate ? ' is-active' : ''}`}
-            onClick={() => setDateOpen((prev) => !prev)}
-          >
-            <CalendarIcon size={17} />
-            <span>من - إلى</span>
-          </button>
-
-          {dateOpen ? (
-            <div className="nataj-date-range-popover" role="dialog" aria-label="تصفية الحملات بالتاريخ">
-              <label className="nataj-field-mini">
-                <span>من تاريخ</span>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                />
-              </label>
-              <label className="nataj-field-mini">
-                <span>إلى تاريخ</span>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                />
-              </label>
-              <div className="nataj-date-popover-actions">
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setFromDate('');
-                    setToDate('');
-                    setDateOpen(false);
-                  }}
-                >
-                  مسح
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => setDateOpen(false)}
-                >
-                  تطبيق
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
+        <AdminDateFilterPopover
+          fromDate={fromDate}
+          toDate={toDate}
+          variant="beige"
+          dialogLabel="تصفية الحملات بالتاريخ"
+          onChange={(nextFrom, nextTo) => {
+            setFromDate(nextFrom);
+            setToDate(nextTo);
+          }}
+        />
       </div>
 
       {isPreview404 ? (
@@ -572,6 +548,26 @@ export function AdminCampaignsSection({
           </div>
         </div>
       ) : null}
+      <ActionConfirmModal
+        isOpen={Boolean(confirmCampaignAction)}
+        title={confirmCampaignAction?.title ?? ''}
+        description={confirmCampaignAction?.description ?? ''}
+        danger
+        confirmLabel={confirmCampaignAction?.confirmLabel ?? 'تأكيد'}
+        cancelLabel="تراجع"
+        isPending={toggleMutation.isPending}
+        onConfirm={() => {
+          if (confirmCampaignAction) {
+            const target = confirmCampaignAction;
+            setConfirmCampaignAction(null);
+            toggleMutation.mutate({
+              id: target.campaign.id,
+              nextStatus: target.nextStatus,
+            });
+          }
+        }}
+        onClose={() => setConfirmCampaignAction(null)}
+      />
     </>
   );
 }

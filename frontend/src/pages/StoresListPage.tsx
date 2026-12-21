@@ -20,15 +20,7 @@ import {
 } from '../services/interactionsService';
 import { getGovernorates } from '../services/locationsService';
 import { listStores } from '../services/storesService';
-import type { StoreStatus } from '../types/stores';
 import { extractSubmissionError } from '../utils/formErrors';
-
-const STATUS_LABELS: Record<StoreStatus, string> = {
-  approved: 'معتمد',
-  pending: 'قيد المراجعة',
-  rejected: 'مرفوض',
-  suspended: 'موقوف',
-};
 
 export function StoresListPage() {
   const { user, isAuthenticated } = useAuth();
@@ -276,40 +268,32 @@ export function StoresListPage() {
                     username={store.username}
                     isVerified={store.is_verified_store}
                     hasBankTransfer={store.has_bank_transfer}
+                    followersCount={store.followers_count}
                     description={store.description}
                     logo={store.logo}
                     locationText={locationText}
-                    badge={{
-                      label: STATUS_LABELS[store.status],
-                      className: store.status,
-                    }}
                     linkTo={targetUrl}
                     actions={
-                      <>
-                        <Link to={targetUrl} className="nataj-sage-pill">
-                          عرض المتجر
-                        </Link>
-                        {!isOwner ? (
-                          <button
-                            type="button"
-                            disabled={followMutation.isPending}
-                            className={`nataj-sage-pill${isFollowing ? ' is-following' : ''}`}
-                            onClick={() => {
-                              if (!isAuthenticated) {
-                                navigate('/login?next=/stores');
-                                return;
-                              }
-                              followMutation.mutate({
-                                storeId: store.id,
-                                currentlyFollowing: isFollowing,
-                              });
-                            }}
-                          >
-                            <FollowPersonIcon size={18} />
-                            <span>{isFollowing ? 'إلغاء المتابعة' : 'متابعة'}</span>
-                          </button>
-                        ) : null}
-                      </>
+                      !isOwner ? (
+                        <button
+                          type="button"
+                          disabled={followMutation.isPending}
+                          className={`nataj-sage-pill${isFollowing ? ' is-following' : ''}`}
+                          onClick={() => {
+                            if (!isAuthenticated) {
+                              navigate('/login?next=/stores');
+                              return;
+                            }
+                            followMutation.mutate({
+                              storeId: store.id,
+                              currentlyFollowing: isFollowing,
+                            });
+                          }}
+                        >
+                          <FollowPersonIcon size={18} />
+                          <span>{isFollowing ? 'إلغاء المتابعة' : 'متابعة'}</span>
+                        </button>
+                      ) : null
                     }
                   />
                 );

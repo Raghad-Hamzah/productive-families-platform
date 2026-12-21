@@ -7,7 +7,6 @@ import {
   ClockIcon,
   HeartIcon,
   LockIcon,
-  PackageIcon,
   PinIcon,
   SearchIcon,
   StoreIcon,
@@ -169,8 +168,7 @@ export function FavoritesPage() {
               const priceCurrency = formatCurrencyArabic(
                 activeOffer ? activeOffer.currency : product.currency,
               );
-              const remainingQty =
-                activeOffer?.remaining_quantity ?? product.quantity;
+              const remainingQty = activeOffer?.remaining_quantity ?? null;
 
               return (
                 <article
@@ -202,7 +200,7 @@ export function FavoritesPage() {
 
                     <button
                       type="button"
-                      className="nataj-fav-heart-btn is-active is-olive-fav"
+                      className="nataj-fav-heart-btn is-active"
                       aria-label={`إزالة ${product.name} من المفضلة`}
                       aria-pressed="true"
                       onClick={(event) => {
@@ -244,12 +242,7 @@ export function FavoritesPage() {
                               {new Date(activeOffer.ends_at).toLocaleDateString('ar-YE')}
                             </span>
                           </div>
-                        ) : (
-                          <div className="nataj-product-card-meta">
-                            <PackageIcon size={15} />
-                            <span>متبقي {remainingQty} قطع</span>
-                          </div>
-                        )}
+                        ) : null}
                       </div>
 
                       <div className="nataj-fav-price-col">
@@ -261,10 +254,12 @@ export function FavoritesPage() {
                             <span className="nataj-fav-discount-price">
                               {formatNumericPrice(activeOffer.discount_price)} {priceCurrency}
                             </span>
-                            <span className="nataj-fav-remaining-tag">
-                              <ClockIcon size={13} />
-                              <span>متبقي {remainingQty} قطع</span>
-                            </span>
+                            {typeof remainingQty === 'number' ? (
+                              <span className="nataj-fav-remaining-tag">
+                                <ClockIcon size={13} />
+                                <span>متبقي {remainingQty} قطع</span>
+                              </span>
+                            ) : null}
                           </>
                         ) : (
                           <>
@@ -285,7 +280,7 @@ export function FavoritesPage() {
                           type="button"
                           disabled
                           aria-disabled="true"
-                          title="يتوفر في v0.5"
+                          title="سيتوفر لاحقًا"
                           className="nataj-fav-pill-btn is-olive"
                           onClick={(event) => event.stopPropagation()}
                         >
@@ -293,7 +288,7 @@ export function FavoritesPage() {
                           <span>الطلب الآن</span>
                         </button>
                         <span role="tooltip" className="nataj-v05-tooltip">
-                          يتوفر في v0.5
+                          سيتوفر لاحقًا
                         </span>
                       </div>
 
@@ -302,7 +297,7 @@ export function FavoritesPage() {
                           type="button"
                           disabled
                           aria-disabled="true"
-                          title="يتوفر في v0.5"
+                          title="سيتوفر لاحقًا"
                           className="nataj-fav-pill-btn is-cream"
                           onClick={(event) => event.stopPropagation()}
                         >
@@ -310,7 +305,7 @@ export function FavoritesPage() {
                           <span>إضافة للسلة</span>
                         </button>
                         <span role="tooltip" className="nataj-v05-tooltip">
-                          يتوفر في v0.5
+                          سيتوفر لاحقًا
                         </span>
                       </div>
                     </div>

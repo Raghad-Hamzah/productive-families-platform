@@ -12,6 +12,8 @@ import {
   CheckIcon,
   ChevronDownIcon,
   CloseIcon,
+  PackageIcon,
+  PaymentsIcon,
   TagIcon,
 } from '../components/AppIcons';
 import { RamadanCampaignBand } from '../components/RamadanCampaignBand';
@@ -35,6 +37,7 @@ import {
   addProductToActiveCampaign,
   createOffer,
   getActiveCampaign,
+  listCampaignProducts,
   removeProductFromActiveCampaign,
 } from '../services/promotionsService';
 import { getStoreById } from '../services/storesService';
@@ -167,6 +170,8 @@ export function StoreProductFormPage() {
   const [draftQuantity, setDraftQuantity] = useState<string | null>(null);
   const [draftAvailabilityStatus, setDraftAvailabilityStatus] =
     useState<ProductAvailabilityStatus | null>(null);
+  const [draftPaymentOptions, setDraftPaymentOptions] =
+    useState<ProductPaymentOptions | null>(null);
 
   const [queuedImages, setQueuedImages] = useState<QueuedImage[]>([]);
   const [enableSpecialOffer, setEnableSpecialOffer] = useState(false);
@@ -174,7 +179,9 @@ export function StoreProductFormPage() {
   const [offerStartsAt, setOfferStartsAt] = useState('');
   const [offerEndsAt, setOfferEndsAt] = useState('');
   const [offerQuantityLimit, setOfferQuantityLimit] = useState('');
-  const [joinActiveCampaign, setJoinActiveCampaign] = useState(false);
+  const [draftJoinCampaign, setDraftJoinCampaign] = useState<boolean | null>(
+    null,
+  );
   const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [aiWarning, setAiWarning] = useState<string | null>(null);
@@ -210,6 +217,24 @@ export function StoreProductFormPage() {
     retry: false,
   });
 
+  const activeCampaign = activeCampaignQuery.data ?? null;
+
+  const campaignProductsQuery = useQuery({
+    queryKey: ['promotions', 'campaign-products', activeCampaign?.id ?? null],
+    queryFn: () => listCampaignProducts(activeCampaign?.id),
+    enabled: isEditing && Boolean(editingProductId) && Boolean(activeCampaign?.id),
+    retry: false,
+  });
+
+  const isAlreadyInCampaign = Boolean(
+    isEditing &&
+      editingProductId &&
+      (campaignProductsQuery.data?.results ?? []).some(
+        (item) => item.id === editingProductId,
+      ),
+  );
+  const joinActiveCampaign = draftJoinCampaign ?? isAlreadyInCampaign;
+
   const name = draftName ?? productQuery.data?.name ?? '';
   const description = draftDescription ?? productQuery.data?.description ?? '';
   const price = draftPrice ?? productQuery.data?.price ?? '';
@@ -224,8 +249,15 @@ export function StoreProductFormPage() {
     draftAvailabilityStatus ??
     productQuery.data?.availability_status ??
     'active';
+  const hasBankTransfer = Boolean(storeQuery.data?.has_bank_transfer);
+  const rawPaymentOptions: ProductPaymentOptions =
+    draftPaymentOptions ??
+    productQuery.data?.payment_options ??
+    'cash_on_delivery';
   const paymentOptions: ProductPaymentOptions =
-    productQuery.data?.payment_options ?? 'cash_on_delivery';
+    !hasBankTransfer && rawPaymentOptions !== 'cash_on_delivery'
+      ? 'cash_on_delivery'
+      : rawPaymentOptions;
   const existingImages = imagesQuery.data ?? [];
   const isStorePending = storeQuery.data?.status === 'pending';
 
@@ -452,9 +484,6 @@ export function StoreProductFormPage() {
   }
 
   const categories = categoriesQuery.data?.results ?? [];
-  const campaignTitle = activeCampaignQuery.data?.name
-    ? `إضافة لمنتجات ${activeCampaignQuery.data.name}`
-    : 'إضافة لمنتجات رمضان';
   const isStatusActive = availabilityStatus === 'active';
 
   return (
@@ -464,11 +493,7 @@ export function StoreProductFormPage() {
       <main className="nataj-subpage-container">
         <header className="nataj-pf-page-header">
           <h1>{isEditing ? 'تعديل المنتج' : 'إضافة منتج جديد'}</h1>
-          <BackButton
-            fallbackTo={`/store/${activeStoreId}/products`}
-            label="عودة"
-            variant="pill"
-          />
+          <BackButton fallbackTo={`/store/${activeStoreId}/products`} />
         </header>
 
         {submitError ? (
@@ -704,6 +729,71 @@ export function StoreProductFormPage() {
                 </span>
               </div>
             </div>
+
+            <div className="nataj-pf-field">
+              <label htmlFor="prod-qty">
+                الكمية <span aria-hidden="true">*</span>
+              </label>
+              <div className="nataj-pf-control-wrap">
+                <span className="nataj-pf-control-icon" aria-hidden="true">
+                  <PackageIcon size={17} />
+                </span>
+                <input
+                  id="prod-qty"
+                  type="number"
+                  min="0"
+                  placeholder="أدخل الكمية"
+                  className="nataj-pf-input has-icon"
+                  value={quantity}
+                  onChange={(event) => setDraftQuantity(event.target.value)}
+                />
+              </div>
+              {fieldErrors.quantity ? (
+                <span className="nataj-inline-error">{fieldErrors.quantity}</span>
+              ) : null}
+            </div>
+
+            <div className="nataj-pf-field">
+              <label htmlFor="prod-payment-options">
+                خيارات الدفع <span aria-hidden="true">*</span>
+              </label>
+              <div className="nataj-pf-control-wrap">
+                <span className="nataj-pf-control-icon" aria-hidden="true">
+                  <PaymentsIcon size={17} />
+                </span>
+                <select
+                  id="prod-payment-options"
+                  className="nataj-pf-select has-icon"
+                  value={paymentOptions}
+                  onChange={(event) =>
+                    setDraftPaymentOptions(
+                      event.target.value as ProductPaymentOptions,
+                    )
+                  }
+                >
+                  <option value="cash_on_delivery">الدفع عند الاستلام فقط</option>
+                  <option value="bank_transfer" disabled={!hasBankTransfer}>
+                    تحويل بنكي فقط {!hasBankTransfer ? '(يتطلب حسابًا بنكيًا)' : ''}
+                  </option>
+                  <option value="both" disabled={!hasBankTransfer}>
+                    عند الاستلام + تحويل بنكي {!hasBankTransfer ? '(يتطلب حسابًا بنكيًا)' : ''}
+                  </option>
+                </select>
+                <span className="nataj-pf-control-chevron" aria-hidden="true">
+                  <ChevronDownIcon size={16} />
+                </span>
+              </div>
+              {!hasBankTransfer ? (
+                <span className="nataj-field-helper" style={{ fontSize: '0.8rem' }}>
+                  لتفعيل التحويل البنكي، أضف حسابًا بنكيًا مفعلًا في بيانات المتجر.
+                </span>
+              ) : null}
+              {fieldErrors.payment_options ? (
+                <span className="nataj-inline-error">
+                  {fieldErrors.payment_options}
+                </span>
+              ) : null}
+            </div>
           </section>
 
           {/* Green Special Offer band */}
@@ -826,16 +916,13 @@ export function StoreProductFormPage() {
             </div>
           </section>
 
-          {/* Warm orange Ramadan campaign band */}
-          <RamadanCampaignBand
-            title={campaignTitle}
-            checked={joinActiveCampaign}
-            onToggle={() => setJoinActiveCampaign((prev) => !prev)}
-            quantityValue={quantity}
-            onQuantityChange={(val) => setDraftQuantity(val)}
-            quantityInputId="prod-qty"
-            quantityError={fieldErrors.quantity}
-          />
+          {activeCampaign ? (
+            <RamadanCampaignBand
+              title={`إضافة لمنتجات ${activeCampaign.name}`}
+              checked={joinActiveCampaign}
+              onToggle={() => setDraftJoinCampaign(!joinActiveCampaign)}
+            />
+          ) : null}
 
           <div className="nataj-pf-actions-row">
             <button

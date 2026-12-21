@@ -1,4 +1,9 @@
-﻿import { Link, Outlet, useSearchParams } from 'react-router-dom';
+﻿import {
+  Link,
+  Outlet,
+  useLocation,
+  useSearchParams,
+} from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
   BarChartIcon,
@@ -19,6 +24,7 @@ import '../pages/storeManagement.css';
 
 export function AdminLayout() {
   const { user, signOut } = useAuth();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
 
   const isSuperuser = Boolean(user?.isSuperuser);
@@ -33,7 +39,9 @@ export function AdminLayout() {
   const canManageCampaigns =
     isSuperuser || permissions.includes('manage_campaigns');
 
-  const rawTab = searchParams.get('tab') ?? '';
+  const rawTab = location.pathname.startsWith('/admin/campaigns')
+    ? 'campaigns'
+    : (searchParams.get('tab') ?? '');
   const activeTab =
     rawTab ||
     (canManageStores
@@ -168,7 +176,7 @@ export function AdminLayout() {
 
             <span
               className="nataj-admin-side-link disabled"
-              title="سيتوفر في الإصدارات القادمة v0.3–v0.5"
+              title="سيتوفر في الإصدارات القادمة"
             >
               <BarChartIcon size={20} />
               <span>التقارير والإحصائيات</span>

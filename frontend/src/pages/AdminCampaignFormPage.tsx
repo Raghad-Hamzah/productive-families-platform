@@ -2,8 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowBackIcon,
   CalendarIcon,
+  ChevronLeftIcon,
   MegaphoneIcon,
   PencilIcon,
   UploadCloudIcon,
@@ -193,9 +193,13 @@ export function AdminCampaignFormPage() {
   return (
     <div className="nataj-admin-dashboard">
       <div className="nataj-camp-back-bar">
-        <Link to="/admin?tab=campaigns" className="nataj-camp-back-link">
-          <ArrowBackIcon size={17} />
-          <span>العودة إلى الحملات الموسمية</span>
+        <Link
+          to="/admin?tab=campaigns"
+          className="nataj-round-back-btn"
+          aria-label="العودة إلى الحملات الموسمية"
+          title="العودة إلى الحملات الموسمية"
+        >
+          <ChevronLeftIcon size={24} />
         </Link>
       </div>
 
