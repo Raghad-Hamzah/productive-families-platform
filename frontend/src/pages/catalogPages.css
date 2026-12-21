@@ -413,7 +413,7 @@
 /* Product Grid & ProductCard (Exact Stitch Design) */
 .nataj-product-grid-4 {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 1.25rem;
   align-items: stretch;
 }
@@ -450,40 +450,14 @@
   padding-bottom: 0.5rem;
 }
 
-.nataj-search-cards-scroll .nataj-product-card {
-  flex: 0 0 410px;
-  max-width: 430px;
-  flex-direction: row-reverse;
-  align-items: stretch;
-}
-
-.nataj-search-cards-scroll .nataj-product-card-media {
-  width: 170px;
-  min-width: 170px;
-  aspect-ratio: 1 / 1;
-  flex-shrink: 0;
-}
-
-.nataj-search-cards-scroll .nataj-product-card-body {
-  padding: 0.8rem 0.9rem;
-  justify-content: space-between;
-}
-
-.nataj-search-cards-scroll .nataj-v05-locked-group {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.45rem;
+.nataj-search-cards-scroll .nataj-fav-card {
+  flex: 0 0 340px;
+  max-width: 360px;
 }
 
 @media (max-width: 640px) {
-  .nataj-search-cards-scroll .nataj-product-card {
-    flex: 0 0 320px;
-    flex-direction: column;
-  }
-
-  .nataj-search-cards-scroll .nataj-product-card-media {
-    width: 100%;
-    min-width: 0;
+  .nataj-search-cards-scroll .nataj-fav-card {
+    flex: 0 0 300px;
   }
 }
 
@@ -1762,7 +1736,9 @@
   text-align: center;
 }
 
-.nataj-pf-page-header .nataj-back-pill-btn {
+.nataj-pf-page-header .nataj-back-pill-btn,
+.nataj-pf-page-header .nataj-round-back-btn,
+.nataj-pf-page-header .nataj-back-circle-btn {
   position: absolute;
   left: 0;
   top: 50%;

@@ -1,10 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
   BadgeIcon,
+  CloseIcon,
   DocumentIcon,
+  MapIcon,
   PaymentsIcon,
   PencilIcon,
   PinIcon,
@@ -52,8 +54,9 @@ export function CreateStorePage() {
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
   const [geoStatus, setGeoStatus] = useState<string | null>(null);
+  const [mapModalOpen, setMapModalOpen] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [docType, setDocType] = useState<VerificationDocumentType>('identity');
   const [docFile, setDocFile] = useState<File | null>(null);
   const [pendingAccounts, setPendingAccounts] = useState<PendingPaymentAccount[]>([]);
@@ -144,7 +147,6 @@ export function CreateStorePage() {
       longitude: showOnMap ? longitude : '',
       show_on_map: showOnMap,
       logo: logoFile ?? undefined,
-      cover_image: coverFile ?? undefined,
     });
 
     if (!parsed.success) {
@@ -165,7 +167,6 @@ export function CreateStorePage() {
         ...(showOnMap && latitude.trim() ? { latitude: latitude.trim() } : {}),
         ...(showOnMap && longitude.trim() ? { longitude: longitude.trim() } : {}),
         logo: parsed.data.logo,
-        cover_image: parsed.data.cover_image,
       });
 
       let successMessage =
@@ -246,62 +247,44 @@ export function CreateStorePage() {
               aria-label="صورة المتجر"
               className="nataj-photo-card"
             >
-              <div className="nataj-photo-card-heading">
-                <StoreIcon size={22} />
-                <h2>صورة المتجر</h2>
-              </div>
-
-              <label
-                htmlFor="store_logo"
+              <div
                 className="nataj-photo-circle"
-                style={{ cursor: 'pointer' }}
-                aria-label="اختيار صورة المتجر"
-                title="اضغط لاختيار صورة المتجر"
+                aria-label="صورة المتجر"
               >
                 {logoPreviewUrl ? (
                   <img src={logoPreviewUrl} alt="معاينة صورة المتجر" />
                 ) : (
                   <StoreIcon size={64} />
                 )}
-              </label>
+              </div>
 
               <input
+                ref={logoInputRef}
                 id="store_logo"
                 name="logo"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
                 disabled={createMutation.isPending}
                 onChange={(event) => handleFileChange(event, setLogoFile)}
               />
 
-              <p className="nataj-photo-hint">
-                اضغط على الدائرة لاختيار صورة مربعة عالية الجودة
-              </p>
+              <button
+                type="button"
+                className="nataj-sage-pill"
+                disabled={createMutation.isPending}
+                onClick={() => logoInputRef.current?.click()}
+              >
+                <span>اختيار صورة</span>
+              </button>
 
               {fieldErrors.logo ? (
                 <p className="field-error" role="alert">
                   {fieldErrors.logo}
                 </p>
               ) : null}
-
-              <div className="nataj-cover-optional">
-                <label htmlFor="store_cover">صورة الغلاف (اختياري — JPG/PNG/WebP)</label>
-                <input
-                  id="store_cover"
-                  name="cover_image"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  disabled={createMutation.isPending}
-                  onChange={(event) => handleFileChange(event, setCoverFile)}
-                />
-                {coverFile ? <small>تم اختيار: {coverFile.name}</small> : null}
-                {fieldErrors.cover_image ? (
-                  <p className="field-error" role="alert">
-                    {fieldErrors.cover_image}
-                  </p>
-                ) : null}
-              </div>
             </section>
 
             <section
@@ -402,82 +385,40 @@ export function CreateStorePage() {
                   <PinIcon size={20} />
                   <span>العنوان التفصيلي</span>
                 </label>
-                <input
-                  id="store_address"
-                  name="address"
-                  type="text"
-                  className="nataj-input-pill-box"
-                  value={address}
-                  disabled={createMutation.isPending}
-                  onChange={(event) => setAddress(event.target.value)}
-                  placeholder="أدخلي العنوان التفصيلي (الحي، الشارع، أقرب معلم)"
-                />
+                <div className="nataj-address-map-wrap">
+                  <input
+                    id="store_address"
+                    name="address"
+                    type="text"
+                    className="nataj-input-pill-box nataj-address-map-input"
+                    value={address}
+                    disabled={createMutation.isPending}
+                    onChange={(event) => setAddress(event.target.value)}
+                    placeholder="أدخلي العنوان التفصيلي (الحي، الشارع، أقرب معلم)"
+                  />
+                  <button
+                    type="button"
+                    className={`nataj-address-map-btn${showOnMap && latitude && longitude ? ' is-pinned' : ''}`}
+                    aria-label="تحديد الموقع على الخريطة"
+                    title="تحديد الموقع على الخريطة"
+                    disabled={createMutation.isPending}
+                    onClick={() => {
+                      setGeoStatus(null);
+                      setMapModalOpen(true);
+                    }}
+                  >
+                    <MapIcon size={20} />
+                  </button>
+                </div>
+                {showOnMap && latitude && longitude ? (
+                  <p className="nataj-field-helper" style={{ marginTop: '0.3rem', color: '#3e4f37', fontWeight: 600 }}>
+                    تم حفظ إحداثيات الموقع على الخريطة ({latitude}, {longitude})
+                  </p>
+                ) : null}
                 {fieldErrors.address ? (
                   <p className="field-error" role="alert">
                     {fieldErrors.address}
                   </p>
-                ) : null}
-              </div>
-
-              <div className="nataj-field-block">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={showOnMap}
-                      onChange={(event) => setShowOnMap(event.target.checked)}
-                    />
-                    <span>إظهار موقع المتجر على الخريطة (اختياري)</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    className="nataj-sage-pill"
-                    onClick={handleLocateMe}
-                    disabled={createMutation.isPending}
-                  >
-                    <PinIcon size={16} />
-                    <span>تحديد موقعي الحالي</span>
-                  </button>
-                </div>
-
-                {geoStatus ? (
-                  <p className="nataj-field-helper" style={{ marginTop: '0.35rem' }}>
-                    {geoStatus}
-                  </p>
-                ) : null}
-
-                {showOnMap ? (
-                  <div className="nataj-location-grid" style={{ marginTop: '0.5rem' }}>
-                    <div className="nataj-field-block">
-                      <label htmlFor="store_lat" className="nataj-field-label">
-                        <span>خط العرض (Latitude)</span>
-                      </label>
-                      <input
-                        id="store_lat"
-                        type="text"
-                        dir="ltr"
-                        className="nataj-input-pill-box"
-                        placeholder="15.369445"
-                        value={latitude}
-                        onChange={(event) => setLatitude(event.target.value)}
-                      />
-                    </div>
-                    <div className="nataj-field-block">
-                      <label htmlFor="store_lon" className="nataj-field-label">
-                        <span>خط الطول (Longitude)</span>
-                      </label>
-                      <input
-                        id="store_lon"
-                        type="text"
-                        dir="ltr"
-                        className="nataj-input-pill-box"
-                        placeholder="44.191006"
-                        value={longitude}
-                        onChange={(event) => setLongitude(event.target.value)}
-                      />
-                    </div>
-                  </div>
                 ) : null}
               </div>
 
@@ -669,6 +610,138 @@ export function CreateStorePage() {
           </div>
         </form>
       </div>
+
+      {mapModalOpen ? (
+        <div
+          className="nataj-modal-overlay"
+          role="presentation"
+          onClick={() => setMapModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="store-map-picker-heading"
+            className="nataj-inline-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="nataj-inline-modal-header">
+              <h2 id="store-map-picker-heading">تحديد موقع المتجر على الخريطة</h2>
+              <button
+                type="button"
+                className="nataj-inline-modal-close"
+                aria-label="إغلاق"
+                onClick={() => setMapModalOpen(false)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            <p style={{ margin: '0 0 0.85rem', color: '#444840', lineHeight: 1.6 }}>
+              يمكنك السماح للمتصفح بتحديد موقعك تلقائيًا، أو فتح الخريطة لتحديد موقع المتجر يدويًا وإدخال الإحداثيات.
+            </p>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.9rem' }}>
+              <button
+                type="button"
+                className="nataj-olive-pill"
+                onClick={handleLocateMe}
+              >
+                <PinIcon size={17} />
+                <span>فتح الموقع للتحديد التلقائي</span>
+              </button>
+
+              <a
+                href={
+                  latitude && longitude
+                    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(latitude)},${encodeURIComponent(longitude)}`
+                    : 'https://www.google.com/maps/@15.369445,44.191006,12z'
+                }
+                target="_blank"
+                rel="noreferrer"
+                className="nataj-sage-pill"
+              >
+                <MapIcon size={17} />
+                <span>فتح خرائط Google للتحديد اليدوي</span>
+              </a>
+            </div>
+
+            {geoStatus ? (
+              <div className="form-banner-info" role="status" style={{ marginBottom: '0.8rem' }}>
+                {geoStatus}
+              </div>
+            ) : null}
+
+            <div className="nataj-location-grid" style={{ marginBottom: '0.85rem' }}>
+              <div className="nataj-field-block">
+                <label htmlFor="store_lat" className="nataj-field-label">
+                  <span>خط العرض (Latitude)</span>
+                </label>
+                <input
+                  id="store_lat"
+                  type="text"
+                  dir="ltr"
+                  className="nataj-input-pill-box"
+                  placeholder="15.369445"
+                  value={latitude}
+                  onChange={(event) => {
+                    setLatitude(event.target.value);
+                    if (event.target.value.trim()) setShowOnMap(true);
+                  }}
+                />
+              </div>
+              <div className="nataj-field-block">
+                <label htmlFor="store_lon" className="nataj-field-label">
+                  <span>خط الطول (Longitude)</span>
+                </label>
+                <input
+                  id="store_lon"
+                  type="text"
+                  dir="ltr"
+                  className="nataj-input-pill-box"
+                  placeholder="44.191006"
+                  value={longitude}
+                  onChange={(event) => {
+                    setLongitude(event.target.value);
+                    if (event.target.value.trim()) setShowOnMap(true);
+                  }}
+                />
+              </div>
+            </div>
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, cursor: 'pointer', marginBottom: '1rem' }}>
+              <input
+                type="checkbox"
+                checked={showOnMap}
+                onChange={(event) => setShowOnMap(event.target.checked)}
+              />
+              <span>إظهار موقع المتجر على الخريطة في صفحته</span>
+            </label>
+
+            <div className="nataj-modal-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setMapModalOpen(false)}
+              >
+                حفظ الموقع
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setShowOnMap(false);
+                  setLatitude('');
+                  setLongitude('');
+                  setGeoStatus(null);
+                  setMapModalOpen(false);
+                }}
+              >
+                إلغاء التحديد
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

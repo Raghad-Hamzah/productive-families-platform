@@ -878,6 +878,173 @@ button {
   color: #5b6157;
 }
 
+/* Address bar with inline clickable Map icon */
+.nataj-address-map-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.nataj-address-map-input {
+  width: 100%;
+  padding-inline-end: 3.35rem;
+}
+
+.nataj-address-map-btn {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 1px solid #d5cfc0;
+  background-color: #f6f2e8;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.nataj-address-map-btn:hover:not(:disabled) {
+  background-color: #465f48;
+  border-color: #465f48;
+  color: #ffffff;
+}
+
+.nataj-address-map-btn.is-pinned {
+  background-color: #465f48;
+  border-color: #465f48;
+  color: #ffffff;
+}
+
+/* Profile Settings Gear & Horizontal Settings List */
+.nataj-profile-settings-gear {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(45, 53, 45, 0.06);
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.nataj-profile-settings-gear:hover {
+  background-color: #465f48;
+  border-color: #465f48;
+  color: #ffffff;
+  transform: rotate(24deg);
+}
+
+.nataj-settings-rows-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.nataj-settings-row-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 1.35rem;
+  border-radius: 18px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  color: #1c1c18;
+  text-decoration: none;
+  box-shadow: 0 3px 10px rgba(45, 53, 45, 0.05);
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.nataj-settings-row-item:hover {
+  border-color: #55674d;
+  background-color: #faf7f0;
+  transform: translateY(-1px);
+}
+
+.nataj-settings-row-item.is-danger .nataj-settings-row-icon,
+.nataj-settings-row-item.is-danger .nataj-settings-row-copy strong {
+  color: #ba1a1a;
+}
+
+.nataj-settings-row-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background-color: #f3efe4;
+  color: #465f48;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nataj-settings-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.nataj-settings-row-copy strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1c1c18;
+}
+
+.nataj-settings-row-copy span {
+  font-size: 0.9rem;
+  color: #5b6157;
+}
+
+.nataj-settings-row-arrow {
+  color: #55674d;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.nataj-settings-detail-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 20px;
+  padding: 1.5rem;
+  box-shadow: 0 4px 14px rgba(45, 53, 45, 0.06);
+}
+
+/* Unified Circular Back Button (Consistent Top-Left across all subpages) */
+.nataj-round-back-btn,
+.nataj-back-circle-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  color: #3e4f37;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(45, 53, 45, 0.06);
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+}
+
+.nataj-round-back-btn:hover,
+.nataj-back-circle-btn:hover {
+  background-color: #eae5d6;
+  border-color: #55674d;
+}
+
 .nataj-auth-switch {
   margin: 1.25rem 0 0;
   text-align: center;

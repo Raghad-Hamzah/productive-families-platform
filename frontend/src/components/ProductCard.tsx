@@ -4,13 +4,15 @@ import type { Product } from '../types/catalog';
 import { formatCurrencyArabic } from '../services/catalogService';
 import {
   CalendarIcon,
+  CartIcon,
   ClockIcon,
   HeartIcon,
-  LockIcon,
   PinIcon,
   StoreIcon,
   VerifiedBadgeIcon,
 } from './AppIcons';
+import '../pages/catalogPages.css';
+import '../pages/promotionsPages.css';
 
 type ProductCardProps = {
   product: Product;
@@ -37,6 +39,10 @@ function formatNumericPrice(raw: string): string {
   }).format(num);
 }
 
+/**
+ * بطاقة المنتج الموحّدة — نفس تصميم بطاقة صفحة «مفضلاتي»
+ * وتُستخدم في اكتشف والعروض ونتائج البحث والرئيسية وصفحات المتاجر.
+ */
 export function ProductCard({
   product,
   isFavorited = false,
@@ -65,14 +71,16 @@ export function ProductCard({
     event.stopPropagation();
   }
 
-  const imageUrl = product.primary_thumbnail || product.primary_image || '/images/hero-banner.jpg';
+  const imageUrl =
+    product.primary_thumbnail || product.primary_image || '/images/hero-banner.jpg';
   const currencyLabel = formatCurrencyArabic(product.currency);
-  const displayPrice = offerBadge ? offerBadge.discountPrice : product.price;
-  const oldPrice = offerBadge ? offerBadge.originalPrice : null;
+  const locationText = [product.store_governorate_name, product.store_district_name]
+    .filter(Boolean)
+    .join(' - ');
 
   return (
     <article
-      className="nataj-product-card"
+      className="nataj-fav-card"
       onClick={handleOpen}
       role="button"
       tabIndex={0}
@@ -84,18 +92,8 @@ export function ProductCard({
       }}
       aria-label={`عرض تفاصيل ${product.name}`}
     >
-      <div className="nataj-product-card-media">
-        <img src={imageUrl} alt={product.name} className="nataj-product-card-img" />
-
-        <button
-          type="button"
-          className={`nataj-fav-heart-btn${isFavorited ? ' is-active' : ''}`}
-          aria-label={isFavorited ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-          aria-pressed={isFavorited}
-          onClick={handleFavoriteClick}
-        >
-          <HeartIcon size={20} filled={isFavorited} />
-        </button>
+      <div className="nataj-fav-card-media">
+        <img src={imageUrl} alt={product.name} />
 
         {typeof similarityScore === 'number' ? (
           <span className="nataj-product-badge is-match">
@@ -104,99 +102,112 @@ export function ProductCard({
         ) : offerBadge || showSpecialOfferTag ? (
           <span className="nataj-product-badge is-offer">عرض خاص</span>
         ) : null}
+
+        <button
+          type="button"
+          className={`nataj-fav-heart-btn${isFavorited ? ' is-active' : ''}`}
+          aria-label={isFavorited ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+          aria-pressed={isFavorited}
+          onClick={handleFavoriteClick}
+        >
+          <HeartIcon size={19} filled={isFavorited} />
+        </button>
       </div>
 
-      <div className="nataj-product-card-body">
-        <h3 className="nataj-product-card-title">{product.name}</h3>
+      <div className="nataj-fav-card-body">
+        <h2 className="nataj-fav-card-title">{product.name}</h2>
 
-        <div className="nataj-product-split-grid">
-          <div className="nataj-product-card-info">
+        <div className="nataj-fav-split-grid">
+          <div className="nataj-fav-info-col">
             <div className="nataj-product-card-meta">
               <StoreIcon size={15} />
-              <span className="nataj-product-store-name">{product.store_name}</span>
+              <span>{product.store_name}</span>
               {product.store_is_verified ? (
                 <span
                   className="nataj-verified-inline"
                   title="متجر موثق"
                   aria-label="متجر موثق"
                 >
-                  <VerifiedBadgeIcon size={15} />
+                  <VerifiedBadgeIcon size={14} />
                 </span>
               ) : null}
             </div>
 
-            {product.store_governorate_name || product.store_district_name ? (
+            {locationText ? (
               <div className="nataj-product-card-meta">
                 <PinIcon size={15} />
-                <span>
-                  {[product.store_governorate_name, product.store_district_name]
-                    .filter(Boolean)
-                    .join(' - ')}
-                </span>
+                <span>{locationText}</span>
               </div>
             ) : null}
 
             {offerBadge?.endsAtLabel ? (
               <div className="nataj-product-card-meta">
-                <CalendarIcon size={14} />
+                <CalendarIcon size={15} />
                 <span>{offerBadge.endsAtLabel}</span>
               </div>
             ) : null}
           </div>
 
-          <div className="nataj-product-price-col">
-            {oldPrice ? (
-              <span className="nataj-product-old-price">
-                {formatNumericPrice(oldPrice)}
-              </span>
-            ) : null}
-            <span className="nataj-product-price">
-              {formatNumericPrice(displayPrice)} {currencyLabel}
-            </span>
-            {typeof offerBadge?.remainingQuantity === 'number' ? (
-              <span className="nataj-product-offer-meta">
-                <ClockIcon size={13} />
-                <span>متبقي {offerBadge.remainingQuantity}</span>
-              </span>
-            ) : null}
+          <div className="nataj-fav-price-col">
+            {offerBadge ? (
+              <>
+                <span className="nataj-fav-old-price">
+                  {formatNumericPrice(offerBadge.originalPrice)}
+                </span>
+                <span className="nataj-fav-discount-price">
+                  {formatNumericPrice(offerBadge.discountPrice)} {currencyLabel}
+                </span>
+                {typeof offerBadge.remainingQuantity === 'number' ? (
+                  <span className="nataj-fav-remaining-tag">
+                    <ClockIcon size={13} />
+                    <span>متبقي {offerBadge.remainingQuantity} قطع</span>
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <span className="nataj-fav-regular-num">
+                  {formatNumericPrice(product.price)}
+                </span>
+                <span className="nataj-fav-regular-currency">{currencyLabel}</span>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="nataj-product-card-footer">
-          <div className="nataj-v05-locked-group">
-            <div className="nataj-v05-btn-wrap">
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                title="سيتوفر لاحقًا"
-                className="nataj-v05-btn is-primary"
-                onClick={handleLockedClick}
-              >
-                <LockIcon size={14} />
-                <span>اطلب الآن</span>
-              </button>
-              <span role="tooltip" className="nataj-v05-tooltip">
-                سيتوفر لاحقًا
-              </span>
-            </div>
+        <div className="nataj-fav-card-actions">
+          <div className="nataj-v05-btn-wrap">
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              title="سيتوفر لاحقًا"
+              className="nataj-fav-pill-btn is-olive"
+              onClick={handleLockedClick}
+            >
+              <CartIcon size={16} />
+              <span>الطلب الآن</span>
+            </button>
+            <span role="tooltip" className="nataj-v05-tooltip">
+              سيتوفر لاحقًا
+            </span>
+          </div>
 
-            <div className="nataj-v05-btn-wrap">
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                title="سيتوفر لاحقًا"
-                className="nataj-v05-btn is-secondary"
-                onClick={handleLockedClick}
-              >
-                <LockIcon size={14} />
-                <span>إضافة للسلة</span>
-              </button>
-              <span role="tooltip" className="nataj-v05-tooltip">
-                سيتوفر لاحقًا
-              </span>
-            </div>
+          <div className="nataj-v05-btn-wrap">
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              title="سيتوفر لاحقًا"
+              className="nataj-fav-pill-btn is-cream"
+              onClick={handleLockedClick}
+            >
+              <CartIcon size={16} />
+              <span>إضافة للسلة</span>
+            </button>
+            <span role="tooltip" className="nataj-v05-tooltip">
+              سيتوفر لاحقًا
+            </span>
           </div>
         </div>
       </div>

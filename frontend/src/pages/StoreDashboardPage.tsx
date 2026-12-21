@@ -251,14 +251,7 @@ export function StoreDashboardPage() {
 
       <main className="nataj-page-container nataj-store-dash-inner">
         <header className="nataj-dash-header">
-          <Link
-            to={store.is_active ? `/stores/${store.id}` : '/profile'}
-            className="nataj-round-back-btn"
-            aria-label="العودة"
-            title="العودة"
-          >
-            <ChevronLeftIcon size={24} />
-          </Link>
+          <div className="nataj-dash-header-spacer" aria-hidden="true" />
 
           <div className="nataj-dash-title-center">
             <h1>لوحة تحكم المتجر</h1>
@@ -274,7 +267,14 @@ export function StoreDashboardPage() {
             </p>
           </div>
 
-          <div className="nataj-dash-header-spacer" aria-hidden="true" />
+          <Link
+            to={store.is_active ? `/stores/${store.id}` : '/profile'}
+            className="nataj-round-back-btn"
+            aria-label="العودة"
+            title="العودة"
+          >
+            <ChevronLeftIcon size={24} />
+          </Link>
         </header>
 
         {routeState?.successMessage ? (

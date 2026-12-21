@@ -285,13 +285,17 @@ describe('Auth pages (Register, Login, Profile)', () => {
 
     renderApp('/profile');
 
-    const editTriggers = await screen.findAllByRole('button', {
-      name: 'تعديل بيانات الحساب',
+    const settingsGear = await screen.findByRole('link', {
+      name: 'الإعدادات',
     });
+    fireEvent.click(settingsGear);
+
     expect(
-      screen.getByRole('heading', { name: 'الإعدادات' }),
+      await screen.findByRole('heading', { name: 'الإعدادات' }),
     ).toBeTruthy();
-    fireEvent.click(editTriggers[0]);
+    fireEvent.click(
+      screen.getByRole('link', { name: /تعديل بيانات الحساب/ }),
+    );
 
     const nameInput = await screen.findByLabelText('الاسم الكامل');
     await waitFor(() => {

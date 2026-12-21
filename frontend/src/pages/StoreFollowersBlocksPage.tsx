@@ -228,53 +228,6 @@ export function StoreFollowersBlocksPage() {
           )
         ) : (
           <>
-            <div className="nataj-edit-card form-stack">
-              <h2>حظر المستخدمين</h2>
-              <p className="nataj-field-helper" style={{ margin: 0 }}>
-                حظر مستخدم بالبريد الإلكتروني غير متاح من هذه الشاشة؛ سيتم حظر المستخدمين مباشرة من داخل المحادثات لاحقًا.
-              </p>
-
-              <div className="nataj-product-price-split">
-                <div className="form-field">
-                  <label htmlFor="block-email">البريد الإلكتروني للمستخدم</label>
-                  <input
-                    id="block-email"
-                    type="email"
-                    dir="ltr"
-                    className="nataj-pill-input"
-                    placeholder="سيتاح الحظر من المحادثات لاحقًا"
-                    disabled
-                    style={{ cursor: 'not-allowed', opacity: 0.7 }}
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="block-reason">سبب الحظر</label>
-                  <input
-                    id="block-reason"
-                    type="text"
-                    className="nataj-pill-input"
-                    placeholder="غير متاح حاليًا"
-                    disabled
-                    style={{ cursor: 'not-allowed', opacity: 0.7 }}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled
-                  aria-disabled="true"
-                  title="سيتم حظر المستخدم من داخل المحادثات لاحقًا"
-                  style={{ cursor: 'not-allowed', opacity: 0.65 }}
-                >
-                  حظر من المحادثات (قريبًا)
-                </button>
-              </div>
-            </div>
-
             {blocksQuery.isPending ? (
               <LoadingState label="جاري تحميل قائمة المحظورين..." />
             ) : blocksQuery.isError ? (

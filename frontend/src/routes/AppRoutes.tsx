@@ -17,6 +17,13 @@ import { HomePage } from '../pages/pages';
 import { ProductDetailsPage } from '../pages/ProductDetailsPage';
 import { ProductsSearchPage } from '../pages/ProductsSearchPage';
 import { ProfilePage } from '../pages/ProfilePage';
+import {
+  ProfileEditAccountPage,
+  ProfileLogoutPage,
+  ProfileNotificationsSettingsPage,
+  ProfilePrivacySettingsPage,
+  ProfileSettingsPage,
+} from '../pages/ProfileSettingsPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { SearchPage } from '../pages/SearchPage';
 import { StoreDashboardPage } from '../pages/StoreDashboardPage';
@@ -57,6 +64,17 @@ export function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<PublicLayout />}>
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile/settings" element={<ProfileSettingsPage />} />
+          <Route path="/profile/settings/edit" element={<ProfileEditAccountPage />} />
+          <Route
+            path="/profile/settings/notifications"
+            element={<ProfileNotificationsSettingsPage />}
+          />
+          <Route
+            path="/profile/settings/privacy"
+            element={<ProfilePrivacySettingsPage />}
+          />
+          <Route path="/profile/settings/logout" element={<ProfileLogoutPage />} />
           <Route path="/my-stores" element={<MyStoresPage />} />
           <Route path="/stores/new" element={<CreateStorePage />} />
           <Route path="/store/my-work" element={<EmployeeStoresPage />} />
