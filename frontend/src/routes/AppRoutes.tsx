@@ -2,22 +2,33 @@
 import { AdminLayout } from '../layouts/AdminLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { StoreLayout } from '../layouts/StoreLayout';
+import { AdminCampaignFormPage } from '../pages/AdminCampaignFormPage';
 import { AdminDashboardPage } from '../pages/AdminDashboardPage';
 import { AdminTwoFactorPage } from '../pages/AdminTwoFactorPage';
+import { CampaignPage } from '../pages/CampaignPage';
 import { CreateStorePage } from '../pages/CreateStorePage';
 import { EmployeeStoresPage } from '../pages/EmployeeStoresPage';
+import { FavoritesPage } from '../pages/FavoritesPage';
 import { LoginPage } from '../pages/LoginPage';
+import { MyStoresPage } from '../pages/MyStoresPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { OffersPage } from '../pages/OffersPage';
 import { HomePage } from '../pages/pages';
-import { PlaceholderPage } from '../pages/PlaceholderPage';
+import { ProductDetailsPage } from '../pages/ProductDetailsPage';
 import { ProductsSearchPage } from '../pages/ProductsSearchPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { SearchPage } from '../pages/SearchPage';
 import { StoreDashboardPage } from '../pages/StoreDashboardPage';
 import { StoreDetailsEditPage } from '../pages/StoreDetailsEditPage';
 import { StoreDetailsPage } from '../pages/StoreDetailsPage';
 import { StoreDocumentsPage } from '../pages/StoreDocumentsPage';
 import { StoreEmployeesPage } from '../pages/StoreEmployeesPage';
+import { StoreFollowersBlocksPage } from '../pages/StoreFollowersBlocksPage';
+import { StoreOfferFormPage } from '../pages/StoreOfferFormPage';
+import { StoreOffersPage } from '../pages/StoreOffersPage';
+import { StoreProductFormPage } from '../pages/StoreProductFormPage';
+import { StoreProductsPage } from '../pages/StoreProductsPage';
 import { StoresListPage } from '../pages/StoresListPage';
 import {
   RequireAdminGate,
@@ -30,26 +41,23 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/search" element={<SearchPage />} />
+      <Route path="/products/:productId" element={<ProductDetailsPage />} />
 
       <Route element={<PublicLayout />}>
         <Route index element={<HomePage />} />
         <Route path="/stores" element={<StoresListPage />} />
         <Route path="/stores/:storeId" element={<StoreDetailsPage />} />
         <Route path="/products" element={<ProductsSearchPage />} />
-        <Route
-          path="/offers"
-          element={
-            <PlaceholderPage
-              title="العروض الموسمية والخصومات"
-              description="سيتم إطلاق قسم العروض في الإصدار v0.4."
-            />
-          }
-        />
+        <Route path="/favorites" element={<FavoritesPage />} />
+        <Route path="/offers" element={<OffersPage />} />
+        <Route path="/campaign" element={<CampaignPage />} />
       </Route>
 
       <Route element={<RequireAuth />}>
         <Route element={<PublicLayout />}>
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/my-stores" element={<MyStoresPage />} />
           <Route path="/stores/new" element={<CreateStorePage />} />
           <Route path="/store/my-work" element={<EmployeeStoresPage />} />
           <Route path="/store/invitations" element={<EmployeeStoresPage />} />
@@ -64,12 +72,61 @@ export function AppRoutes() {
             <Route path=":storeId/details" element={<StoreDetailsEditPage />} />
             <Route path=":storeId/employees" element={<StoreEmployeesPage />} />
             <Route path=":storeId/documents" element={<StoreDocumentsPage />} />
+            <Route path=":storeId/followers" element={<StoreFollowersBlocksPage />} />
+          </Route>
+        </Route>
+
+        <Route
+          element={
+            <RequireStoreAccess
+              requiredAnyEmployeePermission={[
+                'manage_products',
+                'manage_campaign_products',
+              ]}
+            />
+          }
+        >
+          <Route path="/store" element={<StoreLayout />}>
+            <Route path=":storeId/offers" element={<StoreOffersPage />} />
+            <Route path=":storeId/offers/new" element={<StoreOfferFormPage />} />
+            <Route
+              path=":storeId/offers/:offerId/edit"
+              element={<StoreOfferFormPage />}
+            />
+          </Route>
+        </Route>
+
+        <Route
+          element={
+            <RequireStoreAccess requiredEmployeePermission="manage_products" />
+          }
+        >
+          <Route path="/store" element={<StoreLayout />}>
+            <Route path=":storeId/products" element={<StoreProductsPage />} />
+            <Route
+              path=":storeId/products/new"
+              element={<StoreProductFormPage />}
+            />
+            <Route
+              path=":storeId/products/:productId/edit"
+              element={<StoreProductFormPage />}
+            />
           </Route>
         </Route>
 
         <Route element={<RequireAdminGate />}>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminDashboardPage />} />
+          </Route>
+        </Route>
+
+        <Route element={<RequireAdminGate requiredPermission="manage_campaigns" />}>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route path="campaigns/new" element={<AdminCampaignFormPage />} />
+            <Route
+              path="campaigns/:campaignId/edit"
+              element={<AdminCampaignFormPage />}
+            />
           </Route>
         </Route>
       </Route>

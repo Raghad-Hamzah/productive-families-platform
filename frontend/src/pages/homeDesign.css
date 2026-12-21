@@ -27,6 +27,13 @@
   flex: 1;
 }
 
+.app-content.nataj-page-content.is-wide-subpage {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
 .is-blurred-under-modal {
   filter: blur(4px);
   transform: scale(1.008);
@@ -153,6 +160,66 @@
 
 .nataj-icon-action:hover {
   background-color: #f7f3ed;
+}
+
+.nataj-icon-action.is-active-fav {
+  background-color: #eae5d6;
+  color: #3e4f37;
+}
+
+/* Active Seasonal Campaign on HomePage Hero */
+.nataj-hero-campaign-cta-wrap {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.nataj-hero-campaign-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.78rem 1.75rem;
+  border-radius: 9999px;
+  background-color: #465f48;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
+  transition: background-color 150ms ease-out, transform 150ms ease-out;
+}
+
+.nataj-hero-campaign-cta:hover {
+  background-color: #3e4f37;
+  transform: translateY(-1px);
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-bg {
+  object-position: center center;
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-fade {
+  background: linear-gradient(
+    to left,
+    rgba(28, 28, 24, 0.55) 0%,
+    rgba(28, 28, 24, 0.32) 48%,
+    rgba(28, 28, 24, 0.12) 100%
+  );
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-title {
+  color: #f8e9ca;
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-subtitle {
+  color: #ffffff;
+}
+
+.nataj-hero.has-campaign-banner .nataj-hero-sprig {
+  color: #f8e9ca;
 }
 
 /* Home Main Content Container */
@@ -648,4 +715,79 @@
     width: 48px;
     height: 48px;
   }
+}
+
+/* Home Discover Section */
+.nataj-home-discover-section {
+  padding-top: 0.75rem;
+  padding-bottom: 3rem;
+}
+
+.nataj-discover-more-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 1rem;
+  border-radius: 9999px;
+  background-color: #efebe0;
+  color: #3e4f37;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: background-color 150ms ease-out;
+}
+
+.nataj-discover-more-link:hover {
+  background-color: #e3decb;
+}
+
+.nataj-home-cat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-bottom: 1.5rem;
+}
+
+.nataj-home-cat-pill {
+  padding: 0.5rem 1.15rem;
+  border-radius: 9999px;
+  border: 1px solid #dfd8ca;
+  background-color: #ffffff;
+  color: #3e4f37;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.nataj-home-cat-pill:hover {
+  border-color: #55674d;
+  background-color: #f6f2e8;
+}
+
+.nataj-home-cat-pill.is-active {
+  background-color: #465f48;
+  border-color: #465f48;
+  color: #ffffff;
+}
+
+.nataj-home-products-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.25rem;
+}
+
+.nataj-home-discover-status,
+.nataj-home-discover-empty {
+  background: #ffffff;
+  border: 1px solid #e8e2d5;
+  border-radius: 20px;
+  padding: 2rem 1.5rem;
+  text-align: center;
+  color: #55594f;
+}
+
+.nataj-home-discover-empty p {
+  margin: 0 0 0.85rem;
 }

@@ -2,9 +2,12 @@ import { ApiClientError, apiClient } from '../api/apiClient';
 import { tokenStorage } from '../api/tokenStorage';
 import type { PaginatedResponse } from '../types/common';
 import type {
+  StoreBlockedUser,
   StoreEmployee,
   StoreEmployeePermission,
   StoreEmployeeStatus,
+  StoreFollower,
+  StorePaymentAccount,
   VerificationDocument,
   VerificationDocumentStatus,
   VerificationDocumentType,
@@ -20,6 +23,8 @@ const API_BASE_URL = RAW_API_BASE_URL.replace(/\/+$/, '').replace(
 const VALID_DOC_TYPES: readonly VerificationDocumentType[] = [
   'identity',
   'license',
+  'social_link',
+  'text_note',
   'other',
 ];
 const VALID_DOC_STATUSES: readonly VerificationDocumentStatus[] = [
@@ -56,7 +61,16 @@ export type StoreEmployeeItem = StoreEmployee & {
 
 export type UploadVerificationDocumentPayload = {
   document_type: VerificationDocumentType;
-  file: File;
+  file?: File | null;
+  external_url?: string;
+  note?: string;
+};
+
+export type StorePaymentAccountPayload = {
+  provider_name: string;
+  account_name: string;
+  account_number: string;
+  is_active?: boolean;
 };
 
 export type InviteEmployeePayload = {
@@ -133,7 +147,9 @@ function normalizeVerificationDocument(
           : 0,
     store_name: typeof raw.store_name === 'string' ? raw.store_name : undefined,
     document_type: docType,
-    file: typeof raw.file === 'string' ? raw.file : '',
+    file: typeof raw.file === 'string' && raw.file ? raw.file : null,
+    external_url: typeof raw.external_url === 'string' ? raw.external_url : '',
+    note: typeof raw.note === 'string' ? raw.note : '',
     status,
     reviewed_by_id:
       typeof raw.reviewed_by_id === 'number' ? raw.reviewed_by_id : null,
@@ -211,18 +227,51 @@ export async function uploadVerificationDocument(
   storeId: number,
   payload: UploadVerificationDocumentPayload,
 ): Promise<VerificationDocumentItem> {
-  const formData = new FormData();
-  formData.append('document_type', payload.document_type);
-  formData.append('file', payload.file);
+  if (payload.file) {
+    const formData = new FormData();
+    formData.append('document_type', payload.document_type);
+    formData.append('file', payload.file);
+    if (payload.external_url?.trim()) {
+      formData.append('external_url', payload.external_url.trim());
+    }
+    if (payload.note?.trim()) {
+      formData.append('note', payload.note.trim());
+    }
+
+    const response = await apiClient<unknown>(
+      `/api/v1/stores/${storeId}/verification-documents`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+    return normalizeVerificationDocument(response);
+  }
 
   const response = await apiClient<unknown>(
     `/api/v1/stores/${storeId}/verification-documents`,
     {
       method: 'POST',
-      body: formData,
+      body: JSON.stringify({
+        document_type: payload.document_type,
+        ...(payload.external_url?.trim()
+          ? { external_url: payload.external_url.trim() }
+          : {}),
+        ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+      }),
     },
   );
   return normalizeVerificationDocument(response);
+}
+
+export async function deleteVerificationDocument(
+  storeId: number,
+  documentId: number,
+): Promise<void> {
+  await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/verification-documents/${documentId}`,
+    { method: 'DELETE' },
+  );
 }
 
 export async function fetchProtectedDocumentBlob(
@@ -307,4 +356,113 @@ export async function respondToEmployeeInvitation(
     },
   );
   return normalizeStoreEmployee(response);
+}
+
+export async function leaveStoreEmployment(storeId: number): Promise<void> {
+  await apiClient<unknown>(`/api/v1/stores/${storeId}/employees/leave`, {
+    method: 'POST',
+  });
+}
+
+export async function listStorePaymentAccounts(
+  storeId: number,
+): Promise<StorePaymentAccount[]> {
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/payment-accounts`,
+  );
+  return unwrapList<StorePaymentAccount>(response);
+}
+
+export async function createStorePaymentAccount(
+  storeId: number,
+  payload: StorePaymentAccountPayload,
+): Promise<StorePaymentAccount> {
+  const response = await apiClient<StorePaymentAccount>(
+    `/api/v1/stores/${storeId}/payment-accounts`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+  return response;
+}
+
+export async function updateStorePaymentAccount(
+  storeId: number,
+  accountId: number,
+  payload: Partial<StorePaymentAccountPayload>,
+): Promise<StorePaymentAccount> {
+  const response = await apiClient<StorePaymentAccount>(
+    `/api/v1/stores/${storeId}/payment-accounts/${accountId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+  return response;
+}
+
+export async function deleteStorePaymentAccount(
+  storeId: number,
+  accountId: number,
+): Promise<void> {
+  await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/payment-accounts/${accountId}`,
+    { method: 'DELETE' },
+  );
+}
+
+export async function listStoreBlocks(
+  storeId: number,
+): Promise<StoreBlockedUser[]> {
+  const response = await apiClient<unknown>(`/api/v1/stores/${storeId}/blocks`);
+  return unwrapList<StoreBlockedUser>(response);
+}
+
+export async function blockStoreUser(
+  storeId: number,
+  payload: { email?: string; user_id?: number; reason?: string },
+): Promise<StoreBlockedUser> {
+  return apiClient<StoreBlockedUser>(`/api/v1/stores/${storeId}/blocks`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function unblockStoreUser(
+  storeId: number,
+  userId: number,
+): Promise<void> {
+  await apiClient<unknown>(`/api/v1/stores/${storeId}/blocks/${userId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listStoreFollowers(
+  storeId: number,
+): Promise<StoreFollower[]> {
+  try {
+    const response = await apiClient<unknown>(
+      `/api/v1/stores/${storeId}/followers`,
+    );
+    return unwrapList<StoreFollower>(response);
+  } catch (error) {
+    if (
+      error instanceof ApiClientError &&
+      (error.status === 404 || error.status === 405)
+    ) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function removeStoreFollower(
+  storeId: number,
+  userId: number,
+): Promise<void> {
+  await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/followers/${userId}`,
+    { method: 'DELETE' },
+  );
 }

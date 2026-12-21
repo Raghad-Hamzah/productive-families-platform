@@ -7,8 +7,18 @@ export const storeNameSchema = z
   .min(2, 'اسم المتجر يجب أن لا يقل عن حرفين')
   .max(255, 'اسم المتجر طويل جدًا');
 
+export const storeUsernameSchema = z
+  .string()
+  .trim()
+  .transform((val) => val.replace(/^@+/, '').toLowerCase())
+  .refine(
+    (val) => val === '' || /^[a-z0-9_]{3,50}$/.test(val),
+    'اسم المستخدم يجب أن يحتوي 3 إلى 50 حرفًا إنجليزيًا صغيرًا أو أرقامًا أو _ فقط',
+  );
+
 export const storeFormSchema = z.object({
   name: storeNameSchema,
+  username: storeUsernameSchema.optional().default(''),
   description: z
     .string()
     .trim()
@@ -31,6 +41,9 @@ export const storeFormSchema = z.object({
     .default(''),
   logo: productImageFileSchema.optional().nullable(),
   cover_image: productImageFileSchema.optional().nullable(),
+  latitude: z.string().trim().optional().default(''),
+  longitude: z.string().trim().optional().default(''),
+  show_on_map: z.boolean().optional().default(false),
 });
 
 export type StoreFormValues = z.infer<typeof storeFormSchema>;

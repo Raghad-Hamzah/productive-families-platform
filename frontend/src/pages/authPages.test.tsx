@@ -164,13 +164,15 @@ describe('Auth pages (Register, Login, Profile)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('link', { name: 'لوحة الإدارة' })).toBeTruthy();
+      expect(tokenStorage.getAccess()).toBe('login-token');
     });
 
+    fireEvent.click(await screen.findByRole('link', { name: 'حسابي' }));
     expect(
-      screen.getByRole('link', { name: 'لوحة الإدارة' }).getAttribute('href'),
+      (await screen.findByRole('link', { name: 'لوحة الإدارة' })).getAttribute(
+        'href',
+      ),
     ).toBe('/admin/2fa');
-    expect(tokenStorage.getAccess()).toBe('login-token');
   });
 
   it('يعرض خطأ مع زر إعادة المحاولة عند تعذر تحميل المحافظات في التسجيل', async () => {
@@ -195,76 +197,101 @@ describe('Auth pages (Register, Login, Profile)', () => {
 
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        jsonResponse({
-          id: 5,
-          email: 'athari@example.com',
-          full_name: 'عذاري عصام',
-          district_id: 10,
-          district_name: 'الظهار',
-          governorate_id: 1,
-          governorate_name: 'إب',
-          is_superuser: false,
-          admin_permissions: [],
-          owned_store_ids: [],
-          employee_stores: [],
-          admin_two_factor_verified: false,
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse([
-          {
-            id: 1,
-            name: 'إب',
-            is_active: true,
-            created_at: '2026-12-01T00:00:00Z',
-            updated_at: '2026-12-01T00:00:00Z',
-          },
-        ]),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse([
-          {
-            id: 10,
-            governorate_id: 1,
-            name: 'الظهار',
-            is_active: true,
-            created_at: '2026-12-01T00:00:00Z',
-            updated_at: '2026-12-01T00:00:00Z',
-          },
-          {
-            id: 11,
-            governorate_id: 1,
-            name: 'المشنة',
-            is_active: true,
-            created_at: '2026-12-01T00:00:00Z',
-            updated_at: '2026-12-01T00:00:00Z',
-          },
-        ]),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          id: 5,
-          email: 'athari@example.com',
-          full_name: 'عذاري القفاف',
-          district_id: 11,
-          district_name: 'المشنة',
-          governorate_id: 1,
-          governorate_name: 'إب',
-          is_superuser: false,
-          admin_permissions: [],
-          owned_store_ids: [],
-          employee_stores: [],
-          admin_two_factor_verified: false,
-        }),
-      );
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+
+        if (url.endsWith('/api/v1/auth/me') && method === 'GET') {
+          return Promise.resolve(
+            jsonResponse({
+              id: 5,
+              email: 'athari@example.com',
+              full_name: 'عذاري عصام',
+              district_id: 10,
+              district_name: 'الظهار',
+              governorate_id: 1,
+              governorate_name: 'إب',
+              is_superuser: false,
+              admin_permissions: [],
+              owned_store_ids: [],
+              employee_stores: [],
+              admin_two_factor_verified: false,
+            }),
+          );
+        }
+
+        if (url.endsWith('/api/v1/stores/following')) {
+          return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+        }
+
+        if (url.endsWith('/api/v1/governorates')) {
+          return Promise.resolve(
+            jsonResponse([
+              {
+                id: 1,
+                name: 'إب',
+                is_active: true,
+                created_at: '2026-12-01T00:00:00Z',
+                updated_at: '2026-12-01T00:00:00Z',
+              },
+            ]),
+          );
+        }
+
+        if (url.includes('/api/v1/governorates/1/districts')) {
+          return Promise.resolve(
+            jsonResponse([
+              {
+                id: 10,
+                governorate_id: 1,
+                name: 'الظهار',
+                is_active: true,
+                created_at: '2026-12-01T00:00:00Z',
+                updated_at: '2026-12-01T00:00:00Z',
+              },
+              {
+                id: 11,
+                governorate_id: 1,
+                name: 'المشنة',
+                is_active: true,
+                created_at: '2026-12-01T00:00:00Z',
+                updated_at: '2026-12-01T00:00:00Z',
+              },
+            ]),
+          );
+        }
+
+        if (url.endsWith('/api/v1/auth/me') && method === 'PATCH') {
+          return Promise.resolve(
+            jsonResponse({
+              id: 5,
+              email: 'athari@example.com',
+              full_name: 'عذاري القفاف',
+              district_id: 11,
+              district_name: 'المشنة',
+              governorate_id: 1,
+              governorate_name: 'إب',
+              is_superuser: false,
+              admin_permissions: [],
+              owned_store_ids: [],
+              employee_stores: [],
+              admin_two_factor_verified: false,
+            }),
+          );
+        }
+
+        return Promise.resolve(jsonResponse({}));
+      });
 
     renderApp('/profile');
 
-    const editTrigger = await screen.findByRole('button', {
+    const editTriggers = await screen.findAllByRole('button', {
       name: 'تعديل بيانات الحساب',
     });
-    fireEvent.click(editTrigger);
+    expect(
+      screen.getByRole('heading', { name: 'الإعدادات' }),
+    ).toBeTruthy();
+    fireEvent.click(editTriggers[0]);
 
     const nameInput = await screen.findByLabelText('الاسم الكامل');
     await waitFor(() => {
@@ -283,9 +310,13 @@ describe('Auth pages (Register, Login, Profile)', () => {
       );
     });
 
-    const patchCall = fetchSpy.mock.calls[3];
-    expect(patchCall[1]?.method).toBe('PATCH');
-    expect(JSON.parse(String(patchCall[1]?.body))).toEqual({
+    const patchCall = fetchSpy.mock.calls.find(
+      ([reqUrl, reqInit]) =>
+        String(reqUrl).endsWith('/api/v1/auth/me') &&
+        reqInit?.method === 'PATCH',
+    );
+    expect(patchCall).toBeTruthy();
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({
       full_name: 'عذاري القفاف',
       district_id: 11,
     });

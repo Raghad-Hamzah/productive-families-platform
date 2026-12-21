@@ -6,6 +6,7 @@ import {
   BriefcaseIcon,
   CloseIcon,
   PencilIcon,
+  SettingsIcon,
   ShieldCheckIcon,
   StoreIcon,
   UserIcon,
@@ -15,8 +16,10 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFields } from '../components/LocationFields';
+import { StoreListRow } from '../components/StoreListRow';
 import { profileUpdateSchema } from '../schemas/authSchemas';
 import { getMe, updateMe, type AuthMeProfile } from '../services/authService';
+import { listFollowingStores } from '../services/interactionsService';
 import {
   extractSubmissionError,
   mapZodErrorToFieldErrors,
@@ -43,6 +46,13 @@ function ProfileContent({ activeProfile, onUpdated }: ProfileFormProps) {
   const updateMutation = useMutation({
     mutationFn: updateMe,
   });
+
+  const followingQuery = useQuery({
+    queryKey: ['interactions', 'following-stores'],
+    queryFn: listFollowingStores,
+    retry: false,
+  });
+  const followedStores = followingQuery.data?.results ?? [];
 
   const { sessionUser } = activeProfile;
   const ownsStore = sessionUser.ownedStoreIds.length > 0;
@@ -146,13 +156,6 @@ function ProfileContent({ activeProfile, onUpdated }: ProfileFormProps) {
               </div>
             </div>
 
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={signOut}
-            >
-              تسجيل الخروج
-            </button>
           </div>
 
           {successMessage ? (
@@ -163,18 +166,17 @@ function ProfileContent({ activeProfile, onUpdated }: ProfileFormProps) {
 
           <div className="nataj-profile-actions">
             {ownsStore ? (
-              <>
-                <Link
-                  to={`/stores/${sessionUser.ownedStoreIds[0]}`}
-                  className="nataj-sage-pill"
-                >
-                  <StoreIcon size={19} />
-                  <span>متجري</span>
-                </Link>
-                <Link to="/store" className="nataj-sage-pill">
-                  <span>لوحة المتجر</span>
-                </Link>
-              </>
+              <Link
+                to={
+                  sessionUser.ownedStoreIds.length > 1
+                    ? '/my-stores'
+                    : `/stores/${sessionUser.ownedStoreIds[0]}`
+                }
+                className="nataj-sage-pill"
+              >
+                <StoreIcon size={19} />
+                <span>متجري</span>
+              </Link>
             ) : (
               <Link to="/stores/new" className="nataj-sage-pill">
                 <StoreIcon size={19} />
@@ -207,6 +209,52 @@ function ProfileContent({ activeProfile, onUpdated }: ProfileFormProps) {
         </section>
 
         <section
+          aria-labelledby="profile-settings-heading"
+          className="nataj-followed-section"
+          style={{ marginBottom: '1.5rem' }}
+        >
+          <div className="nataj-section-line-header">
+            <h2 id="profile-settings-heading">الإعدادات</h2>
+            <div className="nataj-hairline" aria-hidden="true" />
+          </div>
+
+          <div
+            className="nataj-profile-actions"
+            style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
+              <button
+                type="button"
+                className="nataj-sage-pill"
+                onClick={handleOpenEdit}
+              >
+                <SettingsIcon size={18} />
+                <span>تعديل بيانات الحساب</span>
+              </button>
+
+              <button
+                type="button"
+                className="nataj-sage-pill"
+                disabled
+                aria-disabled="true"
+                title="غير متاح في هذا الإصدار"
+                style={{ cursor: 'not-allowed', opacity: 0.7 }}
+              >
+                <span>إعدادات الإشعارات (قريبًا)</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={signOut}
+            >
+              تسجيل الخروج
+            </button>
+          </div>
+        </section>
+
+        <section
           aria-labelledby="followed-stores-heading"
           className="nataj-followed-section"
         >
@@ -215,10 +263,40 @@ function ProfileContent({ activeProfile, onUpdated }: ProfileFormProps) {
             <div className="nataj-hairline" aria-hidden="true" />
           </div>
 
-          <EmptyState
-            title="لا توجد متاجر متابَعة بعد"
-            description="ستتوفر ميزة متابعة المتاجر وعرضها هنا في الإصدار v0.4."
-          />
+          {followingQuery.isLoading ? (
+            <LoadingState label="جارٍ تحميل المتاجر المتابَعة..." />
+          ) : followedStores.length === 0 ? (
+            <EmptyState
+              title="لا توجد متاجر متابَعة بعد"
+              description="يمكنك متابعة متاجرك المفضلة من صفحة المتجر لتظهر هنا."
+            />
+          ) : (
+            <div className="nataj-stores-list">
+              {followedStores.map((followedStore) => (
+                <StoreListRow
+                  key={followedStore.id}
+                  name={followedStore.name}
+                  username={followedStore.username}
+                  isVerified={followedStore.is_verified_store}
+                  hasBankTransfer={followedStore.has_bank_transfer}
+                  description={followedStore.description}
+                  logo={followedStore.logo}
+                  followersCount={followedStore.followers_count}
+                  locationText={[
+                    followedStore.governorate_name,
+                    followedStore.district_name,
+                  ]
+                    .filter(Boolean)
+                    .join(' - ')}
+                  linkTo={
+                    followedStore.username
+                      ? `/stores/@${followedStore.username.replace(/^@/, '')}`
+                      : `/stores/${followedStore.id}`
+                  }
+                />
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
