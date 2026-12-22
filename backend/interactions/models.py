@@ -125,6 +125,7 @@ class ProductReport(models.Model):
         FAKE_PRODUCT = "fake_product", "Fake product"
         COPYRIGHT_ISSUE = "copyright_issue", "Copyright issue"
         OFFENSIVE_COMMENT = "offensive_comment", "Offensive comment"
+        ABUSIVE_BEHAVIOR = "abusive_behavior", "Abusive behavior"
         OTHER = "other", "Other"
 
     class Status(models.TextChoices):

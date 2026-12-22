@@ -39,6 +39,11 @@ class Product(models.Model):
         OUT_OF_STOCK = "out_of_stock", "Out of stock"
         ARCHIVED = "archived", "Archived"
 
+    class PaymentOptions(models.TextChoices):
+        CASH_ON_DELIVERY = "cash_on_delivery", "Cash on delivery"
+        BANK_TRANSFER = "bank_transfer", "Bank transfer"
+        BOTH = "both", "Both"
+
     store = models.ForeignKey(
         Store,
         on_delete=models.PROTECT,
@@ -65,6 +70,11 @@ class Product(models.Model):
         max_length=20,
         choices=AvailabilityStatus.choices,
         default=AvailabilityStatus.DRAFT,
+    )
+    payment_options = models.CharField(
+        max_length=20,
+        choices=PaymentOptions.choices,
+        default=PaymentOptions.CASH_ON_DELIVERY,
     )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)

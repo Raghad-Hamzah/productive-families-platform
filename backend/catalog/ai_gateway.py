@@ -36,6 +36,13 @@ def _get_request_timeout():
     return (connect_timeout, read_timeout)
 
 
+def get_ai_internal_headers():
+    token = (getattr(settings, "AI_INTERNAL_TOKEN", "") or "").strip()
+    if not token:
+        return {}
+    return {"X-Internal-Service-Key": token}
+
+
 def _guess_content_type(filename):
     content_type, _ = mimetypes.guess_type(filename)
     return content_type or "image/jpeg"
@@ -62,15 +69,22 @@ def upload_product_image_vector(product_image):
     with product_image.image.open("rb") as img_file:
         image_bytes = img_file.read()
 
+    request_kwargs = {
+        "files": {"image": (filename, image_bytes, content_type)},
+        "data": {
+            "product_image_id": str(product_image.id),
+            "product_id": str(product_image.product_id),
+        },
+        "timeout": _get_request_timeout(),
+    }
+    headers = get_ai_internal_headers()
+    if headers:
+        request_kwargs["headers"] = headers
+
     try:
         response = requests.post(
             _build_url("/api/v1/image-search/upload"),
-            files={"image": (filename, image_bytes, content_type)},
-            data={
-                "product_image_id": str(product_image.id),
-                "product_id": str(product_image.product_id),
-            },
-            timeout=_get_request_timeout(),
+            **request_kwargs,
         )
     except requests.Timeout as exc:
         raise GatewayTimeoutError(
@@ -103,10 +117,15 @@ def try_index_product_image(product_image):
 
 
 def delete_product_image_vector(product_image_id):
+    request_kwargs = {"timeout": _get_request_timeout()}
+    headers = get_ai_internal_headers()
+    if headers:
+        request_kwargs["headers"] = headers
+
     try:
         response = requests.delete(
             _build_url(f"/api/v1/image-search/images/{product_image_id}"),
-            timeout=_get_request_timeout(),
+            **request_kwargs,
         )
     except requests.Timeout as exc:
         raise GatewayTimeoutError(
@@ -166,12 +185,19 @@ def search_similar_product_images(
     if score_threshold is not None:
         form_data["score_threshold"] = str(score_threshold)
 
+    request_kwargs = {
+        "files": {"image": (filename, image_bytes, content_type)},
+        "data": form_data,
+        "timeout": _get_request_timeout(),
+    }
+    headers = get_ai_internal_headers()
+    if headers:
+        request_kwargs["headers"] = headers
+
     try:
         response = requests.post(
             _build_url("/api/v1/image-search/search"),
-            files={"image": (filename, image_bytes, content_type)},
-            data=form_data,
-            timeout=_get_request_timeout(),
+            **request_kwargs,
         )
     except requests.Timeout as exc:
         raise GatewayTimeoutError(

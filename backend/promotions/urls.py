@@ -1,0 +1,78 @@
+from django.urls import path
+
+from .views import (
+    ActiveCampaignDetailView,
+    ActiveCampaignProductDeleteView,
+    ActiveCampaignProductListCreateView,
+    AdminCampaignDetailUpdateView,
+    AdminCampaignListCreateView,
+    CampaignDetailView,
+    CampaignProductDeleteView,
+    CampaignProductListCreateView,
+    MyOfferListCreateView,
+    OfferDetailUpdateDeleteView,
+    PublicOfferListView,
+)
+
+urlpatterns = [
+    path(
+        "offers",
+        PublicOfferListView.as_view(),
+        name="offer-public-list",
+    ),
+    path(
+        "offers/my",
+        MyOfferListCreateView.as_view(),
+        name="offer-my-list-create",
+    ),
+    path(
+        "offers/my/<int:offer_id>",
+        OfferDetailUpdateDeleteView.as_view(),
+        name="offer-my-detail",
+    ),
+    path(
+        "offers/<int:offer_id>",
+        OfferDetailUpdateDeleteView.as_view(),
+        name="offer-detail",
+    ),
+    path(
+        "campaigns/active",
+        ActiveCampaignDetailView.as_view(),
+        name="campaign-active-detail",
+    ),
+    path(
+        "campaigns/active/products",
+        ActiveCampaignProductListCreateView.as_view(),
+        name="campaign-active-products",
+    ),
+    path(
+        "campaigns/active/products/<int:product_id>",
+        ActiveCampaignProductDeleteView.as_view(),
+        name="campaign-active-product-delete",
+    ),
+    path(
+        "campaigns/<int:campaign_id>",
+        CampaignDetailView.as_view(),
+        name="campaign-detail",
+    ),
+    path(
+        "campaigns/<int:campaign_id>/products",
+        CampaignProductListCreateView.as_view(),
+        name="campaign-products",
+    ),
+    path(
+        "campaigns/<int:campaign_id>/products/<int:product_id>",
+        CampaignProductDeleteView.as_view(),
+        name="campaign-product-delete",
+    ),
+    path(
+        "admin/campaigns",
+        AdminCampaignListCreateView.as_view(),
+        name="admin-campaign-list-create",
+    ),
+    path(
+        "admin/campaigns/<int:campaign_id>",
+        AdminCampaignDetailUpdateView.as_view(),
+        name="admin-campaign-detail",
+    ),
+]

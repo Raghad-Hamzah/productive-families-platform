@@ -10,7 +10,7 @@ from accounts.tokens import issue_tokens_for_user
 from audit.models import AuditLog
 from locations.models import District, Governorate
 from security.models import SupervisorPermission, TwoFactorAuth
-from stores.models import Store, StoreEmployee
+from stores.models import Store, StoreEmployee, StorePaymentAccount
 
 from .models import Category, Product
 
@@ -524,4 +524,75 @@ class ProductAPITests(APITestCase):
                 target_type="Product",
                 target_id=product2.id,
             ).exists()
+        )
+
+    def test_product_payment_options_requires_active_store_payment_account(self):
+        self._auth_as(self.owner_a)
+        list_create_url = reverse("product-list-create")
+
+        # Default payment_options is cash_on_delivery
+        default_res = self.client.post(
+            list_create_url,
+            {
+                "store_id": self.store_a.id,
+                "category_id": self.active_cat.id,
+                "name": "كعك نقدي",
+                "price": "25.00",
+                "currency": "SAR",
+                "quantity": 5,
+            },
+            format="json",
+        )
+        self.assertEqual(default_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            default_res.data["payment_options"],
+            Product.PaymentOptions.CASH_ON_DELIVERY,
+        )
+        prod_id = default_res.data["id"]
+
+        # Selecting bank_transfer or both without active StorePaymentAccount fails
+        no_acct_res = self.client.post(
+            list_create_url,
+            {
+                "store_id": self.store_a.id,
+                "category_id": self.active_cat.id,
+                "name": "كعك تحويل",
+                "price": "30.00",
+                "currency": "SAR",
+                "quantity": 5,
+                "payment_options": Product.PaymentOptions.BANK_TRANSFER,
+            },
+            format="json",
+        )
+        self.assertEqual(no_acct_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Inactive payment account still rejected
+        account = StorePaymentAccount.objects.create(
+            store=self.store_a,
+            provider_name="الكريمي",
+            account_name="أبرار",
+            account_number="123456",
+            is_active=False,
+        )
+        self.assertEqual(
+            self.client.patch(
+                reverse("product-detail", kwargs={"product_id": prod_id}),
+                {"payment_options": Product.PaymentOptions.BOTH},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Activating account enables bank_transfer and both
+        account.is_active = True
+        account.save(update_fields=["is_active"])
+        both_res = self.client.patch(
+            reverse("product-detail", kwargs={"product_id": prod_id}),
+            {"payment_options": Product.PaymentOptions.BOTH},
+            format="json",
+        )
+        self.assertEqual(both_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            both_res.data["payment_options"],
+            Product.PaymentOptions.BOTH,
         )

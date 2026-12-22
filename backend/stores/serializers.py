@@ -15,7 +15,7 @@ from config.uploads import (
     validate_image_file,
     validate_verification_document_file,
 )
-from interactions.models import StoreFollow
+from interactions.models import ProductReport, StoreFollow
 
 from .models import (
     Store,
@@ -27,6 +27,7 @@ from .models import (
 )
 
 MAX_ACTIVE_VERIFICATION_DOCUMENTS = 5
+STORE_REPORT_ALERT_THRESHOLD = 5
 
 FORBIDDEN_STORE_FIELDS = {
     "status",
@@ -180,6 +181,34 @@ class StoreSerializer(serializers.ModelSerializer):
         if _store_has_bank_transfer(obj):
             methods.append("bank_transfer")
         return methods
+
+
+class AdminStoreSerializer(StoreSerializer):
+    pending_reports_count = serializers.SerializerMethodField()
+    has_report_alert = serializers.SerializerMethodField()
+
+    class Meta(StoreSerializer.Meta):
+        fields = StoreSerializer.Meta.fields + [
+            "pending_reports_count",
+            "has_report_alert",
+        ]
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_pending_reports_count(self, obj):
+        annotated = getattr(obj, "_pending_reports_count", None)
+        if annotated is not None:
+            return annotated
+        return ProductReport.objects.filter(
+            product__store_id=obj.id,
+            status=ProductReport.Status.PENDING,
+        ).count()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_report_alert(self, obj):
+        return (
+            self.get_pending_reports_count(obj)
+            >= STORE_REPORT_ALERT_THRESHOLD
+        )
 
 
 class StoreMapSerializer(serializers.ModelSerializer):
@@ -953,3 +982,67 @@ class StoreBlockedUserCreateSerializer(serializers.Serializer):
             StoreFollow.objects.filter(store=store, user=target_user).delete()
 
         return StoreBlockedUser.objects.select_related("user").get(pk=block.pk)
+
+
+class StoreFollowerSerializer(serializers.ModelSerializer):
+    store_id = serializers.IntegerField(read_only=True)
+    user_id = serializers.IntegerField(read_only=True)
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+    user_name = serializers.CharField(source="user.full_name", read_only=True)
+
+    class Meta:
+        model = StoreFollow
+        fields = [
+            "id",
+            "store_id",
+            "user_id",
+            "user_email",
+            "user_name",
+            "created_at",
+        ]
+
+
+class StoreAnalyticsTopProductSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    total_quantity = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+
+
+class StoreAnalyticsLowDemandProductSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+
+
+class StoreAnalyticsCampaignItemSerializer(serializers.Serializer):
+    campaign_id = serializers.IntegerField()
+    name = serializers.CharField()
+    status = serializers.CharField()
+    products_count = serializers.IntegerField()
+
+
+class StoreAnalyticsMetricsSerializer(serializers.Serializer):
+    store_id = serializers.IntegerField()
+    active_products = serializers.IntegerField()
+    total_orders = serializers.IntegerField()
+    completed_orders = serializers.IntegerField()
+    rejected_orders = serializers.IntegerField()
+    total_order_value_sar = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+    )
+    total_order_value_yer = serializers.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+    )
+    top_products = StoreAnalyticsTopProductSerializer(many=True)
+    active_offers = serializers.IntegerField()
+    low_demand_products = StoreAnalyticsLowDemandProductSerializer(many=True)
+    participating_campaigns = serializers.IntegerField()
+    participating_campaigns_details = StoreAnalyticsCampaignItemSerializer(
+        many=True
+    )
+    generated_at = serializers.DateTimeField()
