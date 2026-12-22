@@ -230,7 +230,7 @@ export function StoreDetailsPage() {
             <ShareIcon size={22} />
           </button>
 
-          <BackButton to="/stores" label="العودة إلى قائمة المتاجر" />
+          <BackButton fallbackTo="/stores" label="العودة" />
         </div>
 
         <section

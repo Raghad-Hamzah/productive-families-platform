@@ -228,7 +228,7 @@ export function CreateStorePage() {
             <div className="nataj-hairline" aria-hidden="true" />
           </div>
 
-          <BackButton to="/stores" label="العودة إلى المتاجر" />
+          <BackButton fallbackTo="/stores" label="العودة" />
         </header>
 
         {submitError ? (
