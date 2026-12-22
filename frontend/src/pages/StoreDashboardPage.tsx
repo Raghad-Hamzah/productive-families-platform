@@ -4,9 +4,9 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import {
-  ArrowBackIcon,
   BarChartIcon,
   ChevronLeftIcon,
+  FollowPersonIcon,
   GroupIcon,
   ShieldCheckIcon,
   ShoppingBagIcon,
@@ -162,25 +162,13 @@ export function StoreDashboardPage() {
       id: 'products',
       label: 'المنتجات',
       icon: <ShoppingBagIcon size={24} />,
-      onSelect: () =>
-        setInfoDialog({
-          title: 'إدارة المنتجات',
-          icon: <ShoppingBagIcon size={22} />,
-          description:
-            'شاشة إضافة وتعديل منتجات المتجر ستتوفر في الإصدار القادم v0.3.',
-        }),
+      onSelect: () => navigate(`/store/${store.id}/products`),
     },
     {
       id: 'offers',
       label: 'العروض',
       icon: <TagIcon size={24} />,
-      onSelect: () =>
-        setInfoDialog({
-          title: 'العروض والتخفيضات',
-          icon: <TagIcon size={22} />,
-          description:
-            'شاشة إنشاء وإدارة العروض والحملات الموسمية ستتوفر في الإصدار v0.4.',
-        }),
+      onSelect: () => navigate(`/store/${store.id}/offers`),
     },
     {
       id: 'details',
@@ -193,6 +181,12 @@ export function StoreDashboardPage() {
       label: 'موظفو المتجر',
       icon: <GroupIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/employees`),
+    },
+    {
+      id: 'followers',
+      label: 'المتابعون والمحظورون',
+      icon: <FollowPersonIcon size={24} />,
+      onSelect: () => navigate(`/store/${store.id}/followers`),
     },
     {
       id: 'documents',
@@ -209,7 +203,7 @@ export function StoreDashboardPage() {
           title: 'نشاطات المتجر',
           icon: <BarChartIcon size={22} />,
           description:
-            'شاشة التقارير وإحصائيات المبيعات والتفاعل ستتوفر في الإصدار v0.4.',
+            'شاشة التقارير وإحصائيات المبيعات غير متاحة في هذا الإصدار وستتوفر قريبًا.',
         }),
     },
     {
@@ -239,13 +233,14 @@ export function StoreDashboardPage() {
     ...(employeePermissions.has('manage_products')
       ? [ownerMenuItems[0]]
       : []),
-    ...(employeePermissions.has('manage_campaign_products')
+    ...(employeePermissions.has('manage_products') ||
+    employeePermissions.has('manage_campaign_products')
       ? [ownerMenuItems[1]]
       : []),
     ...(employeePermissions.has('view_analytics')
-      ? [ownerMenuItems[5]]
+      ? [ownerMenuItems[6]]
       : []),
-    ownerMenuItems[7],
+    ownerMenuItems[8],
   ];
 
   const menuItems = isOwner ? ownerMenuItems : employeeMenuItems;
@@ -256,14 +251,7 @@ export function StoreDashboardPage() {
 
       <main className="nataj-page-container nataj-store-dash-inner">
         <header className="nataj-dash-header">
-          <Link
-            to={store.is_active ? `/stores/${store.id}` : '/profile'}
-            className="nataj-round-back-btn"
-            aria-label="العودة"
-            title="العودة"
-          >
-            <ArrowBackIcon size={22} />
-          </Link>
+          <div className="nataj-dash-header-spacer" aria-hidden="true" />
 
           <div className="nataj-dash-title-center">
             <h1>لوحة تحكم المتجر</h1>
@@ -279,7 +267,14 @@ export function StoreDashboardPage() {
             </p>
           </div>
 
-          <div className="nataj-dash-header-spacer" aria-hidden="true" />
+          <Link
+            to={store.is_active ? `/stores/${store.id}` : '/profile'}
+            className="nataj-round-back-btn"
+            aria-label="العودة"
+            title="العودة"
+          >
+            <ChevronLeftIcon size={24} />
+          </Link>
         </header>
 
         {routeState?.successMessage ? (

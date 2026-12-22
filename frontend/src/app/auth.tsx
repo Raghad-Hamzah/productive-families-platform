@@ -7,6 +7,11 @@ import {
   logout as clearSessionTokens,
   type AuthMeProfile,
 } from '../services/authService';
+import { syncFavorites } from '../services/interactionsService';
+import {
+  clearGuestFavorites,
+  getGuestFavoriteIds,
+} from './favoritesStorage';
 import {
   AuthContext,
   type AuthContextValue,
@@ -32,17 +37,38 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setProfile(null);
   }, []);
 
-  const setSessionProfile = useCallback((nextProfile: AuthMeProfile) => {
-    setProfile(nextProfile);
-    setUser(nextProfile.sessionUser);
+  const syncGuestFavoritesIfPresent = useCallback(async () => {
+    const ids = getGuestFavoriteIds();
+    if (ids.length === 0 || !tokenStorage.getAccess()) {
+      return;
+    }
+    try {
+      await syncFavorites(ids);
+      clearGuestFavorites();
+      await queryClient.invalidateQueries({
+        queryKey: ['interactions', 'favorites'],
+      });
+    } catch {
+      // Keep local ids if offline so a later session can retry
+    }
   }, []);
+
+  const setSessionProfile = useCallback(
+    (nextProfile: AuthMeProfile) => {
+      setProfile(nextProfile);
+      setUser(nextProfile.sessionUser);
+      void syncGuestFavoritesIfPresent();
+    },
+    [syncGuestFavoritesIfPresent],
+  );
 
   const signIn = useCallback(
     (nextUser: SessionUser, nextProfile: AuthMeProfile | null = null) => {
       setUser(nextUser);
       setProfile(nextProfile);
+      void syncGuestFavoritesIfPresent();
     },
-    [],
+    [syncGuestFavoritesIfPresent],
   );
 
   const refreshSession = useCallback(async () => {
@@ -96,6 +122,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
         setProfile(me);
         setUser(me.sessionUser);
+        void syncGuestFavoritesIfPresent();
       })
       .catch(() => {
         if (!isMounted) {
@@ -114,7 +141,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [syncGuestFavoritesIfPresent]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

@@ -1,21 +1,30 @@
-﻿import { Link, Outlet, useSearchParams } from 'react-router-dom';
+﻿import {
+  Link,
+  Outlet,
+  useLocation,
+  useSearchParams,
+} from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
   BarChartIcon,
   ClipboardOrdersIcon,
+  FlagIcon,
   GroupIcon,
   HomeIcon,
   LogoutIcon,
+  MegaphoneIcon,
   NatajBrandMark,
   SettingsIcon,
   ShieldCheckIcon,
   StoreIcon,
+  TagIcon,
   UserIcon,
 } from '../components/AppIcons';
 import '../pages/storeManagement.css';
 
 export function AdminLayout() {
   const { user, signOut } = useAuth();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
 
   const isSuperuser = Boolean(user?.isSuperuser);
@@ -23,10 +32,29 @@ export function AdminLayout() {
   const canManageStores = isSuperuser || permissions.includes('manage_stores');
   const canManageDocs =
     isSuperuser || permissions.includes('manage_verification_documents');
+  const canManageProducts =
+    isSuperuser || permissions.includes('manage_products');
+  const canManageReports =
+    isSuperuser || permissions.includes('manage_reports');
+  const canManageCampaigns =
+    isSuperuser || permissions.includes('manage_campaigns');
 
-  const rawTab = searchParams.get('tab') ?? '';
+  const rawTab = location.pathname.startsWith('/admin/campaigns')
+    ? 'campaigns'
+    : (searchParams.get('tab') ?? '');
   const activeTab =
-    rawTab || (canManageStores ? 'stores' : canManageDocs ? 'documents' : 'stores');
+    rawTab ||
+    (canManageStores
+      ? 'stores'
+      : canManageDocs
+        ? 'documents'
+        : canManageProducts
+          ? 'categories'
+          : canManageReports
+            ? 'reports'
+            : canManageCampaigns
+              ? 'campaigns'
+              : 'stores');
 
   return (
     <div className="nataj-admin-shell">
@@ -76,6 +104,48 @@ export function AdminLayout() {
               </Link>
             ) : null}
 
+            {canManageProducts ? (
+              <Link
+                to="/admin?tab=categories"
+                role="tab"
+                aria-selected={activeTab === 'categories'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'categories' ? ' active' : ''
+                }`}
+              >
+                <TagIcon size={20} />
+                <span>إدارة التصنيفات</span>
+              </Link>
+            ) : null}
+
+            {canManageReports ? (
+              <Link
+                to="/admin?tab=reports"
+                role="tab"
+                aria-selected={activeTab === 'reports'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'reports' ? ' active' : ''
+                }`}
+              >
+                <FlagIcon size={20} />
+                <span>إدارة البلاغات</span>
+              </Link>
+            ) : null}
+
+            {canManageCampaigns ? (
+              <Link
+                to="/admin?tab=campaigns"
+                role="tab"
+                aria-selected={activeTab === 'campaigns'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'campaigns' ? ' active' : ''
+                }`}
+              >
+                <MegaphoneIcon size={20} />
+                <span>إدارة الحملات الموسمية</span>
+              </Link>
+            ) : null}
+
             {isSuperuser ? (
               <>
                 <Link
@@ -106,7 +176,7 @@ export function AdminLayout() {
 
             <span
               className="nataj-admin-side-link disabled"
-              title="سيتوفر في الإصدارات القادمة v0.3–v0.5"
+              title="سيتوفر في الإصدارات القادمة"
             >
               <BarChartIcon size={20} />
               <span>التقارير والإحصائيات</span>

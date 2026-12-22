@@ -18,6 +18,8 @@ export const DOC_TYPE_LABELS: Record<VerificationDocumentType, string> = {
   identity: 'بطاقة الهوية الوطنية',
   license: 'رخصة / تصريح مزاولة النشاط',
   other: 'وثيقة تحقق أخرى',
+  social_link: 'رابط حساب تواصل اجتماعي',
+  text_note: 'مذكرة / تعريف نصي',
 };
 
 export const DOC_STATUS_LABELS: Record<VerificationDocumentStatus, string> = {

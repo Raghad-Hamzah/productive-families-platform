@@ -6,6 +6,7 @@ import {
   CartIcon,
   ClipboardOrdersIcon,
   DiscoverGridIcon,
+  HeartIcon,
   HomeIcon,
   NatajBrandMark,
   StoreIcon,
@@ -20,33 +21,36 @@ import { LoginPage } from '../pages/LoginPage';
 import '../pages/homeDesign.css';
 
 export function PublicLayout() {
-  const { user, isAuthenticated, signOut } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const location = useLocation();
   const [guestDismissed, setGuestDismissed] = useState<boolean>(() =>
     isGuestAuthDismissed(),
   );
+  const [guestAccountLoginOpen, setGuestAccountLoginOpen] = useState(false);
 
   const isHome = location.pathname === '/';
+  const isWideSubpage =
+    location.pathname.startsWith('/products') ||
+    location.pathname.startsWith('/offers') ||
+    location.pathname.startsWith('/favorites') ||
+    location.pathname.startsWith('/campaign');
   const isMerchant = Boolean(user && user.ownedStoreIds.length > 0);
-  const hasStoreAccess = Boolean(
-    user && (user.ownedStoreIds.length > 0 || user.employeeStores.length > 0),
-  );
-  const hasAdminAccess = Boolean(
-    user && (user.isSuperuser || user.adminPermissions.length > 0),
-  );
-  const adminTargetPath = user?.adminTwoFactorVerified
-    ? '/admin'
-    : '/admin/2fa';
+  const isStoresSection =
+    location.pathname.startsWith('/stores') ||
+    location.pathname.startsWith('/my-stores');
 
   const showGuestEntryGate =
     isHome &&
     !isAuthenticated &&
     !guestDismissed &&
     import.meta.env.MODE !== 'test';
+  const showLoginOverlay =
+    !isAuthenticated && (showGuestEntryGate || guestAccountLoginOpen);
 
   function handleDismissGuestGate() {
     markGuestAuthDismissed();
     setGuestDismissed(true);
+    setGuestAccountLoginOpen(false);
   }
 
   return (
@@ -80,75 +84,74 @@ export function PublicLayout() {
                 )}
               </NavLink>
 
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="nataj-nav-link nataj-nav-disabled"
-                title="سيتوفر في v0.3"
+              <NavLink
+                to="/products"
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
               >
                 <DiscoverGridIcon size={18} />
                 <span>اكتشف</span>
-              </button>
+              </NavLink>
 
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                className="nataj-nav-link nataj-nav-disabled"
-                title="سيتوفر في v0.4"
+              <NavLink
+                to="/offers"
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
               >
                 <TagIcon size={18} />
                 <span>العروض</span>
-              </button>
+              </NavLink>
 
               <NavLink
                 to="/stores"
                 className={({ isActive }) =>
-                  `nataj-nav-link${isActive ? ' active' : ''}`
+                  `nataj-nav-link${isActive || isStoresSection ? ' active' : ''}`
                 }
               >
                 <StoreIcon size={18} />
                 <span>المتاجر</span>
               </NavLink>
 
-              <NavLink
-                to={isAuthenticated ? '/profile' : '/login'}
-                className={({ isActive }) =>
-                  `nataj-nav-link${isActive ? ' active' : ''}`
-                }
-              >
-                <UserIcon size={18} />
-                <span>حسابي</span>
-              </NavLink>
-
-              {isAuthenticated && hasStoreAccess ? (
+              {isAuthenticated ? (
                 <NavLink
-                  to="/store"
+                  to="/profile"
                   className={({ isActive }) =>
                     `nataj-nav-link${isActive ? ' active' : ''}`
                   }
                 >
-                  <span>لوحة المتجر</span>
+                  <UserIcon size={18} />
+                  <span>حسابي</span>
                 </NavLink>
-              ) : null}
-
-              {isAuthenticated && hasAdminAccess ? (
-                <NavLink
-                  to={adminTargetPath}
-                  className={({ isActive }) =>
-                    `nataj-nav-link${isActive ? ' active' : ''}`
-                  }
+              ) : (
+                <button
+                  type="button"
+                  className={`nataj-nav-link${guestAccountLoginOpen ? ' active' : ''}`}
+                  onClick={() => setGuestAccountLoginOpen(true)}
                 >
-                  <span>لوحة الإدارة</span>
-                </NavLink>
-              ) : null}
+                  <UserIcon size={18} />
+                  <span>حسابي</span>
+                </button>
+              )}
             </nav>
           </div>
 
           <div className="nataj-header-left">
+            <NavLink
+              to="/favorites"
+              className={({ isActive }) =>
+                `nataj-icon-action${isActive ? ' is-active-fav' : ''}`
+              }
+              title="المفضلة"
+              aria-label="المفضلة"
+            >
+              <HeartIcon size={23} />
+            </NavLink>
+
             {isAuthenticated ? (
               <>
+                <span className="nataj-header-divider" aria-hidden="true" />
                 {isMerchant ? (
                   <>
                     <button
@@ -156,7 +159,7 @@ export function PublicLayout() {
                       disabled
                       aria-disabled="true"
                       className="nataj-icon-action"
-                      title="الطلبات — ستتوفر في v0.5"
+                      title="الطلبات — ستتوفر لاحقًا"
                       aria-label="الطلبات"
                     >
                       <ClipboardOrdersIcon size={22} />
@@ -188,14 +191,6 @@ export function PublicLayout() {
                 >
                   <CartIcon size={24} />
                 </button>
-
-                <button
-                  type="button"
-                  className="nav-button nataj-logout-btn"
-                  onClick={signOut}
-                >
-                  خروج
-                </button>
               </>
             ) : null}
           </div>
@@ -203,12 +198,18 @@ export function PublicLayout() {
       </header>
 
       <main
-        className={`app-content${isHome ? ' home-app-content' : ' nataj-page-content'}${showGuestEntryGate ? ' is-blurred-under-modal' : ''}`}
+        className={`app-content${
+          isHome
+            ? ' home-app-content'
+            : isWideSubpage
+              ? ' nataj-page-content is-wide-subpage'
+              : ' nataj-page-content'
+        }${showLoginOverlay ? ' is-blurred-under-modal' : ''}`}
       >
         <Outlet />
       </main>
 
-      {showGuestEntryGate ? (
+      {showLoginOverlay ? (
         <LoginPage isGateOverlay onDismissGate={handleDismissGuestGate} />
       ) : null}
     </div>

@@ -2,15 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import { ActionConfirmModal } from '../components/ActionConfirmModal';
+import { AdminDateFilterPopover } from '../components/AdminDateFilterPopover';
+import { matchesDateRangeFilter } from '../utils/dateFilters';
 import {
   AddCircleIcon,
-  CalendarIcon,
   ChevronLeftIcon,
   ClipboardOrdersIcon,
   ClockIcon,
   CloseIcon,
   EyeIcon,
+  FlagIcon,
   GroupIcon,
+  MegaphoneIcon,
   PencilIcon,
   SearchIcon,
   ShieldCheckIcon,
@@ -20,6 +24,8 @@ import {
   TrashIcon,
   UserIcon,
 } from '../components/AppIcons';
+import { AdminCampaignsSection } from './AdminCampaignsSection';
+import { AdminReportsSection } from './AdminReportsSection';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
@@ -29,6 +35,13 @@ import {
   documentReviewDecisionSchema,
   grantSupervisorPermissionSchema,
 } from '../schemas/adminSchemas';
+import { categoryFormSchema } from '../schemas/catalogSchemas';
+import {
+  createCategory,
+  listCategories,
+  updateCategory,
+} from '../services/catalogService';
+import type { Category } from '../types/catalog';
 import {
   grantSupervisorPermission,
   listAdminStores,
@@ -59,7 +72,14 @@ import {
 import { STORE_STATUS_LABELS } from './storeLabels';
 import './storeManagement.css';
 
-type AdminTab = 'stores' | 'documents' | 'supervisors' | 'audit';
+type AdminTab =
+  | 'stores'
+  | 'documents'
+  | 'categories'
+  | 'reports'
+  | 'campaigns'
+  | 'supervisors'
+  | 'audit';
 
 type DocumentPreviewState = {
   docId: number;
@@ -95,6 +115,8 @@ const ADMIN_DOC_TYPE_LABELS: Record<VerificationDocumentType, string> = {
   identity: 'هوية وطنية',
   license: 'رخصة / تصريح',
   other: 'وثيقة أخرى',
+  social_link: 'رابط حساب تواصل',
+  text_note: 'مذكرة نصية',
 };
 
 const ADMIN_DOC_STATUS_LABELS: Record<VerificationDocumentStatus, string> = {
@@ -102,6 +124,47 @@ const ADMIN_DOC_STATUS_LABELS: Record<VerificationDocumentStatus, string> = {
   approved: 'مقبولة',
   rejected: 'مرفوضة',
 };
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  admin_2fa_verified: 'تفعيل/التحقق من المصادقة الثنائية',
+  admin_2fa_failed: 'محاولة فاشلة للمصادقة الثنائية',
+  store_reviewed: 'مراجعة المتجر',
+  store_approved: 'اعتماد المتجر',
+  store_rejected: 'رفض المتجر',
+  store_suspended: 'إيقاف المتجر',
+  document_reviewed: 'مراجعة وثيقة تحقق',
+  verification_document_reviewed: 'مراجعة وثيقة تحقق',
+  permission_granted: 'منح صلاحية مشرف',
+  permission_updated: 'تحديث صلاحية مشرف',
+  permission_revoked: 'تعطيل صلاحية مشرف',
+  category_created: 'إضافة تصنيف',
+  category_updated: 'تعديل تصنيف',
+  report_reviewed: 'مراجعة بلاغ',
+  campaign_created: 'إنشاء حملة موسمية',
+  campaign_updated: 'تعديل حملة موسمية',
+  comment_deleted: 'حذف تعليق',
+  product_archived: 'أرشفة منتج',
+};
+
+const AUDIT_TARGET_LABELS: Record<string, string> = {
+  store: 'متجر',
+  verification_document: 'وثيقة تحقق',
+  user: 'مستخدم',
+  admin_permission: 'صلاحية مشرف',
+  category: 'تصنيف',
+  product: 'منتج',
+  comment: 'تعليق',
+  report: 'بلاغ',
+  campaign: 'حملة موسمية',
+};
+
+function translateAuditAction(action: string): string {
+  return AUDIT_ACTION_LABELS[action] ?? action.replace(/_/g, ' ');
+}
+
+function translateAuditTarget(targetType: string): string {
+  return AUDIT_TARGET_LABELS[targetType] ?? targetType.replace(/_/g, ' ');
+}
 
 function StoreReviewModal({
   store,
@@ -373,17 +436,34 @@ function DocumentReviewModal({
         ) : null}
 
         <div>
-          <button
-            type="button"
-            className="nataj-tune-btn"
-            disabled={isPreviewLoading}
-            onClick={() => void onPreview(doc)}
-          >
-            <EyeIcon size={17} />
-            <span>
-              {isPreviewLoading ? 'جاري التحميل الآمن...' : 'معاينة الملف المحمي'}
-            </span>
-          </button>
+          {doc.external_url ? (
+            <div className="form-banner-info" role="note" style={{ marginBottom: '0.65rem' }}>
+              <strong>الرابط المرفق:</strong>{' '}
+              <a href={doc.external_url} target="_blank" rel="noreferrer" dir="ltr">
+                {doc.external_url}
+              </a>
+            </div>
+          ) : null}
+
+          {doc.note ? (
+            <div className="form-banner-info" role="note" style={{ marginBottom: '0.65rem' }}>
+              <strong>النص التوضيحي:</strong> {doc.note}
+            </div>
+          ) : null}
+
+          {doc.file ? (
+            <button
+              type="button"
+              className="nataj-tune-btn"
+              disabled={isPreviewLoading}
+              onClick={() => void onPreview(doc)}
+            >
+              <EyeIcon size={17} />
+              <span>
+                {isPreviewLoading ? 'جاري التحميل الآمن...' : 'معاينة الملف المحمي'}
+              </span>
+            </button>
+          ) : null}
         </div>
 
         {previewError ? (
@@ -472,6 +552,255 @@ function DocumentReviewModal({
   );
 }
 
+type StoreDocGroup = {
+  storeId: number;
+  storeName: string;
+  latestCreatedAt: string;
+  docs: VerificationDocumentItem[];
+};
+
+function GroupedDocumentsReviewModal({
+  group,
+  previewLoadingId,
+  preview,
+  previewError,
+  onClearPreview,
+  onPreview,
+  onReviewedDoc,
+  onClose,
+}: {
+  group: StoreDocGroup;
+  previewLoadingId: number | null;
+  preview: DocumentPreviewState | null;
+  previewError: string | null;
+  onClearPreview: () => void;
+  onPreview: (doc: VerificationDocumentItem) => Promise<void>;
+  onReviewedDoc: (docId: number) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [notesByDocId, setNotesByDocId] = useState<Record<number, string>>({});
+  const [errorsByDocId, setErrorsByDocId] = useState<Record<number, string>>({});
+  const [pendingDocId, setPendingDocId] = useState<number | null>(null);
+
+  const reviewMutation = useMutation({
+    mutationFn: ({
+      docId,
+      status,
+      review_note,
+    }: {
+      docId: number;
+      status: 'approved' | 'rejected';
+      review_note?: string;
+    }) => reviewAdminVerificationDocument(docId, { status, review_note }),
+  });
+
+  async function submitDocDecision(
+    docItem: VerificationDocumentItem,
+    status: 'approved' | 'rejected',
+  ) {
+    const note = notesByDocId[docItem.id] ?? '';
+    const parsed = documentReviewDecisionSchema.safeParse({
+      status,
+      review_note: note,
+    });
+    if (!parsed.success) {
+      const fields = mapZodErrorToFieldErrors(parsed.error);
+      setErrorsByDocId((prev) => ({
+        ...prev,
+        [docItem.id]: fields.review_note ?? 'يرجى كتابة سبب الرفض.',
+      }));
+      return;
+    }
+
+    setErrorsByDocId((prev) => ({ ...prev, [docItem.id]: '' }));
+    setPendingDocId(docItem.id);
+    try {
+      await reviewMutation.mutateAsync({
+        docId: docItem.id,
+        status: parsed.data.status,
+        review_note: parsed.data.review_note,
+      });
+      await onReviewedDoc(docItem.id);
+    } catch (error) {
+      setErrorsByDocId((prev) => ({
+        ...prev,
+        [docItem.id]: extractSubmissionError(
+          error,
+          'تعذر مراجعة هذه الوثيقة.',
+        ).message,
+      }));
+    } finally {
+      setPendingDocId(null);
+    }
+  }
+
+  return (
+    <div
+      className="nataj-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="grouped-docs-modal-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div className="nataj-modal-card nataj-emp-modal" style={{ maxWidth: '720px', maxHeight: '90vh', overflowY: 'auto' }}>
+        <div className="nataj-emp-modal-head">
+          <div className="nataj-confirm-dialog-title-wrap">
+            <span className="nataj-confirm-icon-badge">
+              <ShieldCheckIcon size={22} />
+            </span>
+            <div>
+              <h3 id="grouped-docs-modal-title" className="nataj-confirm-dialog-title">
+                وثائق التوثيق — {group.storeName}
+              </h3>
+              <p className="muted-line">{group.docs.length} وثائق مرفوعة للمتجر</p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="nataj-modal-close-btn"
+            aria-label="إغلاق"
+            onClick={onClose}
+          >
+            <CloseIcon size={20} />
+          </button>
+        </div>
+
+        {previewError ? (
+          <div className="form-banner-error" role="alert">
+            {previewError}
+          </div>
+        ) : null}
+
+        <div style={{ display: 'grid', gap: '1rem', marginTop: '0.75rem' }}>
+          {group.docs.map((doc) => (
+            <div
+              key={doc.id}
+              style={{
+                border: '1px solid #e2dccf',
+                borderRadius: '14px',
+                padding: '0.9rem 1rem',
+                background: '#fcfaf5',
+                display: 'grid',
+                gap: '0.65rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <strong>
+                  {ADMIN_DOC_TYPE_LABELS[doc.document_type]} (#{doc.id})
+                </strong>
+                <span className={`status-badge ${doc.status}`}>
+                  {ADMIN_DOC_STATUS_LABELS[doc.status]}
+                </span>
+              </div>
+
+              {doc.external_url ? (
+                <a href={doc.external_url} target="_blank" rel="noreferrer" dir="ltr">
+                  {doc.external_url}
+                </a>
+              ) : null}
+
+              {doc.note ? <p style={{ margin: 0 }}>{doc.note}</p> : null}
+
+              {doc.file ? (
+                <div>
+                  <button
+                    type="button"
+                    className="nataj-tune-btn"
+                    disabled={previewLoadingId === doc.id}
+                    onClick={() => void onPreview(doc)}
+                  >
+                    <EyeIcon size={17} />
+                    <span>
+                      {previewLoadingId === doc.id
+                        ? 'جاري التحميل الآمن...'
+                        : 'معاينة الملف المحمي'}
+                    </span>
+                  </button>
+                </div>
+              ) : null}
+
+              {preview && preview.docId === doc.id ? (
+                <div className="doc-preview-box">
+                  <div className="employee-row-header">
+                    <strong>معاينة الوثيقة #{preview.docId}</strong>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={onClearPreview}
+                    >
+                      إغلاق المعاينة
+                    </button>
+                  </div>
+                  {preview.mimeType.startsWith('image/') ? (
+                    <img
+                      src={preview.url}
+                      alt={`وثيقة ${preview.docId}`}
+                      style={{ maxWidth: '100%', maxHeight: '260px', borderRadius: '0.75rem', objectFit: 'contain' }}
+                    />
+                  ) : (
+                    <a
+                      href={preview.url}
+                      download={`verification-document-${preview.docId}`}
+                      className="btn-primary"
+                    >
+                      فتح / تحميل الملف المحمي
+                    </a>
+                  )}
+                </div>
+              ) : null}
+
+              <input
+                type="text"
+                className="nataj-pill-input"
+                aria-label={`ملاحظة المراجعة للوثيقة ${doc.id}`}
+                placeholder="ملاحظة المراجعة (إجبارية عند الرفض)..."
+                value={notesByDocId[doc.id] ?? ''}
+                disabled={pendingDocId === doc.id}
+                onChange={(event) =>
+                  setNotesByDocId((prev) => ({
+                    ...prev,
+                    [doc.id]: event.target.value,
+                  }))
+                }
+              />
+
+              {errorsByDocId[doc.id] ? (
+                <span className="field-error" role="alert">
+                  {errorsByDocId[doc.id]}
+                </span>
+              ) : null}
+
+              <div className="nataj-confirm-dialog-actions">
+                <button
+                  type="button"
+                  className="nataj-confirm-btn-primary"
+                  disabled={pendingDocId === doc.id}
+                  onClick={() => void submitDocDecision(doc, 'approved')}
+                >
+                  اعتماد الوثيقة
+                </button>
+                <button
+                  type="button"
+                  className="nataj-confirm-btn-danger"
+                  disabled={pendingDocId === doc.id}
+                  onClick={() => void submitDocDecision(doc, 'rejected')}
+                >
+                  رفض الوثيقة
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AdminDashboardPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -483,10 +812,19 @@ export function AdminDashboardPage() {
   const canManageStores = isSuperuser || permissions.includes('manage_stores');
   const canManageDocs =
     isSuperuser || permissions.includes('manage_verification_documents');
+  const canManageProducts =
+    isSuperuser || permissions.includes('manage_products');
+  const canManageReports =
+    isSuperuser || permissions.includes('manage_reports');
+  const canManageCampaigns =
+    isSuperuser || permissions.includes('manage_campaigns');
 
   const availableTabs: AdminTab[] = [
     ...(canManageStores ? (['stores'] as const) : []),
     ...(canManageDocs ? (['documents'] as const) : []),
+    ...(canManageProducts ? (['categories'] as const) : []),
+    ...(canManageReports ? (['reports'] as const) : []),
+    ...(canManageCampaigns ? (['campaigns'] as const) : []),
     ...(isSuperuser ? (['supervisors', 'audit'] as const) : []),
   ];
 
@@ -499,34 +837,47 @@ export function AdminDashboardPage() {
   const [storeStatusFilter, setStoreStatusFilter] = useState<StoreStatus | ''>(
     'pending',
   );
-  const [dateRangeFilter, setDateRangeFilter] = useState<'all' | '7d' | '30d'>(
-    'all',
-  );
-  const [referenceNow, setReferenceNow] = useState(() => Date.now());
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [storeSearch, setStoreSearch] = useState('');
   const [docStatusFilter, setDocStatusFilter] = useState<
     VerificationDocumentStatus | ''
   >('pending');
   const [docSearch, setDocSearch] = useState('');
   const [supervisorSearch, setSupervisorSearch] = useState('');
+  const [supervisorFromDate, setSupervisorFromDate] = useState('');
+  const [supervisorToDate, setSupervisorToDate] = useState('');
   const [supervisorStateFilter, setSupervisorStateFilter] = useState<
     'all' | 'active' | 'inactive'
   >('all');
   const [supervisorPermFilter, setSupervisorPermFilter] = useState<
     AdminPermissionCode | ''
   >('');
+  const [auditFromDate, setAuditFromDate] = useState('');
+  const [auditToDate, setAuditToDate] = useState('');
 
   const [reviewingStore, setReviewingStore] = useState<StoreDetails | null>(null);
   const [reviewingDoc, setReviewingDoc] =
     useState<VerificationDocumentItem | null>(null);
+  const [reviewingDocGroup, setReviewingDocGroup] =
+    useState<StoreDocGroup | null>(null);
+  const [confirmTogglePermission, setConfirmTogglePermission] =
+    useState<SupervisorPermissionItem | null>(null);
+  const [confirmToggleCategory, setConfirmToggleCategory] =
+    useState<Category | null>(null);
   const [supervisorModal, setSupervisorModal] = useState<
     | { mode: 'add' }
     | { mode: 'edit'; supervisor: SupervisorPermissionItem }
     | null
   >(null);
-  const [adminActionBanner, setAdminActionBanner] = useState<string | null>(
-    null,
-  );
+  const [actionBannerState, setActionBannerState] = useState<{
+    tab: AdminTab;
+    message: string;
+  } | null>(null);
+  const adminActionBanner =
+    actionBannerState?.tab === activeTab ? actionBannerState.message : null;
+  const setAdminActionBanner = (message: string | null) =>
+    setActionBannerState(message ? { tab: activeTab, message } : null);
 
   const [preview, setPreview] = useState<DocumentPreviewState | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -536,8 +887,37 @@ export function AdminDashboardPage() {
   const [supervisorCode, setSupervisorCode] =
     useState<AdminPermissionCode>('manage_stores');
   const [permFieldErrors, setPermFieldErrors] = useState<FieldErrorMap>({});
-  const [permError, setPermError] = useState<string | null>(null);
-  const [permSuccess, setPermSuccess] = useState<string | null>(null);
+  const [permErrorState, setPermErrorState] = useState<{
+    tab: AdminTab;
+    message: string;
+  } | null>(null);
+  const [permSuccessState, setPermSuccessState] = useState<{
+    tab: AdminTab;
+    message: string;
+  } | null>(null);
+  const permError =
+    permErrorState?.tab === activeTab ? permErrorState.message : null;
+  const permSuccess =
+    permSuccessState?.tab === activeTab ? permSuccessState.message : null;
+  const setPermError = (message: string | null) =>
+    setPermErrorState(message ? { tab: activeTab, message } : null);
+  const setPermSuccess = (message: string | null) =>
+    setPermSuccessState(message ? { tab: activeTab, message } : null);
+
+  const [catSearch, setCatSearch] = useState('');
+  const [catStatusFilter, setCatStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [catFromDate, setCatFromDate] = useState('');
+  const [catToDate, setCatToDate] = useState('');
+  const [categoryModal, setCategoryModal] = useState<
+    | { mode: 'add' }
+    | { mode: 'edit'; category: Category }
+    | null
+  >(null);
+  const [catName, setCatName] = useState('');
+  const [catDesc, setCatDesc] = useState('');
+  const [catActive, setCatActive] = useState(true);
+  const [catFieldErrors, setCatFieldErrors] = useState<FieldErrorMap>({});
+  const [catError, setCatError] = useState<string | null>(null);
 
   const allStoresSummaryQuery = useQuery({
     queryKey: ['admin', 'stores', 'summary-all'],
@@ -573,6 +953,34 @@ export function AdminDashboardPage() {
     queryKey: ['admin', 'audit-logs'],
     queryFn: listAuditLogs,
     enabled: Boolean(user && isSuperuser && activeTab === 'audit'),
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ['admin', 'categories'],
+    queryFn: () => listCategories(),
+    enabled: Boolean(user && canManageProducts && activeTab === 'categories'),
+  });
+
+  const saveCategoryMutation = useMutation({
+    mutationFn: async () => {
+      if (categoryModal?.mode === 'edit') {
+        return updateCategory(categoryModal.category.id, {
+          name: catName.trim(),
+          description: catDesc.trim(),
+          is_active: catActive,
+        });
+      }
+      return createCategory({
+        name: catName.trim(),
+        description: catDesc.trim(),
+        is_active: catActive,
+      });
+    },
+  });
+
+  const toggleCategoryMutation = useMutation({
+    mutationFn: ({ id, nextActive }: { id: number; nextActive: boolean }) =>
+      updateCategory(id, { is_active: nextActive }),
   });
 
   const grantMutation = useMutation({
@@ -689,13 +1097,8 @@ export function AdminDashboardPage() {
     }
   }
 
-  const matchesDateRange = (createdAt?: string) => {
-    if (dateRangeFilter === 'all' || !createdAt) return true;
-    const createdMs = Date.parse(createdAt);
-    if (Number.isNaN(createdMs)) return true;
-    const days = dateRangeFilter === '7d' ? 7 : 30;
-    return referenceNow - createdMs <= days * 24 * 60 * 60 * 1000;
-  };
+  const matchesDateRange = (createdAt?: string) =>
+    matchesDateRangeFilter(createdAt, dateFrom, dateTo);
 
   const storesList = storesQuery.data ?? [];
   const filteredStores = storesList.filter((store) => {
@@ -715,6 +1118,25 @@ export function AdminDashboardPage() {
       .includes(q);
   });
 
+  const docGroupsMap = new Map<number, StoreDocGroup>();
+  for (const doc of filteredDocs) {
+    const existing = docGroupsMap.get(doc.store_id);
+    if (!existing) {
+      docGroupsMap.set(doc.store_id, {
+        storeId: doc.store_id,
+        storeName: doc.store_name ?? `متجر #${doc.store_id}`,
+        latestCreatedAt: doc.created_at,
+        docs: [doc],
+      });
+    } else {
+      existing.docs.push(doc);
+      if (doc.created_at > existing.latestCreatedAt) {
+        existing.latestCreatedAt = doc.created_at;
+      }
+    }
+  }
+  const groupedDocsList = Array.from(docGroupsMap.values());
+
   const allStoresForSummary = allStoresSummaryQuery.data ?? storesList;
   const allDocsForSummary = allDocsSummaryQuery.data ?? docsList;
 
@@ -724,14 +1146,26 @@ export function AdminDashboardPage() {
   const approvedStoresCount = allStoresForSummary.filter(
     (s) => s.status === 'approved',
   ).length;
+  const rejectedStoresCount = allStoresForSummary.filter(
+    (s) => s.status === 'rejected' || s.status === 'suspended',
+  ).length;
   const pendingDocsCount = allDocsForSummary.filter(
     (d) => d.status === 'pending',
+  ).length;
+  const approvedDocsCount = allDocsForSummary.filter(
+    (d) => d.status === 'approved',
+  ).length;
+  const rejectedDocsCount = allDocsForSummary.filter(
+    (d) => d.status === 'rejected',
   ).length;
 
   const filteredPermissions = (permissionsQuery.data ?? []).filter((perm) => {
     if (supervisorStateFilter === 'active' && !perm.is_active) return false;
     if (supervisorStateFilter === 'inactive' && perm.is_active) return false;
     if (supervisorPermFilter && perm.permission_code !== supervisorPermFilter) {
+      return false;
+    }
+    if (!matchesDateRangeFilter(perm.created_at, supervisorFromDate, supervisorToDate)) {
       return false;
     }
     const q = supervisorSearch.trim().toLowerCase();
@@ -741,6 +1175,10 @@ export function AdminDashboardPage() {
       .toLowerCase()
       .includes(q);
   });
+
+  const filteredAuditLogs = (auditLogsQuery.data ?? []).filter((log) =>
+    matchesDateRangeFilter(log.created_at, auditFromDate, auditToDate),
+  );
 
   const formatDateCell = (iso?: string | null) =>
     iso ? iso.slice(0, 10).replace(/-/g, '/') : '—';
@@ -787,6 +1225,48 @@ export function AdminDashboardPage() {
             <h1>سجل التدقيق الأمني</h1>
           </div>
         </header>
+      ) : activeTab === 'reports' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <FlagIcon size={30} />
+            </span>
+            <div>
+              <h1>إدارة البلاغات</h1>
+              <p className="nataj-admin-heading-sub">
+                متابعة ومعالجة بلاغات المستخدمين والمتاجر
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'campaigns' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <MegaphoneIcon size={30} />
+            </span>
+            <div>
+              <h1>إدارة الحملات الموسمية</h1>
+              <p className="nataj-admin-heading-sub is-dark">
+                عرض وإدارة الحملات الموسمية (حملة واحدة نشطة فقط في كل وقت)
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'categories' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <TagIcon size={30} />
+            </span>
+            <div>
+              <h1>إدارة التصنيفات</h1>
+              <p className="nataj-admin-heading-sub">
+                إضافة وتعديل وتنظيم تصنيفات المنتجات في المنصة
+              </p>
+            </div>
+          </div>
+        </header>
       ) : (
         <header className="nataj-admin-stitch-heading centered">
           <div className="nataj-admin-heading-main">
@@ -814,8 +1294,8 @@ export function AdminDashboardPage() {
       {availableTabs.length === 0 ? (
         <section className="dashboard-card">
           <EmptyState
-            title="صلاحياتك جاهزة للإصدارات القادمة"
-            description="صلاحياتك الحالية مخصصة لوحدات المنتجات والتعليقات والبلاغات أو الاشتراكات القادمة في v0.3–v0.5."
+            title="صلاحياتك جاهزة"
+            description="صلاحياتك الحالية مخصصة للوحدات المصرح لك بها في لوحة الإدارة."
           />
         </section>
       ) : null}
@@ -826,74 +1306,97 @@ export function AdminDashboardPage() {
         </div>
       ) : null}
 
-      {(activeTab === 'stores' || activeTab === 'documents') &&
-      (canManageStores || canManageDocs) ? (
+      {activeTab === 'stores' && canManageStores ? (
         <section aria-label="ملخص الحالة الحية" className="nataj-admin-kpi-grid">
-          {canManageStores ? (
-            <>
-              <article className="nataj-kpi-card nataj-kpi-sage">
-                <span className="nataj-kpi-corner-icon">
-                  <StoreApprovedIcon size={28} />
-                </span>
-                <div className="nataj-kpi-text">
-                  <strong>
-                    {allStoresSummaryQuery.isPending ? '—' : approvedStoresCount}
-                  </strong>
-                  <span>متجر معتمد</span>
-                </div>
-              </article>
+          <article className="nataj-kpi-card nataj-kpi-sage">
+            <span className="nataj-kpi-corner-icon">
+              <StoreApprovedIcon size={28} />
+            </span>
+            <div className="nataj-kpi-text">
+              <strong>
+                {allStoresSummaryQuery.isPending ? '—' : approvedStoresCount}
+              </strong>
+              <span>متجر معتمد</span>
+            </div>
+          </article>
 
-              <article className="nataj-kpi-card nataj-kpi-beige">
-                <span className="nataj-kpi-corner-icon warm">
-                  <StoreIcon size={28} />
-                </span>
-                <div className="nataj-kpi-text">
-                  <strong>
-                    {allStoresSummaryQuery.isPending ? '—' : pendingStoresCount}
-                  </strong>
-                  <span>متجر قيد المراجعة</span>
-                </div>
-              </article>
-            </>
-          ) : null}
+          <article className="nataj-kpi-card nataj-kpi-beige">
+            <span className="nataj-kpi-corner-icon warm">
+              <StoreIcon size={28} />
+            </span>
+            <div className="nataj-kpi-text">
+              <strong>
+                {allStoresSummaryQuery.isPending ? '—' : pendingStoresCount}
+              </strong>
+              <span>متجر قيد المراجعة</span>
+            </div>
+          </article>
 
-          {canManageDocs ? (
-            <article className="nataj-kpi-card nataj-kpi-sage">
-              <span className="nataj-kpi-corner-icon">
-                <ClockIcon size={28} />
-              </span>
-              <div className="nataj-kpi-text">
-                <strong>
-                  {allDocsSummaryQuery.isPending ? '—' : pendingDocsCount}
-                </strong>
-                <span>وثيقة معلّقة</span>
-              </div>
-            </article>
-          ) : null}
+          <article className="nataj-kpi-card nataj-kpi-sage">
+            <span className="nataj-kpi-corner-icon">
+              <ClockIcon size={28} />
+            </span>
+            <div className="nataj-kpi-text">
+              <strong>
+                {allStoresSummaryQuery.isPending ? '—' : rejectedStoresCount}
+              </strong>
+              <span>متجر مرفوض / موقوف</span>
+            </div>
+          </article>
+        </section>
+      ) : activeTab === 'documents' && canManageDocs ? (
+        <section aria-label="ملخص وثائق التحقق" className="nataj-admin-kpi-grid">
+          <article className="nataj-kpi-card nataj-kpi-sage">
+            <span className="nataj-kpi-corner-icon">
+              <ShieldCheckIcon size={28} />
+            </span>
+            <div className="nataj-kpi-text">
+              <strong>
+                {allDocsSummaryQuery.isPending ? '—' : approvedDocsCount}
+              </strong>
+              <span>وثيقة مقبولة</span>
+            </div>
+          </article>
+
+          <article className="nataj-kpi-card nataj-kpi-beige">
+            <span className="nataj-kpi-corner-icon warm">
+              <ClockIcon size={28} />
+            </span>
+            <div className="nataj-kpi-text">
+              <strong>
+                {allDocsSummaryQuery.isPending ? '—' : pendingDocsCount}
+              </strong>
+              <span>وثيقة معلّقة</span>
+            </div>
+          </article>
+
+          <article className="nataj-kpi-card nataj-kpi-sage">
+            <span className="nataj-kpi-corner-icon">
+              <CloseIcon size={28} />
+            </span>
+            <div className="nataj-kpi-text">
+              <strong>
+                {allDocsSummaryQuery.isPending ? '—' : rejectedDocsCount}
+              </strong>
+              <span>وثيقة مرفوضة</span>
+            </div>
+          </article>
         </section>
       ) : null}
 
       {activeTab === 'stores' && canManageStores ? (
         <>
           <div className="nataj-admin-white-filters">
-            <div className="nataj-white-select-wrap">
-              <CalendarIcon size={18} />
-              <select
-                aria-label="من - إلى"
-                className="nataj-white-select-pill"
-                value={dateRangeFilter}
-                onChange={(event) => {
-                  setReferenceNow(Date.now());
-                  setDateRangeFilter(
-                    event.target.value as 'all' | '7d' | '30d',
-                  );
-                }}
-              >
-                <option value="all">من - إلى</option>
-                <option value="7d">آخر 7 أيام</option>
-                <option value="30d">آخر 30 يومًا</option>
-              </select>
-            </div>
+            <AdminDateFilterPopover
+              fromDate={dateFrom}
+              toDate={dateTo}
+              variant="white"
+              dialogLabel="تصفية المتاجر بالتاريخ"
+              onChange={(nextFrom, nextTo) => {
+                setDateFrom(nextFrom);
+                setDateTo(nextTo);
+              }}
+            />
 
             {canManageDocs ? (
               <div className="nataj-white-select-wrap">
@@ -1039,24 +1542,16 @@ export function AdminDashboardPage() {
       {activeTab === 'documents' && canManageDocs ? (
         <>
           <div className="nataj-admin-white-filters">
-            <div className="nataj-white-select-wrap">
-              <CalendarIcon size={18} />
-              <select
-                aria-label="من - إلى"
-                className="nataj-white-select-pill"
-                value={dateRangeFilter}
-                onChange={(event) => {
-                  setReferenceNow(Date.now());
-                  setDateRangeFilter(
-                    event.target.value as 'all' | '7d' | '30d',
-                  );
-                }}
-              >
-                <option value="all">من - إلى</option>
-                <option value="7d">آخر 7 أيام</option>
-                <option value="30d">آخر 30 يومًا</option>
-              </select>
-            </div>
+            <AdminDateFilterPopover
+              fromDate={dateFrom}
+              toDate={dateTo}
+              variant="white"
+              dialogLabel="تصفية الوثائق بالتاريخ"
+              onChange={(nextFrom, nextTo) => {
+                setDateFrom(nextFrom);
+                setDateTo(nextTo);
+              }}
+            />
 
             {canManageStores ? (
               <div className="nataj-white-select-wrap">
@@ -1132,42 +1627,96 @@ export function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredDocs.map((doc) => (
-                      <tr key={doc.id}>
-                        <td>
-                          <div className="nataj-emp-name-cell">
-                            <strong>
-                              {ADMIN_DOC_TYPE_LABELS[doc.document_type]} —{' '}
-                              {doc.store_name ?? `متجر #${doc.store_id}`}
-                            </strong>
-                            <span>وثيقة رقم #{doc.id}</span>
-                          </div>
-                        </td>
+                    {docStatusFilter === ''
+                      ? groupedDocsList.map((group) => {
+                          const pendingCount = group.docs.filter(
+                            (d) => d.status === 'pending',
+                          ).length;
+                          const allApproved = group.docs.every(
+                            (d) => d.status === 'approved',
+                          );
+                          return (
+                            <tr key={`store-doc-group-${group.storeId}`}>
+                              <td>
+                                <div className="nataj-emp-name-cell">
+                                  <strong>{group.storeName}</strong>
+                                  <span>{group.docs.length} وثائق مرفوعة</span>
+                                </div>
+                              </td>
 
-                        <td>{doc.store_name ?? `متجر #${doc.store_id}`}</td>
+                              <td>{group.storeName}</td>
 
-                        <td className="tabular-nums">
-                          {formatDateCell(doc.created_at)}
-                        </td>
+                              <td className="tabular-nums">
+                                {formatDateCell(group.latestCreatedAt)}
+                              </td>
 
-                        <td className="text-center">
-                          <span className={`status-badge ${doc.status}`}>
-                            {ADMIN_DOC_STATUS_LABELS[doc.status]}
-                          </span>
-                        </td>
+                              <td className="text-center">
+                                <span
+                                  className={`status-badge ${
+                                    pendingCount > 0
+                                      ? 'pending'
+                                      : allApproved
+                                        ? 'approved'
+                                        : 'rejected'
+                                  }`}
+                                >
+                                  {pendingCount > 0
+                                    ? `${pendingCount} قيد المراجعة`
+                                    : allApproved
+                                      ? 'مقبولة بالكامل'
+                                      : 'تحتاج متابعة'}
+                                </span>
+                              </td>
 
-                        <td className="text-center">
-                          <button
-                            type="button"
-                            className="nataj-review-pill-btn"
-                            onClick={() => setReviewingDoc(doc)}
-                          >
-                            <ChevronLeftIcon size={16} />
-                            <span>مراجعة</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                              <td className="text-center">
+                                <button
+                                  type="button"
+                                  className="nataj-review-pill-btn"
+                                  onClick={() => setReviewingDocGroup(group)}
+                                >
+                                  <ChevronLeftIcon size={16} />
+                                  <span>مراجعة</span>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      : filteredDocs.map((doc) => (
+                          <tr key={doc.id}>
+                            <td>
+                              <div className="nataj-emp-name-cell">
+                                <strong>
+                                  {ADMIN_DOC_TYPE_LABELS[doc.document_type]} —{' '}
+                                  {doc.store_name ?? `متجر #${doc.store_id}`}
+                                </strong>
+                                <span>وثيقة رقم #{doc.id}</span>
+                              </div>
+                            </td>
+
+                            <td>{doc.store_name ?? `متجر #${doc.store_id}`}</td>
+
+                            <td className="tabular-nums">
+                              {formatDateCell(doc.created_at)}
+                            </td>
+
+                            <td className="text-center">
+                              <span className={`status-badge ${doc.status}`}>
+                                {ADMIN_DOC_STATUS_LABELS[doc.status]}
+                              </span>
+                            </td>
+
+                            <td className="text-center">
+                              <button
+                                type="button"
+                                className="nataj-review-pill-btn"
+                                onClick={() => setReviewingDoc(doc)}
+                              >
+                                <ChevronLeftIcon size={16} />
+                                <span>مراجعة</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
                   </tbody>
                 </table>
               </div>
@@ -1237,6 +1786,17 @@ export function AdminDashboardPage() {
               />
               <SearchIcon size={18} />
             </div>
+
+            <AdminDateFilterPopover
+              fromDate={supervisorFromDate}
+              toDate={supervisorToDate}
+              variant="beige"
+              dialogLabel="تصفية المشرفين بالتاريخ"
+              onChange={(nextFrom, nextTo) => {
+                setSupervisorFromDate(nextFrom);
+                setSupervisorToDate(nextTo);
+              }}
+            />
           </div>
 
           <section className="nataj-table-card" aria-label="سجل صلاحيات المشرفين">
@@ -1338,9 +1898,7 @@ export function AdminDashboardPage() {
                                 perm.is_active ? 'تعطيل الصلاحية' : 'تفعيل الصلاحية'
                               }
                               disabled={togglePermMutation.isPending}
-                              onClick={() =>
-                                void handleTogglePermission(perm.id, perm.is_active)
-                              }
+                              onClick={() => setConfirmTogglePermission(perm)}
                             >
                               <TrashIcon size={17} />
                             </button>
@@ -1363,60 +1921,461 @@ export function AdminDashboardPage() {
       ) : null}
 
       {activeTab === 'audit' && isSuperuser ? (
-        <section className="nataj-table-card" aria-label="سجل التدقيق الأمني">
-          {auditLogsQuery.isPending ? (
-            <LoadingState label="جاري تحميل سجل التدقيق..." />
-          ) : auditLogsQuery.isError ? (
-            <ErrorState
-              message="تعذر تحميل سجل التدقيق."
-              onRetry={() => void auditLogsQuery.refetch()}
+        <>
+          <div className="nataj-admin-white-filters" style={{ marginBottom: '0.85rem' }}>
+            <AdminDateFilterPopover
+              fromDate={auditFromDate}
+              toDate={auditToDate}
+              variant="white"
+              dialogLabel="تصفية سجل التدقيق بالتاريخ"
+              onChange={(nextFrom, nextTo) => {
+                setAuditFromDate(nextFrom);
+                setAuditToDate(nextTo);
+              }}
             />
-          ) : (auditLogsQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState
-              title="لا توجد سجلات تدقيق بعد"
-              description="تُسجل هنا تلقائيًا العمليات الإدارية الحساسة ومحاولات 2FA."
-            />
-          ) : (
-            <div className="nataj-table-scroll">
-              <table className="nataj-emp-table">
-                <thead>
-                  <tr>
-                    <th scope="col">#</th>
-                    <th scope="col">العملية</th>
-                    <th scope="col">المنفذ</th>
-                    <th scope="col">التاريخ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {auditLogsQuery.data?.map((log) => (
-                    <tr key={log.id}>
-                      <td>
-                        <span className="status-badge">#{log.id}</span>
-                      </td>
-                      <td>
-                        <strong>
-                          {log.action} — {log.target_type}
-                          {log.target_id !== null ? ` #${log.target_id}` : ''}
-                        </strong>
-                      </td>
-                      <td>
-                        <span>
-                          {log.actor_email ??
-                            log.actor_name ??
-                            `#${log.actor_id ?? '-'}`}
-                          {log.ip_address ? ` • IP: ${log.ip_address}` : ''}
-                        </span>
-                      </td>
-                      <td dir="ltr" style={{ textAlign: 'start' }}>
-                        {log.created_at}
-                      </td>
+          </div>
+
+          <section className="nataj-table-card" aria-label="سجل التدقيق الأمني">
+            {auditLogsQuery.isPending ? (
+              <LoadingState label="جاري تحميل سجل التدقيق..." />
+            ) : auditLogsQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل سجل التدقيق."
+                onRetry={() => void auditLogsQuery.refetch()}
+              />
+            ) : filteredAuditLogs.length === 0 ? (
+              <EmptyState
+                title="لا توجد سجلات تدقيق بعد"
+                description="تُسجل هنا تلقائيًا العمليات الإدارية الحساسة ومحاولات المصادقة الثنائية."
+              />
+            ) : (
+              <div className="nataj-table-scroll">
+                <table className="nataj-emp-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">#</th>
+                      <th scope="col">العملية</th>
+                      <th scope="col">المنفذ</th>
+                      <th scope="col">التاريخ</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {filteredAuditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td>
+                          <span className="status-badge">#{log.id}</span>
+                        </td>
+                        <td>
+                          <strong>
+                            {translateAuditAction(log.action)} —{' '}
+                            {translateAuditTarget(log.target_type)}
+                            {log.target_id !== null ? ` #${log.target_id}` : ''}
+                          </strong>
+                        </td>
+                        <td>
+                          <span>
+                            {log.actor_email ??
+                              log.actor_name ??
+                              `#${log.actor_id ?? '-'}`}
+                            {log.ip_address ? ` • IP: ${log.ip_address}` : ''}
+                          </span>
+                        </td>
+                        <td className="tabular-nums">
+                          {formatDateCell(log.created_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      ) : null}
+
+      {activeTab === 'categories' && canManageProducts ? (
+        <>
+          <section aria-label="ملخص التصنيفات" className="nataj-admin-kpi-grid">
+            <article className="nataj-kpi-card nataj-kpi-sage">
+              <span className="nataj-kpi-corner-icon">
+                <TagIcon size={28} />
+              </span>
+              <div className="nataj-kpi-text">
+                <strong>
+                  {categoriesQuery.isPending
+                    ? '—'
+                    : (categoriesQuery.data?.results.length ?? 0)}
+                </strong>
+                <span>عدد التصنيفات</span>
+              </div>
+            </article>
+
+            <article className="nataj-kpi-card nataj-kpi-beige">
+              <span className="nataj-kpi-corner-icon warm">
+                <TagIcon size={28} />
+              </span>
+              <div className="nataj-kpi-text">
+                <strong>
+                  {categoriesQuery.isPending
+                    ? '—'
+                    : (categoriesQuery.data?.results ?? []).filter(
+                        (c) => c.is_active,
+                      ).length}
+                </strong>
+                <span>التصنيفات النشطة</span>
+              </div>
+            </article>
+          </section>
+
+          <div className="nataj-admin-cat-toolbar">
+            <button
+              type="button"
+              className="nataj-primary-pill-btn"
+              onClick={() => {
+                setCatError(null);
+                setCatFieldErrors({});
+                setCatName('');
+                setCatDesc('');
+                setCatActive(true);
+                setCategoryModal({ mode: 'add' });
+              }}
+            >
+              <span>+ إضافة تصنيف جديد</span>
+            </button>
+
+            <div className="nataj-white-search-pill">
+              <SearchIcon size={18} />
+              <input
+                type="search"
+                placeholder="ابحث عن تصنيف..."
+                aria-label="ابحث عن تصنيف"
+                value={catSearch}
+                onChange={(event) => setCatSearch(event.target.value)}
+              />
             </div>
-          )}
-        </section>
+
+            <div className="nataj-white-select-wrap">
+              <select
+                aria-label="حالة التصنيف"
+                className="nataj-white-select-pill"
+                value={catStatusFilter}
+                onChange={(event) =>
+                  setCatStatusFilter(
+                    event.target.value as 'all' | 'active' | 'inactive',
+                  )
+                }
+              >
+                <option value="all">جميع الحالات</option>
+                <option value="active">نشط</option>
+                <option value="inactive">غير نشط</option>
+              </select>
+            </div>
+
+            <AdminDateFilterPopover
+              fromDate={catFromDate}
+              toDate={catToDate}
+              variant="white"
+              dialogLabel="تصفية التصنيفات بالتاريخ"
+              onChange={(nextFrom, nextTo) => {
+                setCatFromDate(nextFrom);
+                setCatToDate(nextTo);
+              }}
+            />
+          </div>
+
+          <section className="nataj-table-card" aria-label="جدول التصنيفات">
+            {categoriesQuery.isPending ? (
+              <LoadingState label="جاري تحميل التصنيفات..." />
+            ) : categoriesQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل قائمة التصنيفات."
+                onRetry={() => void categoriesQuery.refetch()}
+              />
+            ) : (
+              (() => {
+                const filteredCategories = (
+                  categoriesQuery.data?.results ?? []
+                ).filter((cat) => {
+                  if (catStatusFilter === 'active' && !cat.is_active)
+                    return false;
+                  if (catStatusFilter === 'inactive' && cat.is_active)
+                    return false;
+                  const createdDate = cat.created_at.slice(0, 10);
+                  if (catFromDate && createdDate < catFromDate) return false;
+                  if (catToDate && createdDate > catToDate) return false;
+                  const q = catSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return `${cat.name} ${cat.description ?? ''}`
+                    .toLowerCase()
+                    .includes(q);
+                });
+
+                if (filteredCategories.length === 0) {
+                  return (
+                    <EmptyState
+                      title="لا توجد تصنيفات مطابقة"
+                      description="أضف تصنيفًا جديدًا أو عدّل خيارات البحث."
+                    />
+                  );
+                }
+
+                return (
+                  <div className="nataj-table-scroll">
+                    <table className="nataj-emp-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">اسم التصنيف</th>
+                          <th scope="col" className="text-center">
+                            عدد المنتجات
+                          </th>
+                          <th scope="col" className="text-center">
+                            الحالة
+                          </th>
+                          <th scope="col" className="text-center">
+                            تاريخ الإضافة
+                          </th>
+                          <th scope="col" className="text-center">
+                            الإجراءات
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredCategories.map((cat) => {
+                          const catProductsCount = (
+                            cat as Category & { products_count?: number }
+                          ).products_count;
+                          return (
+                            <tr key={cat.id}>
+                              <td>
+                                <strong>{cat.name}</strong>
+                              </td>
+                              <td className="text-center tabular-nums">
+                                {typeof catProductsCount === 'number'
+                                  ? `${catProductsCount} منتج`
+                                  : '0 منتج'}
+                              </td>
+                              <td className="text-center">
+                                <span
+                                  className={`status-badge ${cat.is_active ? 'approved' : 'suspended'}`}
+                                >
+                                  {cat.is_active ? 'نشط' : 'غير نشط'}
+                                </span>
+                              </td>
+                              <td className="tabular-nums text-center">
+                                {formatDateCell(cat.created_at)}
+                              </td>
+                              <td className="text-center">
+                                <div className="nataj-inline-actions-cell">
+                                  <button
+                                    type="button"
+                                    className="nataj-cat-edit-btn"
+                                    onClick={() => {
+                                      setCatError(null);
+                                      setCatFieldErrors({});
+                                      setCatName(cat.name);
+                                      setCatDesc(cat.description ?? '');
+                                      setCatActive(cat.is_active);
+                                      setCategoryModal({
+                                        mode: 'edit',
+                                        category: cat,
+                                      });
+                                    }}
+                                  >
+                                    <PencilIcon size={15} />
+                                    <span>تعديل</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className={`nataj-cat-trash-btn${cat.is_active ? '' : ' is-restore'}`}
+                                    aria-label={
+                                      cat.is_active
+                                        ? `تعطيل ${cat.name}`
+                                        : `تفعيل ${cat.name}`
+                                    }
+                                    title={cat.is_active ? 'تعطيل التصنيف' : 'تفعيل التصنيف'}
+                                    disabled={toggleCategoryMutation.isPending}
+                                    onClick={() => setConfirmToggleCategory(cat)}
+                                  >
+                                    <TrashIcon size={16} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()
+            )}
+          </section>
+
+          {categoryModal ? (
+            <div
+              className="nataj-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="category-modal-title"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setCategoryModal(null);
+                }
+              }}
+            >
+              <div className="nataj-modal-card nataj-emp-modal">
+                <div className="nataj-emp-modal-head">
+                  <div className="nataj-confirm-dialog-title-wrap">
+                    <span className="nataj-confirm-icon-badge">
+                      <TagIcon size={22} />
+                    </span>
+                    <h2
+                      id="category-modal-title"
+                      className="nataj-confirm-dialog-title"
+                    >
+                      {categoryModal.mode === 'add'
+                        ? 'إضافة تصنيف جديد'
+                        : 'تعديل التصنيف'}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="nataj-modal-close-btn"
+                    aria-label="إغلاق"
+                    onClick={() => setCategoryModal(null)}
+                  >
+                    <CloseIcon size={20} />
+                  </button>
+                </div>
+
+                {catError ? (
+                  <div className="form-banner-error" role="alert">
+                    {catError}
+                  </div>
+                ) : null}
+
+                <form
+                  className="form-stack"
+                  noValidate
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    setCatError(null);
+                    setCatFieldErrors({});
+
+                    const parsed = categoryFormSchema.safeParse({
+                      name: catName,
+                      description: catDesc,
+                      is_active: catActive,
+                    });
+
+                    if (!parsed.success) {
+                      setCatFieldErrors(mapZodErrorToFieldErrors(parsed.error));
+                      return;
+                    }
+
+                    try {
+                      await saveCategoryMutation.mutateAsync();
+                      await Promise.all([
+                        queryClient.invalidateQueries({
+                          queryKey: ['admin', 'categories'],
+                        }),
+                        queryClient.invalidateQueries({
+                          queryKey: ['catalog', 'categories'],
+                        }),
+                      ]);
+                      setAdminActionBanner(
+                        categoryModal.mode === 'add'
+                          ? 'تمت إضافة التصنيف بنجاح.'
+                          : 'تم تعديل التصنيف بنجاح.',
+                      );
+                      setCategoryModal(null);
+                    } catch (error) {
+                      const extracted = extractSubmissionError(
+                        error,
+                        'تعذر حفظ التصنيف.',
+                      );
+                      setCatError(extracted.message);
+                      setCatFieldErrors(extracted.fieldErrors);
+                    }
+                  }}
+                >
+                  <div className="form-field">
+                    <label htmlFor="cat-name-input">اسم التصنيف *</label>
+                    <input
+                      id="cat-name-input"
+                      type="text"
+                      className="nataj-pill-input"
+                      placeholder="مثال: حلويات ومخبوزات"
+                      value={catName}
+                      onChange={(event) => setCatName(event.target.value)}
+                    />
+                    {catFieldErrors.name ? (
+                      <span className="field-error" role="alert">
+                        {catFieldErrors.name}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cat-desc-input">وصف التصنيف</label>
+                    <textarea
+                      id="cat-desc-input"
+                      rows={3}
+                      className="nataj-pill-input"
+                      placeholder="وصف مختصر للتصنيف..."
+                      value={catDesc}
+                      onChange={(event) => setCatDesc(event.target.value)}
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label htmlFor="cat-active-select">الحالة</label>
+                    <select
+                      id="cat-active-select"
+                      className="nataj-pill-input"
+                      value={catActive ? 'active' : 'inactive'}
+                      onChange={(event) =>
+                        setCatActive(event.target.value === 'active')
+                      }
+                    >
+                      <option value="active">نشط</option>
+                      <option value="inactive">غير نشط</option>
+                    </select>
+                  </div>
+
+                  <div className="nataj-confirm-dialog-actions">
+                    <button
+                      type="button"
+                      className="nataj-confirm-btn-cancel"
+                      onClick={() => setCategoryModal(null)}
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="submit"
+                      className="nataj-confirm-btn-primary"
+                      disabled={saveCategoryMutation.isPending}
+                    >
+                      {saveCategoryMutation.isPending
+                        ? 'جاري الحفظ...'
+                        : 'حفظ التصنيف'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {activeTab === 'reports' && canManageReports ? (
+        <AdminReportsSection onBanner={setAdminActionBanner} />
+      ) : null}
+
+      {activeTab === 'campaigns' && canManageCampaigns ? (
+        <AdminCampaignsSection onBanner={setAdminActionBanner} />
       ) : null}
 
       {reviewingStore ? (
@@ -1459,6 +2418,111 @@ export function AdminDashboardPage() {
           onClose={() => setReviewingDoc(null)}
         />
       ) : null}
+
+      {reviewingDocGroup ? (
+        <GroupedDocumentsReviewModal
+          group={reviewingDocGroup}
+          previewLoadingId={previewLoadingId}
+          preview={preview}
+          previewError={previewError}
+          onClearPreview={() => {
+            if (preview?.url) {
+              URL.revokeObjectURL(preview.url);
+            }
+            setPreview(null);
+          }}
+          onPreview={handlePreviewDocument}
+          onReviewedDoc={async (docId) => {
+            await queryClient.invalidateQueries({
+              queryKey: ['admin', 'verification-documents'],
+            });
+            setAdminActionBanner(`تم تحديث حالة الوثيقة #${docId} بنجاح.`);
+            setReviewingDocGroup((prev) =>
+              prev
+                ? { ...prev, docs: prev.docs.filter((item) => item.id !== docId) }
+                : null,
+            );
+          }}
+          onClose={() => setReviewingDocGroup(null)}
+        />
+      ) : null}
+
+      <ActionConfirmModal
+        isOpen={Boolean(confirmTogglePermission)}
+        title={
+          confirmTogglePermission?.is_active
+            ? 'تأكيد تعطيل الصلاحية'
+            : 'تأكيد تفعيل الصلاحية'
+        }
+        description={
+          confirmTogglePermission
+            ? `هل أنت متأكد من ${
+                confirmTogglePermission.is_active ? 'تعطيل' : 'تفعيل'
+              } صلاحية «${
+                ADMIN_PERMISSION_LABELS[confirmTogglePermission.permission_code]
+              }» للمشرف «${
+                confirmTogglePermission.user_name ??
+                confirmTogglePermission.user_email ??
+                `#${confirmTogglePermission.user_id}`
+              }»؟`
+            : ''
+        }
+        danger={Boolean(confirmTogglePermission?.is_active)}
+        confirmLabel={confirmTogglePermission?.is_active ? 'تعطيل الصلاحية' : 'تفعيل'}
+        cancelLabel="تراجع"
+        isPending={togglePermMutation.isPending}
+        onConfirm={() => {
+          if (confirmTogglePermission) {
+            const target = confirmTogglePermission;
+            setConfirmTogglePermission(null);
+            void handleTogglePermission(target.id, target.is_active);
+          }
+        }}
+        onClose={() => setConfirmTogglePermission(null)}
+      />
+
+      <ActionConfirmModal
+        isOpen={Boolean(confirmToggleCategory)}
+        title={
+          confirmToggleCategory?.is_active
+            ? 'تأكيد تعطيل التصنيف'
+            : 'تأكيد تفعيل التصنيف'
+        }
+        description={
+          confirmToggleCategory
+            ? `هل أنت متأكد من ${
+                confirmToggleCategory.is_active ? 'تعطيل' : 'تفعيل'
+              } التصنيف «${confirmToggleCategory.name}»؟`
+            : ''
+        }
+        danger={Boolean(confirmToggleCategory?.is_active)}
+        confirmLabel={confirmToggleCategory?.is_active ? 'تعطيل' : 'تفعيل'}
+        cancelLabel="تراجع"
+        isPending={toggleCategoryMutation.isPending}
+        onConfirm={async () => {
+          if (!confirmToggleCategory) return;
+          const cat = confirmToggleCategory;
+          setConfirmToggleCategory(null);
+          try {
+            await toggleCategoryMutation.mutateAsync({
+              id: cat.id,
+              nextActive: !cat.is_active,
+            });
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['admin', 'categories'] }),
+              queryClient.invalidateQueries({ queryKey: ['catalog', 'categories'] }),
+            ]);
+            setAdminActionBanner(
+              `تم ${cat.is_active ? 'تعطيل' : 'تفعيل'} التصنيف «${cat.name}».`,
+            );
+          } catch (error) {
+            setAdminActionBanner(
+              extractSubmissionError(error, 'تعذر تحديث حالة التصنيف.').message,
+            );
+          }
+        }}
+        onClose={() => setConfirmToggleCategory(null)}
+      />
 
       {supervisorModal ? (
         <div
@@ -1557,6 +2621,19 @@ export function AdminDashboardPage() {
                   </span>
                 ) : null}
               </div>
+
+              {(supervisorModal.mode === 'add' ? supervisorEmail.trim() : true) ? (
+                <div className="form-banner-info" role="note">
+                  <strong>تأكيد قبل الحفظ:</strong> سيتم منح البريد{' '}
+                  <span dir="ltr">
+                    {supervisorModal.mode === 'add'
+                      ? supervisorEmail.trim()
+                      : supervisorModal.supervisor.user_email ??
+                        `#${supervisorModal.supervisor.user_id}`}
+                  </span>{' '}
+                  صلاحية <strong>«{ADMIN_PERMISSION_LABELS[supervisorCode]}»</strong>.
+                </div>
+              ) : null}
 
               <div className="nataj-confirm-dialog-actions">
                 <button
