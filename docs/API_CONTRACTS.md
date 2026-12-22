@@ -347,6 +347,9 @@ DELETE /api/v1/image-search/images/{product_image_id}
 
 | المسار | الطريقة | الوصول |
 |---|---|---|
+| `/api/v1/favorites` | GET | مستخدم مسجل |
+| `/api/v1/favorites/sync` | POST | مستخدم مسجل |
+| `/api/v1/products/{id}/favorite` | POST/DELETE | مستخدم مسجل |
 | `/api/v1/offers` | GET | زائر |
 | `/api/v1/offers` | POST/PATCH | مالك متجر / موظف بصلاحية |
 | `/api/v1/campaigns` | GET | زائر |
@@ -1831,10 +1834,10 @@ GET /api/v1/auth/me
 ```
 ## التفاعلات والمفضلة والبلاغات
 
-### إضافة مفضلة
+### عرض مفضلات المستخدم
 
 ```http
-POST /api/v1/products/{product_id}/favorites
+GET /api/v1/favorites
 Authorization: Bearer <access_token>
 ```
 
@@ -1844,17 +1847,38 @@ Authorization: Bearer <access_token>
 مستخدم مسجل
 ```
 
-### حذف مفضلة
+يعيد المسار قائمة المنتجات المحفوظة في مفضلة المستخدم.
+
+### إضافة مفضلة لمنتج
 
 ```http
-DELETE /api/v1/products/{product_id}/favorites
+POST /api/v1/products/{product_id}/favorite
 Authorization: Bearer <access_token>
+```
+
+الوصول:
+
+```text
+مستخدم مسجل
+```
+
+### حذف مفضلة منتج
+
+```http
+DELETE /api/v1/products/{product_id}/favorite
+Authorization: Bearer <access_token>
+```
+
+الوصول:
+
+```text
+مستخدم مسجل
 ```
 
 ### مزامنة مفضلة الزائر
 
 ```http
-POST /api/v1/products/favorites/sync
+POST /api/v1/favorites/sync
 Authorization: Bearer <access_token>
 Content-Type: application/json
 ```
