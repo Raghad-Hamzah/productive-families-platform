@@ -447,6 +447,8 @@ export function StoreProductFormPage() {
         await createOffer({
           product_id: savedProductId,
           ...validatedOffer,
+          status:
+            parsed.data.availability_status === 'active' ? 'active' : 'draft',
         });
       }
 

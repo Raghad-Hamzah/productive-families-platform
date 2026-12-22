@@ -84,6 +84,7 @@ export async function listPublicOffers(
 ): Promise<PaginatedResponse<Offer>> {
   const query = buildQuery({
     page: params.page,
+    store_id: params.store_id,
     category_id: params.category_id,
     governorate_id: params.governorate_id,
     district_id: params.district_id,
