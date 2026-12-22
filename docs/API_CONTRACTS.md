@@ -1831,10 +1831,10 @@ GET /api/v1/auth/me
 ```
 ## التفاعلات والمفضلة والبلاغات
 
-### إضافة مفضلة
+### عرض مفضلات المستخدم
 
 ```http
-POST /api/v1/products/{product_id}/favorites
+GET /api/v1/favorites
 Authorization: Bearer <access_token>
 ```
 
@@ -1844,17 +1844,38 @@ Authorization: Bearer <access_token>
 مستخدم مسجل
 ```
 
-### حذف مفضلة
+يعيد المسار قائمة المنتجات المحفوظة في مفضلة المستخدم.
+
+### إضافة مفضلة لمنتج
 
 ```http
-DELETE /api/v1/products/{product_id}/favorites
+POST /api/v1/products/{product_id}/favorite
 Authorization: Bearer <access_token>
+```
+
+الوصول:
+
+```text
+مستخدم مسجل
+```
+
+### حذف مفضلة منتج
+
+```http
+DELETE /api/v1/products/{product_id}/favorite
+Authorization: Bearer <access_token>
+```
+
+الوصول:
+
+```text
+مستخدم مسجل
 ```
 
 ### مزامنة مفضلة الزائر
 
 ```http
-POST /api/v1/products/favorites/sync
+POST /api/v1/favorites/sync
 Authorization: Bearer <access_token>
 Content-Type: application/json
 ```
