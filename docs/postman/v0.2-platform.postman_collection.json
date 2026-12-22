@@ -1831,9 +1831,25 @@
     }
   ]
 },
-    {
+   {
   "name": "v0.4 - Interactions",
   "item": [
+    {
+      "name": "List User Favorites",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/favorites"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يعرض قائمة المنتجات المحفوظة للمستخدم المسجل."
+      }
+    },
     {
       "name": "Add Product to Favorites",
       "request": {
@@ -1845,7 +1861,7 @@
           }
         ],
         "url": {
-          "raw": "{{base_url}}/api/v1/products/{{product_id}}/favorites"
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/favorite"
         },
         "description": "النتيجة المتوقعة: 200 OK أو 201 Created. يتطلب مستخدمًا مسجلًا."
       }
@@ -1861,7 +1877,7 @@
           }
         ],
         "url": {
-          "raw": "{{base_url}}/api/v1/products/{{product_id}}/favorites"
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/favorite"
         },
         "description": "النتيجة المتوقعة: 204 No Content أو 200 OK."
       }
@@ -1890,9 +1906,9 @@
           }
         },
         "url": {
-          "raw": "{{base_url}}/api/v1/products/favorites/sync"
+          "raw": "{{base_url}}/api/v1/favorites/sync"
         },
-        "description": "النتيجة المتوقعة: 200 OK. لا يجوز تكرار المنتج نفسه في مفضلة المستخدم."
+        "description": "النتيجة المتوقعة: 200 OK. مزامنة مفضلة الزائر بعد تسجيل الدخول."
       }
     },
     {
@@ -1908,7 +1924,7 @@
         "url": {
           "raw": "{{base_url}}/api/v1/products/{{product_id}}/like"
         },
-        "description": "النتيجة المتوقعة: 200 OK أو 201 Created. الزائر لا يستطيع الإعجاب."
+        "description": "النتيجة المتوقعة: 200 OK أو 201 Created."
       }
     },
     {
@@ -1940,7 +1956,7 @@
         "url": {
           "raw": "{{base_url}}/api/v1/stores/{{store_id}}/follow"
         },
-        "description": "النتيجة المتوقعة: 200 OK أو 201 Created. يتطلب مستخدمًا مسجلًا."
+        "description": "النتيجة المتوقعة: 200 OK أو 201 Created."
       }
     },
     {
@@ -1967,7 +1983,7 @@
         "url": {
           "raw": "{{base_url}}/api/v1/products/{{product_id}}/comments"
         },
-        "description": "النتيجة المتوقعة: 200 OK. قراءة التعليقات متاحة للزائر."
+        "description": "النتيجة المتوقعة: 200 OK. يمكن للزائر قراءة التعليقات."
       }
     },
     {
@@ -2025,7 +2041,7 @@
         "url": {
           "raw": "{{base_url}}/api/v1/products/{{product_id}}/reports"
         },
-        "description": "النتيجة المتوقعة: 201 Created. يمنع Backend تكرار البلاغ المفتوح من المستخدم نفسه على المنتج نفسه."
+        "description": "النتيجة المتوقعة: 201 Created. يمنع Backend تكرار البلاغ المفتوح من المستخدم نفسه."
       }
     },
     {
