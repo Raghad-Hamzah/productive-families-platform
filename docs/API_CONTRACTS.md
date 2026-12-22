@@ -347,6 +347,9 @@ DELETE /api/v1/image-search/images/{product_image_id}
 
 | المسار | الطريقة | الوصول |
 |---|---|---|
+| `/api/v1/favorites` | GET | مستخدم مسجل |
+| `/api/v1/favorites/sync` | POST | مستخدم مسجل |
+| `/api/v1/products/{id}/favorite` | POST/DELETE | مستخدم مسجل |
 | `/api/v1/offers` | GET | زائر |
 | `/api/v1/offers` | POST/PATCH | مالك متجر / موظف بصلاحية |
 | `/api/v1/campaigns` | GET | زائر |
