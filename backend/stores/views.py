@@ -1,7 +1,8 @@
 import mimetypes
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -16,9 +17,10 @@ from rest_framework.views import APIView
 
 from audit.services import record_audit_log
 from config.exceptions import ConflictError
-from interactions.models import StoreFollow
+from interactions.models import ProductReport, StoreFollow
 from security.permissions import has_admin_permission_with_2fa
 
+from .analytics import can_view_store_analytics, compute_store_analytics_metrics
 from .models import (
     Store,
     StoreBlockedUser,
@@ -27,13 +29,16 @@ from .models import (
     VerificationDocument,
 )
 from .serializers import (
+    AdminStoreSerializer,
     EmployeeInvitationRespondSerializer,
+    StoreAnalyticsMetricsSerializer,
     StoreBlockedUserCreateSerializer,
     StoreBlockedUserSerializer,
     StoreCreateSerializer,
     StoreEmployeeInviteSerializer,
     StoreEmployeeSerializer,
     StoreEmployeeUpdateSerializer,
+    StoreFollowerSerializer,
     StoreMapSerializer,
     StorePaymentAccountSerializer,
     StorePaymentAccountWriteSerializer,
@@ -831,6 +836,28 @@ class StoreBlockDeleteView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class StoreFollowerListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = StoreFollowerSerializer
+
+    def get_queryset(self):
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        _require_store_moderation_access(self.request.user, store)
+        return (
+            StoreFollow.objects.filter(store=store)
+            .select_related("user")
+            .order_by("-created_at", "-id")
+        )
+
+    @extend_schema(
+        tags=["Store Moderation"],
+        summary="عرض قائمة متابعي المتجر (للمالك أو المخوّل)",
+        responses={200: StoreFollowerSerializer(many=True)},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+
 class StoreFollowerRemoveView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -854,12 +881,27 @@ class StoreFollowerRemoveView(APIView):
 
 class AdminStoreListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
-    serializer_class = StoreSerializer
+    serializer_class = AdminStoreSerializer
 
     def get_queryset(self):
         _require_admin_with_2fa(self.request, "manage_stores")
 
-        queryset = _prefetched_stores_queryset()
+        pending_reports_subquery = (
+            ProductReport.objects.filter(
+                product__store_id=OuterRef("pk"),
+                status=ProductReport.Status.PENDING,
+            )
+            .order_by()
+            .values("product__store_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
+        queryset = _prefetched_stores_queryset().annotate(
+            _pending_reports_count=Coalesce(
+                Subquery(pending_reports_subquery),
+                0,
+            )
+        )
 
         status_filter = self.request.query_params.get("status", "").strip()
         if status_filter:
@@ -894,7 +936,7 @@ class AdminStoreListView(generics.ListAPIView):
             OpenApiParameter(name="search", type=str, required=False),
             OpenApiParameter(name="district_id", type=int, required=False),
         ],
-        responses={200: StoreSerializer(many=True)},
+        responses={200: AdminStoreSerializer(many=True)},
     )
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
@@ -907,7 +949,7 @@ class AdminStoreReviewView(APIView):
         tags=["Admin Stores"],
         summary="مراجعة متجر (اعتماد / رفض / إيقاف) مع التسجيل في AuditLog",
         request=StoreReviewSerializer,
-        responses={200: StoreSerializer},
+        responses={200: AdminStoreSerializer},
     )
     def post(self, request, store_id):
         _require_admin_with_2fa(request, "manage_stores")
@@ -951,7 +993,7 @@ class AdminStoreReviewView(APIView):
             )
 
         return Response(
-            StoreSerializer(store, context={"request": request}).data,
+            AdminStoreSerializer(store, context={"request": request}).data,
             status=status.HTTP_200_OK,
         )
 
@@ -1057,3 +1099,23 @@ class AdminVerificationDocumentReviewView(APIView):
             ).data,
             status=status.HTTP_200_OK,
         )
+
+
+class StoreAnalyticsMetricsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Store Analytics"],
+        summary="عرض مؤشرات المتجر المحسوبة من قاعدة البيانات (للمالك أو view_analytics)",
+        responses={200: StoreAnalyticsMetricsSerializer},
+    )
+    def get(self, request, store_id):
+        store = get_object_or_404(Store, pk=store_id)
+        if not can_view_store_analytics(request.user, store):
+            raise PermissionDenied(
+                "ليس لديك صلاحية عرض تحليلات ومؤشرات هذا المتجر."
+            )
+
+        metrics = compute_store_analytics_metrics(store)
+        serializer = StoreAnalyticsMetricsSerializer(metrics)
+        return Response(serializer.data, status=status.HTTP_200_OK)

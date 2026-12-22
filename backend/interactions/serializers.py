@@ -11,6 +11,8 @@ from config.exceptions import ConflictError
 
 from .models import ProductComment, ProductReport
 
+STORE_REPORT_ALERT_THRESHOLD = 5
+
 FORBIDDEN_COMMENT_FIELDS = {
     "rating",
     "stars",
@@ -122,6 +124,10 @@ class ProductReportSerializer(serializers.ModelSerializer):
         source="reported_by.email",
         read_only=True,
     )
+    store_id = serializers.SerializerMethodField()
+    store_name = serializers.SerializerMethodField()
+    store_pending_reports_count = serializers.SerializerMethodField()
+    has_report_alert = serializers.SerializerMethodField()
     reviewed_by_id = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
@@ -133,6 +139,10 @@ class ProductReportSerializer(serializers.ModelSerializer):
             "comment_id",
             "reported_by_id",
             "reported_by_email",
+            "store_id",
+            "store_name",
+            "store_pending_reports_count",
+            "has_report_alert",
             "reason",
             "description",
             "status",
@@ -147,6 +157,37 @@ class ProductReportSerializer(serializers.ModelSerializer):
         if obj.product is None:
             return None
         return obj.product.name
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_store_id(self, obj):
+        if obj.product is None:
+            return None
+        return obj.product.store_id
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_store_name(self, obj):
+        if obj.product is None:
+            return None
+        return obj.product.store.name
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_store_pending_reports_count(self, obj):
+        if obj.product is None:
+            return 0
+        annotated = getattr(obj, "_store_pending_reports_count", None)
+        if annotated is not None:
+            return annotated
+        return ProductReport.objects.filter(
+            product__store_id=obj.product.store_id,
+            status=ProductReport.Status.PENDING,
+        ).count()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_report_alert(self, obj):
+        return (
+            self.get_store_pending_reports_count(obj)
+            >= STORE_REPORT_ALERT_THRESHOLD
+        )
 
 
 class ProductReportCreateSerializer(serializers.Serializer):
@@ -260,7 +301,7 @@ class ProductReportCreateSerializer(serializers.Serializer):
             ) from exc
 
         return ProductReport.objects.select_related(
-            "product",
+            "product__store",
             "reported_by",
         ).get(pk=report.pk)
 

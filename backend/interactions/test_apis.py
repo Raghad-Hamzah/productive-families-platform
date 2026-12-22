@@ -445,3 +445,95 @@ class InteractionsAPITests(APITestCase):
             ).status_code,
             status.HTTP_409_CONFLICT,
         )
+
+    def test_abusive_behavior_reason_and_five_pending_reports_alert(self):
+        # Enable 2FA on superuser so admin stores endpoint can be inspected
+        TwoFactorAuth.objects.create(
+            user=self.superuser,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+        SupervisorPermission.objects.get_or_create(
+            user=self.moderator,
+            permission_code=SupervisorPermission.PermissionCode.MANAGE_REPORTS,
+            defaults={"granted_by": self.superuser, "is_active": True},
+        )
+        TwoFactorAuth.objects.get_or_create(
+            user=self.moderator,
+            defaults={"secret": "JBSWY3DPEHPK3PXP", "is_enabled": True},
+        )
+
+        report_url = reverse("report-create")
+        self._auth_jwt(self.user_a)
+        res = self.client.post(
+            report_url,
+            {
+                "product_id": self.product_1.id,
+                "reason": ProductReport.Reason.ABUSIVE_BEHAVIOR,
+                "description": "ألفاظ غير لائقة",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            res.data["reason"],
+            ProductReport.Reason.ABUSIVE_BEHAVIOR,
+        )
+        first_report_id = res.data["id"]
+
+        # Create 4 more distinct users reporting products on self.store -> total 5 pending
+        for idx in range(4):
+            reporter = User.objects.create_user(
+                email=f"reporter-{idx}@example.com",
+                full_name=f"Reporter {idx}",
+                district=self.district,
+                password="StrongPassword123!",
+            )
+            ProductReport.objects.create(
+                product=self.product_2,
+                reported_by=reporter,
+                reason=ProductReport.Reason.FAKE_PRODUCT,
+                status=ProductReport.Status.PENDING,
+            )
+
+        # Store remains approved/active without automatic suspension
+        self.store.refresh_from_db()
+        self.assertEqual(self.store.status, Store.Status.APPROVED)
+        self.assertTrue(self.store.is_active)
+
+        # Admin Reports includes store_pending_reports_count=5 and has_report_alert=True
+        self._auth_jwt(self.moderator, admin_2fa_verified=True)
+        reports_resp = self.client.get(
+            reverse("admin-report-list"),
+            {"status": "pending"},
+        )
+        self.assertEqual(reports_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(reports_resp.data["count"], 5)
+        self.assertEqual(
+            reports_resp.data["results"][0]["store_pending_reports_count"],
+            5,
+        )
+        self.assertTrue(reports_resp.data["results"][0]["has_report_alert"])
+
+        # Admin Stores exposes pending_reports_count=5 and has_report_alert=True
+        self._auth_jwt(self.superuser, admin_2fa_verified=True)
+        stores_resp = self.client.get(reverse("admin-store-list"))
+        self.assertEqual(stores_resp.status_code, status.HTTP_200_OK)
+        store_row = next(
+            item
+            for item in stores_resp.data["results"]
+            if item["id"] == self.store.id
+        )
+        self.assertEqual(store_row["pending_reports_count"], 5)
+        self.assertTrue(store_row["has_report_alert"])
+
+        # Resolving one report drops pending count below 5 -> alert becomes False
+        self._auth_jwt(self.moderator, admin_2fa_verified=True)
+        review_resp = self.client.post(
+            reverse("admin-report-review", kwargs={"report_id": first_report_id}),
+            {"status": "resolved", "review_note": "تم التحقق"},
+            format="json",
+        )
+        self.assertEqual(review_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(review_resp.data["store_pending_reports_count"], 4)
+        self.assertFalse(review_resp.data["has_report_alert"])

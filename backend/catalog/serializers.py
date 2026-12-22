@@ -8,7 +8,7 @@ from rest_framework.exceptions import PermissionDenied
 from accounts.serializers import _reject_forbidden_fields
 from config.exceptions import ConflictError
 from config.uploads import validate_image_file
-from stores.models import Store
+from stores.models import Store, StorePaymentAccount
 
 from .models import Category, Product, ProductImage
 from .permissions import can_manage_store_products
@@ -107,6 +107,23 @@ def _build_media_url(request, file_field):
     return url
 
 
+def _validate_product_payment_options(store, payment_options):
+    if payment_options in {
+        Product.PaymentOptions.BANK_TRANSFER,
+        Product.PaymentOptions.BOTH,
+    } and not StorePaymentAccount.objects.filter(
+        store=store,
+        is_active=True,
+    ).exists():
+        raise serializers.ValidationError(
+            {
+                "payment_options": (
+                    "يجب إضافة حساب دفع/تحويل بنكي فعّال للمتجر أولاً قبل تفعيل خيار التحويل للمنتج."
+                )
+            }
+        )
+
+
 class ProductSerializer(serializers.ModelSerializer):
     store_id = serializers.IntegerField(read_only=True)
     store_name = serializers.CharField(source="store.name", read_only=True)
@@ -152,6 +169,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "currency",
             "quantity",
             "availability_status",
+            "payment_options",
             "is_active",
             "primary_image",
             "primary_thumbnail",
@@ -204,6 +222,11 @@ class ProductCreateSerializer(serializers.Serializer):
         required=False,
         default=Product.AvailabilityStatus.DRAFT,
     )
+    payment_options = serializers.ChoiceField(
+        choices=Product.PaymentOptions.choices,
+        required=False,
+        default=Product.PaymentOptions.CASH_ON_DELIVERY,
+    )
     is_active = serializers.BooleanField(required=False, default=True)
 
     def validate_name(self, value):
@@ -229,6 +252,13 @@ class ProductCreateSerializer(serializers.Serializer):
 
         attrs["store"] = store
         attrs["category"] = _resolve_active_category(attrs["category_id"])
+        _validate_product_payment_options(
+            store,
+            attrs.get(
+                "payment_options",
+                Product.PaymentOptions.CASH_ON_DELIVERY,
+            ),
+        )
         return attrs
 
     def create(self, validated_data):
@@ -243,6 +273,10 @@ class ProductCreateSerializer(serializers.Serializer):
             availability_status=validated_data.get(
                 "availability_status",
                 Product.AvailabilityStatus.DRAFT,
+            ),
+            payment_options=validated_data.get(
+                "payment_options",
+                Product.PaymentOptions.CASH_ON_DELIVERY,
             ),
             is_active=validated_data.get("is_active", True),
         )
@@ -275,6 +309,10 @@ class ProductUpdateSerializer(serializers.Serializer):
         choices=Product.AvailabilityStatus.choices,
         required=False,
     )
+    payment_options = serializers.ChoiceField(
+        choices=Product.PaymentOptions.choices,
+        required=False,
+    )
     is_active = serializers.BooleanField(required=False)
 
     def validate_name(self, value):
@@ -294,6 +332,12 @@ class ProductUpdateSerializer(serializers.Serializer):
         if "category_id" in attrs:
             attrs["category"] = _resolve_active_category(attrs["category_id"])
 
+        if "payment_options" in attrs:
+            _validate_product_payment_options(
+                self.instance.store,
+                attrs["payment_options"],
+            )
+
         return attrs
 
     def update(self, instance, validated_data):
@@ -307,6 +351,7 @@ class ProductUpdateSerializer(serializers.Serializer):
             "currency",
             "quantity",
             "availability_status",
+            "payment_options",
             "is_active",
         ):
             if field in validated_data:
