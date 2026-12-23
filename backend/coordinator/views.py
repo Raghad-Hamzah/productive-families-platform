@@ -1,6 +1,10 @@
+from django.db import transaction
+from django.db.models import Count
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework import generics, status
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -10,12 +14,15 @@ from .gateway import (
     request_coordinator_plan,
     request_coordinator_swap,
 )
+from .models import CoordinatorSession
 from .serializers import (
     CoordinatorChatRequestSerializer,
     CoordinatorChatResponseSerializer,
     CoordinatorHealthResponseSerializer,
     CoordinatorPlanRequestSerializer,
     CoordinatorPlanResponseSerializer,
+    CoordinatorSessionDetailSerializer,
+    CoordinatorSessionSummarySerializer,
     CoordinatorSwapRequestSerializer,
     CoordinatorSwapResponseSerializer,
 )
@@ -25,6 +32,8 @@ from .services import (
     get_candidate_products,
     infer_currency_from_message,
     parse_positive_decimal,
+    persist_chat_turn,
+    rebuild_session_messages,
     resolve_location_from_names,
     save_coordinator_plan_history,
     verify_and_build_plan_response,
@@ -178,13 +187,35 @@ class CoordinatorChatView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        session_id = data.get("session_id")
+        session_obj = None
+        if session_id is not None:
+            if not request.user or not request.user.is_authenticated:
+                raise NotAuthenticated(
+                    "يجب تسجيل الدخول لاستكمال جلسة محادثة محفوظة."
+                )
+            session_obj = get_object_or_404(CoordinatorSession, pk=session_id)
+            if session_obj.user_id != request.user.id:
+                raise PermissionDenied(
+                    "ليس لديك صلاحية الوصول إلى جلسة المنسق هذه."
+                )
+
         message = data["message"]
         history = data["history"]
         ctx = data["context"]
         resolved_gov_id = data["resolved_governorate_id"]
         resolved_dist_id = data["resolved_district_id"]
         target_location = data["target_location"]
-        excluded_ids = ctx.get("excluded_product_ids") or []
+        locked_product_ids = ctx.get("locked_product_ids") or []
+        current_plan_items = ctx.get("current_plan_items") or []
+        single_store_preferred = bool(ctx.get("single_store_preferred", False))
+        price_mode = ctx.get("price_mode") or "balanced"
+        locked_set = set(locked_product_ids)
+        excluded_ids = [
+            pid
+            for pid in (ctx.get("excluded_product_ids") or [])
+            if pid not in locked_set
+        ]
 
         known_currency = ctx.get("currency") or infer_currency_from_message(
             message
@@ -209,6 +240,10 @@ class CoordinatorChatView(APIView):
             "target_location": target_location,
             "preferences": ctx.get("preferences") or [],
             "excluded_product_ids": excluded_ids,
+            "locked_product_ids": locked_product_ids,
+            "current_plan_items": current_plan_items,
+            "single_store_preferred": single_store_preferred,
+            "price_mode": price_mode,
         }
 
         ai_response = request_coordinator_chat(
@@ -230,43 +265,49 @@ class CoordinatorChatView(APIView):
         reply = str(ai_response.get("reply") or "").strip()
         raw_source = ai_response.get("source")
         source = raw_source if raw_source in {"gemini", "fallback"} else "gemini"
+        raw_suggestions = ai_response.get("suggested_replies")
+        suggested_replies = (
+            [str(item).strip() for item in raw_suggestions if str(item).strip()]
+            if isinstance(raw_suggestions, list)
+            else []
+        )
+
+        plan_gov_id = resolved_gov_id
+        plan_dist_id = resolved_dist_id
+        plan_target_location = target_location
+        if (
+            extracted_context.get("governorate_id") is not None
+            or extracted_context.get("district_id") is not None
+        ):
+            ext_gov_id, ext_dist_id, ext_loc = resolve_location_from_names(
+                governorate_name=extracted_context.get("governorate_name"),
+                district_name=extracted_context.get("district_name"),
+            )
+            if ext_gov_id is not None or ext_dist_id is not None:
+                plan_gov_id = ext_gov_id
+                plan_dist_id = ext_dist_id
+                plan_target_location = ext_loc
+
+        plan_currency = (
+            extracted_context.get("currency")
+            or ctx.get("currency")
+            or known_currency
+        )
+        plan_budget = (
+            parse_positive_decimal(extracted_context.get("budget"))
+            or ctx_budget
+        )
+        plan_occasion = (
+            extracted_context.get("occasion") or ctx.get("occasion") or ""
+        )
+        plan_preferences = (
+            extracted_context.get("preferences")
+            or ctx.get("preferences")
+            or []
+        )
 
         verified_plan = None
         if action == "plan":
-            plan_currency = (
-                extracted_context.get("currency")
-                or ctx.get("currency")
-                or known_currency
-            )
-            plan_budget = (
-                parse_positive_decimal(extracted_context.get("budget"))
-                or ctx_budget
-            )
-            plan_occasion = (
-                extracted_context.get("occasion") or ctx.get("occasion") or ""
-            )
-            plan_preferences = (
-                extracted_context.get("preferences")
-                or ctx.get("preferences")
-                or []
-            )
-
-            plan_gov_id = resolved_gov_id
-            plan_dist_id = resolved_dist_id
-            plan_target_location = target_location
-            if (
-                extracted_context.get("governorate_id") is not None
-                or extracted_context.get("district_id") is not None
-            ):
-                ext_gov_id, ext_dist_id, ext_loc = resolve_location_from_names(
-                    governorate_name=extracted_context.get("governorate_name"),
-                    district_name=extracted_context.get("district_name"),
-                )
-                if ext_gov_id is not None or ext_dist_id is not None:
-                    plan_gov_id = ext_gov_id
-                    plan_dist_id = ext_dist_id
-                    plan_target_location = ext_loc
-
             if plan_currency in {"SAR", "YER"} and plan_budget is not None:
                 needs_plan_call = (
                     not candidates_payload
@@ -290,6 +331,10 @@ class CoordinatorChatView(APIView):
                             "currency": plan_currency,
                             "target_location": plan_target_location,
                             "preferences": plan_preferences,
+                            "locked_product_ids": locked_product_ids,
+                            "current_plan_items": current_plan_items,
+                            "single_store_preferred": single_store_preferred,
+                            "price_mode": price_mode,
                             "active_categories": active_categories,
                             "candidates": candidates_payload,
                         }
@@ -304,31 +349,130 @@ class CoordinatorChatView(APIView):
                     currency=plan_currency,
                     request=request,
                     occasion=plan_occasion,
+                    locked_product_ids=locked_product_ids,
+                    current_plan_items=current_plan_items,
                 )
                 if not reply:
                     reply = verified_plan.get("summary") or ""
-
-                save_coordinator_plan_history(
-                    user=request.user,
-                    request_data={
-                        "occasion": plan_occasion,
-                        "message": message,
-                        "governorate_id": plan_gov_id,
-                        "district_id": plan_dist_id,
-                        "preferences": plan_preferences,
-                    },
-                    plan_response=verified_plan,
-                )
             else:
                 action = "chat"
 
+        next_plan_items = (
+            [
+                {
+                    "slot_key": item["slot_key"],
+                    "product_id": item["product"]["id"],
+                    "category_id": item["product"]["category_id"],
+                }
+                for item in verified_plan.get("items", [])
+            ]
+            if verified_plan is not None
+            else current_plan_items
+        )
+        updated_session_context = {
+            "occasion": plan_occasion or None,
+            "budget": f"{plan_budget}" if plan_budget is not None else None,
+            "currency": plan_currency,
+            "governorate_id": plan_gov_id,
+            "district_id": plan_dist_id,
+            "governorate_name": (
+                plan_target_location.get("governorate_name")
+                if plan_target_location
+                else extracted_context.get("governorate_name")
+            ),
+            "district_name": (
+                plan_target_location.get("district_name")
+                if plan_target_location
+                else extracted_context.get("district_name")
+            ),
+            "preferences": plan_preferences,
+            "excluded_product_ids": excluded_ids,
+            "locked_product_ids": locked_product_ids,
+            "current_plan_items": next_plan_items,
+            "single_store_preferred": single_store_preferred,
+            "price_mode": price_mode,
+        }
+
+        persisted_session_id = persist_chat_turn(
+            user=request.user,
+            session=session_obj,
+            user_message=message,
+            assistant_reply=reply,
+            action=action,
+            extracted_context=extracted_context,
+            suggested_replies=suggested_replies,
+            source=source,
+            session_context=updated_session_context,
+            verified_plan=verified_plan,
+        )
+
         return Response(
             {
+                "session_id": persisted_session_id,
                 "action": action,
                 "reply": reply,
                 "extracted_context": extracted_context,
+                "suggested_replies": suggested_replies,
                 "plan": verified_plan,
                 "source": source,
             },
             status=status.HTTP_200_OK,
         )
+
+
+@extend_schema(
+    tags=["Coordinator Sessions"],
+    summary="عرض قائمة جلسات المنسق الذكي المحفوظة للمستخدم الحالي",
+)
+class CoordinatorSessionListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = CoordinatorSessionSummarySerializer
+
+    def get_queryset(self):
+        return (
+            CoordinatorSession.objects.filter(user=self.request.user)
+            .annotate(messages_count=Count("messages"))
+            .order_by("-updated_at", "-id")
+        )
+
+
+class CoordinatorSessionDetailDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _get_owned_session_or_403(self, request, session_id):
+        session = get_object_or_404(CoordinatorSession, pk=session_id)
+        if session.user_id != request.user.id:
+            raise PermissionDenied(
+                "ليس لديك صلاحية الوصول إلى جلسة المنسق هذه."
+            )
+        return session
+
+    @extend_schema(
+        tags=["Coordinator Sessions"],
+        summary="عرض تفاصيل جلسة محفوظة ورسائلها مع إعادة بناء بيانات منتجات الباقات",
+        responses={200: CoordinatorSessionDetailSerializer},
+    )
+    def get(self, request, session_id):
+        session = self._get_owned_session_or_403(request, session_id)
+        messages = rebuild_session_messages(session, request)
+        payload = {
+            "id": session.id,
+            "title": session.title,
+            "context": session.context,
+            "messages": messages,
+            "created_at": session.created_at,
+            "updated_at": session.updated_at,
+        }
+        return Response(payload, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        tags=["Coordinator Sessions"],
+        summary="حذف جلسة محفوظة مع رسائلها ذرياً",
+        responses={204: None},
+    )
+    def delete(self, request, session_id):
+        session = self._get_owned_session_or_403(request, session_id)
+        with transaction.atomic():
+            session.messages.all().delete()
+            session.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)

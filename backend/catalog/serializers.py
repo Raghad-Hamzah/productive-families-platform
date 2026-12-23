@@ -8,7 +8,7 @@ from rest_framework.exceptions import PermissionDenied
 from accounts.serializers import _reject_forbidden_fields
 from config.exceptions import ConflictError
 from config.uploads import validate_image_file
-from stores.models import Store, StorePaymentAccount
+from stores.models import Store, StorePaymentAccount, VerificationDocument
 
 from .models import Category, Product, ProductImage
 from .permissions import can_manage_store_products
@@ -127,6 +127,12 @@ def _validate_product_payment_options(store, payment_options):
 class ProductSerializer(serializers.ModelSerializer):
     store_id = serializers.IntegerField(read_only=True)
     store_name = serializers.CharField(source="store.name", read_only=True)
+    store_username = serializers.CharField(
+        source="store.username",
+        read_only=True,
+        allow_null=True,
+    )
+    store_is_verified = serializers.SerializerMethodField()
     store_district_id = serializers.IntegerField(
         source="store.district_id",
         read_only=True,
@@ -157,6 +163,8 @@ class ProductSerializer(serializers.ModelSerializer):
             "id",
             "store_id",
             "store_name",
+            "store_username",
+            "store_is_verified",
             "store_district_id",
             "store_district_name",
             "store_governorate_id",
@@ -176,6 +184,16 @@ class ProductSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_store_is_verified(self, obj):
+        annotated = getattr(obj, "is_verified_store", None)
+        if annotated is not None:
+            return bool(annotated)
+        return any(
+            doc.status == VerificationDocument.Status.APPROVED
+            for doc in obj.store.verification_documents.all()
+        )
 
     def _get_primary_image_obj(self, obj):
         for image_obj in obj.images.all():

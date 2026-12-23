@@ -2,6 +2,7 @@ import logging
 import re
 from decimal import Decimal, InvalidOperation
 
+from django.db import transaction
 from django.db.models import (
     Case,
     Count,
@@ -339,6 +340,7 @@ def get_candidate_products(
         )
         .prefetch_related(
             "images",
+            "store__verification_documents",
             Prefetch(
                 "offers",
                 queryset=active_offers_qs,
@@ -447,6 +449,24 @@ def get_candidate_products(
     return candidates_payload, candidate_map
 
 
+def _build_verified_item_entry(raw_item, entry, request):
+    product = entry["product"]
+    return {
+        "slot_key": str(raw_item.get("slot_key") or "item"),
+        "slot_label": str(raw_item.get("slot_label") or product.category.name),
+        "product": ProductSerializer(
+            product,
+            context={"request": request},
+        ).data,
+        "effective_price": f"{entry['effective_price']}",
+        "original_price": f"{entry['original_price']}",
+        "has_active_offer": entry["has_active_offer"],
+        "savings": f"{entry['savings']}",
+        "match_reason": str(raw_item.get("match_reason") or ""),
+        "geo_priority": entry["geo_priority"],
+    }
+
+
 def verify_and_build_plan_response(
     *,
     ai_response,
@@ -455,60 +475,89 @@ def verify_and_build_plan_response(
     currency,
     request,
     occasion="",
+    locked_product_ids=None,
+    current_plan_items=None,
 ):
-    """Verify AI selected product IDs against real candidates and recalculate."""
+    """Verify AI selected IDs, preserve locked products, and recalculate."""
     budget_dec = _quantize(budget)
+    locked_ids = list(dict.fromkeys(locked_product_ids or []))
+    locked_set = set(locked_ids)
+    locked_slot_map = {
+        int(item["product_id"]): str(item.get("slot_key") or "locked")
+        for item in (current_plan_items or [])
+        if isinstance(item, dict) and item.get("product_id") in locked_set
+    }
+
+    raw_selected = [
+        raw_item
+        for raw_item in (ai_response.get("selected_items") or [])
+        if isinstance(raw_item, dict)
+    ]
+
+    selected_pairs = []
+    seen_product_ids = set()
+    ai_item_by_pid = {}
+    for raw_item in raw_selected:
+        try:
+            pid = int(raw_item.get("product_id"))
+        except (TypeError, ValueError):
+            continue
+        if pid not in ai_item_by_pid:
+            ai_item_by_pid[pid] = raw_item
+
+    locked_slots_protected = set()
+    for pid in locked_ids:
+        if pid in seen_product_ids:
+            continue
+        entry = candidate_map.get(pid)
+        if entry is None:
+            continue
+        seen_product_ids.add(pid)
+        if pid in ai_item_by_pid:
+            raw_item = ai_item_by_pid[pid]
+        else:
+            slot_key = locked_slot_map.get(pid) or "locked"
+            raw_item = {
+                "slot_key": slot_key,
+                "slot_label": entry["product"].category.name,
+                "product_id": pid,
+                "match_reason": "منتج مثبّت في الباقة بناءً على اختيارك.",
+            }
+            if slot_key != "locked":
+                locked_slots_protected.add(slot_key)
+        selected_pairs.append((raw_item, entry))
+
+    for raw_item in raw_selected:
+        try:
+            pid = int(raw_item.get("product_id"))
+        except (TypeError, ValueError):
+            continue
+        if pid in seen_product_ids:
+            continue
+        slot_key = str(raw_item.get("slot_key") or "item")
+        if slot_key in locked_slots_protected:
+            continue
+        entry = candidate_map.get(pid)
+        if entry is None:
+            continue
+        seen_product_ids.add(pid)
+        selected_pairs.append((raw_item, entry))
+
     total_price = Decimal("0.00")
     total_original_price = Decimal("0.00")
     distinct_store_ids = set()
     same_district_count = 0
-    seen_product_ids = set()
     verified_items = []
 
-    raw_selected = ai_response.get("selected_items") or []
-    for raw_item in raw_selected:
-        if not isinstance(raw_item, dict):
-            continue
-        raw_pid = raw_item.get("product_id")
-        try:
-            product_id = int(raw_pid)
-        except (TypeError, ValueError):
-            continue
-
-        if product_id in seen_product_ids:
-            continue
-        entry = candidate_map.get(product_id)
-        if entry is None:
-            continue
-
-        seen_product_ids.add(product_id)
+    for raw_item, entry in selected_pairs:
         product = entry["product"]
-        effective_price = entry["effective_price"]
-        original_price = entry["original_price"]
-        savings = entry["savings"]
-        geo_priority = entry["geo_priority"]
-
-        total_price += effective_price
-        total_original_price += original_price
+        total_price += entry["effective_price"]
+        total_original_price += entry["original_price"]
         distinct_store_ids.add(product.store_id)
-        if geo_priority == "same_district":
+        if entry["geo_priority"] == "same_district":
             same_district_count += 1
-
         verified_items.append(
-            {
-                "slot_key": str(raw_item.get("slot_key") or "item"),
-                "slot_label": str(raw_item.get("slot_label") or "منتج مقترح"),
-                "product": ProductSerializer(
-                    product,
-                    context={"request": request},
-                ).data,
-                "effective_price": f"{effective_price}",
-                "original_price": f"{original_price}",
-                "has_active_offer": entry["has_active_offer"],
-                "savings": f"{savings}",
-                "match_reason": str(raw_item.get("match_reason") or ""),
-                "geo_priority": geo_priority,
-            }
+            _build_verified_item_entry(raw_item, entry, request)
         )
 
     total_price = _quantize(total_price)
@@ -649,3 +698,241 @@ def save_coordinator_plan_history(
             "Failed to persist optional CoordinatorSession history for user_id=%s",
             user.id,
         )
+
+
+def _compact_plan_snapshot(plan_response):
+    if not isinstance(plan_response, dict):
+        return None
+    return {
+        "occasion": plan_response.get("occasion") or "",
+        "summary": plan_response.get("summary") or "",
+        "budget": plan_response.get("budget") or "0.00",
+        "currency": plan_response.get("currency") or "",
+        "unfilled_slots": plan_response.get("unfilled_slots") or [],
+        "source": plan_response.get("source") or "coordinator-service",
+        "items": [
+            {
+                "slot_key": item.get("slot_key") or "item",
+                "slot_label": item.get("slot_label") or "",
+                "product_id": item["product"]["id"],
+                "match_reason": item.get("match_reason") or "",
+                "geo_priority": item.get("geo_priority") or "other",
+            }
+            for item in (plan_response.get("items") or [])
+            if isinstance(item, dict)
+            and isinstance(item.get("product"), dict)
+            and item["product"].get("id")
+        ],
+    }
+
+
+def persist_chat_turn(
+    *,
+    user,
+    session,
+    user_message,
+    assistant_reply,
+    action,
+    extracted_context,
+    suggested_replies,
+    source,
+    session_context,
+    verified_plan=None,
+):
+    """Persist chat turn and updated context in an ongoing or new session."""
+    if not user or not user.is_authenticated:
+        return None
+
+    occasion = (
+        (session_context.get("occasion") or "").strip()
+        or (extracted_context.get("occasion") or "").strip()
+    )
+    resolved_title = (occasion or (session.title if session else "") or user_message or "تنسيق مناسبة")[:255]
+
+    product_ids = (
+        [
+            item["product"]["id"]
+            for item in (verified_plan.get("items") or [])
+            if isinstance(item, dict) and isinstance(item.get("product"), dict)
+        ]
+        if verified_plan is not None
+        else []
+    )
+    assistant_metadata = {
+        "action": action,
+        "extracted_context": extracted_context,
+        "suggested_replies": suggested_replies,
+        "source": source,
+        "product_ids": product_ids,
+        "plan": _compact_plan_snapshot(verified_plan),
+    }
+
+    with transaction.atomic():
+        if session is None:
+            session = CoordinatorSession.objects.create(
+                user=user,
+                subscription=None,
+                title=resolved_title,
+                context=session_context,
+            )
+        else:
+            session.title = resolved_title
+            session.context = session_context
+            session.save(update_fields=["title", "context", "updated_at"])
+
+        CoordinatorMessage.objects.create(
+            session=session,
+            sender_type=CoordinatorMessage.SenderType.USER,
+            message=user_message,
+        )
+        CoordinatorMessage.objects.create(
+            session=session,
+            sender_type=CoordinatorMessage.SenderType.ASSISTANT,
+            message=assistant_reply,
+            metadata=assistant_metadata,
+        )
+
+    return session.id
+
+
+def rebuild_session_messages(session, request):
+    """Rebuild saved session messages with live DB products for stored plans."""
+    messages = list(session.messages.all().order_by("created_at", "id"))
+    session_ctx = session.context if isinstance(session.context, dict) else {}
+    target_gov_id = session_ctx.get("governorate_id")
+    target_dist_id = session_ctx.get("district_id")
+
+    referenced_pids = set()
+    for msg in messages:
+        meta = msg.metadata if isinstance(msg.metadata, dict) else {}
+        for pid in meta.get("product_ids") or []:
+            if isinstance(pid, int):
+                referenced_pids.add(pid)
+        plan_snap = meta.get("plan")
+        if isinstance(plan_snap, dict):
+            for item in plan_snap.get("items") or []:
+                if isinstance(item, dict) and isinstance(
+                    item.get("product_id"), int
+                ):
+                    referenced_pids.add(item["product_id"])
+
+    live_entries = {}
+    if referenced_pids:
+        now = timezone.now()
+        active_offer_filter = Q(
+            status=Offer.Status.ACTIVE,
+            starts_at__lte=now,
+            ends_at__gte=now,
+        ) & (Q(remaining_quantity__isnull=True) | Q(remaining_quantity__gt=0))
+        active_offers_qs = Offer.objects.filter(active_offer_filter).order_by(
+            "discount_price",
+            "-created_at",
+        )
+        live_products = (
+            Product.objects.filter(
+                get_public_products_queryset_filter(),
+                pk__in=referenced_pids,
+                availability_status=Product.AvailabilityStatus.ACTIVE,
+                quantity__gt=0,
+            )
+            .select_related(
+                "category",
+                "store",
+                "store__district",
+                "store__district__governorate",
+            )
+            .prefetch_related(
+                "images",
+                "store__verification_documents",
+                Prefetch(
+                    "offers",
+                    queryset=active_offers_qs,
+                    to_attr="_active_offers",
+                ),
+            )
+        )
+        for product in live_products:
+            active_offers = getattr(product, "_active_offers", [])
+            active_offer = active_offers[0] if active_offers else None
+            original_price = _quantize(product.price)
+            effective_price = (
+                _quantize(active_offer.discount_price)
+                if active_offer is not None
+                else original_price
+            )
+            savings = _quantize(
+                max(Decimal("0.00"), original_price - effective_price)
+            )
+            live_entries[product.id] = {
+                "product": product,
+                "original_price": original_price,
+                "effective_price": effective_price,
+                "has_active_offer": active_offer is not None,
+                "savings": savings,
+                "geo_priority": compute_geo_priority(
+                    product.store,
+                    target_gov_id,
+                    target_dist_id,
+                ),
+            }
+
+    serialized_messages = []
+    for msg in messages:
+        raw_meta = dict(msg.metadata) if isinstance(msg.metadata, dict) else None
+        rebuilt_plan = None
+        if raw_meta and isinstance(raw_meta.get("plan"), dict):
+            snap = raw_meta["plan"]
+            snap_currency = snap.get("currency") or session_ctx.get("currency") or Product.Currency.SAR
+            snap_budget = parse_positive_decimal(snap.get("budget")) or parse_positive_decimal(session_ctx.get("budget")) or Decimal("0.00")
+            snap_items = snap.get("items") or []
+        elif (
+            raw_meta
+            and isinstance(raw_meta.get("product_ids"), list)
+            and raw_meta["product_ids"]
+        ):
+            snap = {}
+            snap_currency = raw_meta.get("currency") or session_ctx.get("currency") or Product.Currency.SAR
+            snap_budget = parse_positive_decimal(session_ctx.get("budget")) or Decimal("0.00")
+            snap_items = [
+                {"slot_key": "item", "product_id": pid}
+                for pid in raw_meta["product_ids"]
+                if isinstance(pid, int)
+            ]
+        else:
+            snap = None
+            snap_items = []
+
+        if snap is not None:
+            rebuilt_plan = verify_and_build_plan_response(
+                ai_response={
+                    "occasion": snap.get("occasion") or session.title,
+                    "summary": snap.get("summary") or msg.message,
+                    "selected_items": snap_items,
+                    "unfilled_slots": snap.get("unfilled_slots") or [],
+                    "source": snap.get("source") or raw_meta.get("source") or "coordinator-service",
+                },
+                candidate_map={
+                    pid: entry
+                    for pid, entry in live_entries.items()
+                    if entry["product"].currency == snap_currency
+                },
+                budget=snap_budget,
+                currency=snap_currency,
+                request=request,
+                occasion=snap.get("occasion") or session.title,
+            )
+            raw_meta["plan"] = rebuilt_plan
+
+        serialized_messages.append(
+            {
+                "id": msg.id,
+                "sender_type": msg.sender_type,
+                "message": msg.message,
+                "message_type": msg.message_type,
+                "metadata": raw_meta,
+                "plan": rebuilt_plan,
+                "created_at": msg.created_at,
+            }
+        )
+
+    return serialized_messages

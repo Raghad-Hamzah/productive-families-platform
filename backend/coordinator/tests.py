@@ -850,3 +850,280 @@ class CoordinatorPhase1APITests(APITestCase):
             format="json",
         )
         self.assertEqual(res_504.status_code, status.HTTP_504_GATEWAY_TIMEOUT)
+
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_phase2_locked_products_suggested_replies_and_store_verification(
+        self,
+        mock_post,
+    ):
+        self.store_local.username = "zihar_family"
+        self.store_local.save(update_fields=["username"])
+
+        mock_post.return_value = self._mock_response(
+            200,
+            {
+                "action": "plan",
+                "reply": "تم تعديل الباقة مع الحفاظ على المنتج المثبّت.",
+                "extracted_context": {
+                    "occasion": "خطوبة",
+                    "budget": "40000.00",
+                    "currency": "YER",
+                    "preferences": ["موثق"],
+                    "governorate_name": None,
+                    "district_name": None,
+                    "wants_reset_occasion": False,
+                },
+                "suggested_replies": ["أرخص", "من متجر واحد"],
+                "plan": {
+                    "occasion": "خطوبة",
+                    "summary": "باقة محدثة",
+                    "selected_items": [
+                        {
+                            "slot_key": "sweets",
+                            "slot_label": "حلويات وضيافة",
+                            "product_id": self.prod_alt_sweets_yer.id,
+                            "geo_priority": "same_district",
+                            "match_reason": "حاول الاستبدال رغم التثبيت",
+                            "score": 0.9,
+                        },
+                        {
+                            "slot_key": "gifts",
+                            "slot_label": "هدايا وتغليف",
+                            "product_id": self.prod_gift_yer.id,
+                            "geo_priority": "other",
+                            "match_reason": "هدية مكملة",
+                            "score": 0.85,
+                        },
+                    ],
+                    "unfilled_slots": [],
+                    "source": "coordinator-service",
+                },
+                "source": "gemini",
+            },
+        )
+
+        res = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "message": "ابقي البسبوسة وعدلي الباقي لخيارات أوفر",
+                "context": {
+                    "occasion": "خطوبة",
+                    "budget": "40000.00",
+                    "currency": "YER",
+                    "locked_product_ids": [self.prod_sweets_yer.id],
+                    "current_plan_items": [
+                        {
+                            "slot_key": "sweets",
+                            "product_id": self.prod_sweets_yer.id,
+                            "category_id": self.cat_sweets.id,
+                        }
+                    ],
+                    "single_store_preferred": True,
+                    "price_mode": "cheaper",
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIsNone(res.data["session_id"])
+        self.assertEqual(
+            res.data["suggested_replies"],
+            ["أرخص", "من متجر واحد"],
+        )
+
+        sent_ctx = mock_post.call_args.kwargs["json"]["context"]
+        self.assertEqual(
+            sent_ctx["locked_product_ids"],
+            [self.prod_sweets_yer.id],
+        )
+        self.assertEqual(sent_ctx["single_store_preferred"], True)
+        self.assertEqual(sent_ctx["price_mode"], "cheaper")
+        self.assertEqual(len(sent_ctx["current_plan_items"]), 1)
+
+        returned_items = res.data["plan"]["items"]
+        returned_pids = [item["product"]["id"] for item in returned_items]
+        self.assertIn(self.prod_sweets_yer.id, returned_pids)
+        self.assertIn(self.prod_gift_yer.id, returned_pids)
+        self.assertNotIn(self.prod_alt_sweets_yer.id, returned_pids)
+
+        locked_item = next(
+            item
+            for item in returned_items
+            if item["product"]["id"] == self.prod_sweets_yer.id
+        )
+        self.assertTrue(locked_item["product"]["store_is_verified"])
+        self.assertEqual(
+            locked_item["product"]["store_username"],
+            "zihar_family",
+        )
+
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_persistent_sessions_multi_turn_list_detail_and_atomic_delete(
+        self,
+        mock_post,
+    ):
+        sessions_url = reverse("coordinator-session-list")
+
+        # Unauthenticated cannot list sessions
+        self.assertEqual(
+            self.client.get(sessions_url).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        mock_post.side_effect = [
+            self._mock_response(
+                200,
+                {
+                    "action": "chat",
+                    "reply": "أهلاً بكِ! ما هي المناسبة والميزانية؟",
+                    "extracted_context": {
+                        "occasion": None,
+                        "budget": None,
+                        "currency": None,
+                        "preferences": [],
+                        "governorate_name": None,
+                        "district_name": None,
+                        "wants_reset_occasion": False,
+                    },
+                    "suggested_replies": ["خطوبة بميزانية 50000 يمني"],
+                    "plan": None,
+                    "source": "gemini",
+                },
+            ),
+            self._mock_response(
+                200,
+                {
+                    "action": "plan",
+                    "reply": "هذه باقة الخطوبة المناسبة لكِ.",
+                    "extracted_context": {
+                        "occasion": "خطوبة",
+                        "budget": "50000.00",
+                        "currency": "YER",
+                        "preferences": [],
+                        "governorate_name": None,
+                        "district_name": None,
+                        "wants_reset_occasion": False,
+                    },
+                    "suggested_replies": ["بدّل الحلويات", "أقل تكلفة"],
+                    "plan": {
+                        "occasion": "خطوبة",
+                        "summary": "باقة خطوبة متكاملة",
+                        "selected_items": [
+                            {
+                                "slot_key": "sweets",
+                                "slot_label": "حلويات وضيافة",
+                                "product_id": self.prod_sweets_yer.id,
+                                "geo_priority": "same_district",
+                                "match_reason": "عرض فعّال",
+                                "score": 0.95,
+                            }
+                        ],
+                        "unfilled_slots": [],
+                        "source": "coordinator-service",
+                    },
+                    "source": "gemini",
+                },
+            ),
+        ]
+
+        # Turn 1 creates persistent session
+        self._auth(self.customer)
+        turn1 = self.client.post(
+            reverse("coordinator-chat"),
+            {"message": "السلام عليكم"},
+            format="json",
+        )
+        self.assertEqual(turn1.status_code, status.HTTP_200_OK)
+        session_id = turn1.data["session_id"]
+        self.assertIsNotNone(session_id)
+        self.assertEqual(
+            turn1.data["suggested_replies"],
+            ["خطوبة بميزانية 50000 يمني"],
+        )
+
+        # Turn 2 continues the same session_id
+        turn2 = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "session_id": session_id,
+                "message": "باقة خطوبة بميزانية 50000 ريال يمني",
+                "history": [
+                    {"role": "user", "content": "السلام عليكم"},
+                    {
+                        "role": "assistant",
+                        "content": "أهلاً بكِ! ما هي المناسبة والميزانية؟",
+                    },
+                ],
+                "context": {"budget": "50000.00", "currency": "YER"},
+            },
+            format="json",
+        )
+        self.assertEqual(turn2.status_code, status.HTTP_200_OK)
+        self.assertEqual(turn2.data["session_id"], session_id)
+        self.assertEqual(turn2.data["action"], "plan")
+        self.assertEqual(
+            CoordinatorSession.objects.filter(user=self.customer).count(),
+            1,
+        )
+        self.assertEqual(
+            CoordinatorMessage.objects.filter(session_id=session_id).count(),
+            4,
+        )
+
+        # Other user cannot read, continue, or delete someone else's session
+        detail_url = reverse(
+            "coordinator-session-detail",
+            kwargs={"session_id": session_id},
+        )
+        self._auth(self.owner_2)
+        self.assertEqual(
+            self.client.get(detail_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.delete(detail_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("coordinator-chat"),
+                {"session_id": session_id, "message": "محاولة تطفل"},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Owner lists saved sessions
+        self._auth(self.customer)
+        list_res = self.client.get(sessions_url)
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_res.data["count"], 1)
+        row = list_res.data["results"][0]
+        self.assertEqual(row["id"], session_id)
+        self.assertEqual(row["occasion"], "خطوبة")
+        self.assertEqual(row["currency"], "YER")
+        self.assertEqual(row["messages_count"], 4)
+
+        # Owner retrieves session details with live rebuilt product data
+        detail_res = self.client.get(detail_url)
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(detail_res.data["messages"]), 4)
+        last_msg = detail_res.data["messages"][-1]
+        self.assertEqual(
+            last_msg["plan"]["items"][0]["product"]["id"],
+            self.prod_sweets_yer.id,
+        )
+        self.assertTrue(
+            last_msg["plan"]["items"][0]["product"]["store_is_verified"]
+        )
+
+        # Owner deletes session atomically (messages + session deleted cleanly)
+        del_res = self.client.delete(detail_url)
+        self.assertEqual(del_res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(
+            CoordinatorSession.objects.filter(pk=session_id).exists()
+        )
+        self.assertEqual(
+            CoordinatorMessage.objects.filter(session_id=session_id).count(),
+            0,
+        )
