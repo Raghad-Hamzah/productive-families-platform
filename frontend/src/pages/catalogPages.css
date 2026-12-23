@@ -375,6 +375,22 @@
 }
 
 /* Image Search Preview Banner */
+.nataj-image-search-only-preview {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.25rem;
+}
+
+.nataj-image-search-thumb-lg {
+  width: 160px;
+  height: 160px;
+  object-fit: cover;
+  border-radius: 18px;
+  border: 2px solid #dfd8ca;
+  box-shadow: 0 6px 18px rgba(45, 53, 45, 0.1);
+  background-color: #ffffff;
+}
+
 .nataj-image-search-banner {
   background-color: #f7f2ea;
   border: 1px solid #dfd8ca;

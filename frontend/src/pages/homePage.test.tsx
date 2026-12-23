@@ -83,7 +83,7 @@ describe('HomePage exact design & behavior', () => {
     expect(
       await screen.findByRole('heading', { name: 'نتائج البحث بالصورة' }),
     ).toBeTruthy();
-    expect(screen.getByText('الصورة المختارة: cake.jpg')).toBeTruthy();
+    expect(screen.getByAltText('cake.jpg')).toBeTruthy();
   });
 
   it('يظهر السلة والإشعارات معطلتين للمستخدم المسجل دخوله فقط', async () => {

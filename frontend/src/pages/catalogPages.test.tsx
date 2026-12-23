@@ -114,7 +114,7 @@ describe('v0.3 Catalog, Search, ProductDetails, StoreProducts & Categories', () 
     renderApp('/search?q=عسل');
 
     expect(
-      await screen.findByText('مرتب حسب الأقرب لمحافظتك'),
+      await screen.findByText('معجنات بالعسل والحبة السوداء'),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'نطاق السعر' }));
     const minInput = screen.getByLabelText('من') as HTMLInputElement;

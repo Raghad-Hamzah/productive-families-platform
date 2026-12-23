@@ -243,12 +243,6 @@ export function StoreDetailsPage() {
           aria-label="تعريف المتجر"
           className="nataj-store-identity-hero"
         >
-          {store.cover_image ? (
-            <div className="nataj-store-cover-preview">
-              <img src={store.cover_image} alt={`غلاف ${store.name}`} />
-            </div>
-          ) : null}
-
           <div className="nataj-store-identity-main">
             <div className="nataj-store-avatar-lg" aria-hidden="true">
               {store.logo ? (

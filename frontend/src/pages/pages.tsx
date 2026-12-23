@@ -1,4 +1,11 @@
-﻿import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+﻿import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { useFavorites } from '../app/useFavorites';
@@ -6,9 +13,30 @@ import { CameraIcon, SearchIcon } from '../components/AppIcons';
 import { ProductCard } from '../components/ProductCard';
 import { listCategories, listPublicProducts } from '../services/catalogService';
 import { getActiveCampaign } from '../services/promotionsService';
+import type { Product } from '../types/catalog';
 
-const QUICK_SUGGESTIONS = [
+type SmartSuggestionCard = {
+  key: string;
+  line1: string;
+  line2: string;
+  ariaLabel: string;
+  image: string;
+  fallbackImage?: string;
+  alt: string;
+  targetPath: string;
+};
+
+const SUGGESTION_PREFIXES = [
+  'أريد باقة تشمل',
+  'أبحث عن',
+  'نسّق لي مناسبة مع',
+  'هدية مميزة:',
+  'ضيافة رائعة مع',
+] as const;
+
+const QUICK_SUGGESTIONS: SmartSuggestionCard[] = [
   {
+    key: 'default-gift',
     line1: 'أريد هدية',
     line2: 'لشخص مميز',
     ariaLabel: 'أريد هدية لشخص مميز',
@@ -18,6 +46,7 @@ const QUICK_SUGGESTIONS = [
     targetPath: `/coordinator?occasion=${encodeURIComponent('هدية')}`,
   },
   {
+    key: 'default-flowers',
     line1: 'أريد منسق قريب',
     line2: 'لحفلة الخطوبة',
     ariaLabel: 'أريد منسق قريب لحفلة الخطوبة',
@@ -27,6 +56,7 @@ const QUICK_SUGGESTIONS = [
     targetPath: `/coordinator?occasion=${encodeURIComponent('خطوبة')}`,
   },
   {
+    key: 'default-food',
     line1: 'ابحث عن ورق عنب',
     line2: 'لذيذ',
     ariaLabel: 'ابحث عن ورق عنب لذيذ',
@@ -36,6 +66,55 @@ const QUICK_SUGGESTIONS = [
     targetPath: `/coordinator?occasion=${encodeURIComponent('ضيافة')}&q=${encodeURIComponent('ورق عنب')}`,
   },
 ];
+
+function seededShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let s = Math.floor(seed * 2147483647) || 1;
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    s = (s * 48271) % 2147483647;
+    const j = s % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function buildDbSuggestions(
+  products: Product[],
+  randomSeed: number,
+): SmartSuggestionCard[] {
+  const withImages = products.filter(
+    (p) => Boolean(p.primary_thumbnail || p.primary_image),
+  );
+  if (withImages.length === 0) {
+    return QUICK_SUGGESTIONS;
+  }
+
+  const shuffled = seededShuffle(withImages, randomSeed);
+  const cards: SmartSuggestionCard[] = shuffled.map((product, idx) => {
+    const prefix = SUGGESTION_PREFIXES[idx % SUGGESTION_PREFIXES.length];
+    const imgUrl =
+      product.primary_thumbnail ||
+      product.primary_image ||
+      '/images/hero-banner.jpg';
+    const label = `${prefix} ${product.name}`;
+    return {
+      key: `db-prod-${product.id}`,
+      line1: prefix,
+      line2: product.name,
+      ariaLabel: label,
+      image: imgUrl,
+      fallbackImage: '/images/hero-banner.jpg',
+      alt: product.name,
+      targetPath: `/coordinator?q=${encodeURIComponent(product.name)}`,
+    };
+  });
+
+  // إذا كان عدد المنتجات في القاعدة أقل من 3، أكمِل بالبطاقات الافتراضية
+  if (cards.length < 3) {
+    return [...cards, ...QUICK_SUGGESTIONS.slice(0, 3 - cards.length)];
+  }
+  return cards;
+}
 
 function NatajHeroSprig({ flipped = false }: { flipped?: boolean }) {
   return (
@@ -245,6 +324,9 @@ export function HomePage() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(
     undefined,
   );
+  const [randomSeed] = useState(() => Math.random());
+  const [suggestionOffset, setSuggestionOffset] = useState(0);
+  const [isSuggestionsPaused, setIsSuggestionsPaused] = useState(false);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
   const { isFavorited, toggleFavorite } = useFavorites();
@@ -263,6 +345,13 @@ export function HomePage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const suggestionsProductsQuery = useQuery({
+    queryKey: ['catalog', 'home-suggestions-pool'],
+    queryFn: () => listPublicProducts({}),
+    retry: false,
+    staleTime: 2 * 60 * 1000,
+  });
+
   const discoverProductsQuery = useQuery({
     queryKey: ['catalog', 'home-discover', selectedCategoryId ?? null],
     queryFn: () =>
@@ -272,6 +361,32 @@ export function HomePage() {
     retry: false,
     staleTime: 60 * 1000,
   });
+
+  const smartSuggestions = useMemo(
+    () =>
+      buildDbSuggestions(
+        suggestionsProductsQuery.data?.results ?? [],
+        randomSeed,
+      ),
+    [suggestionsProductsQuery.data?.results, randomSeed],
+  );
+
+  // تحريك الاقتراحات أفقيًا كل 3 ثوانٍ تلقائيًا مع التوقف عند تمرير المؤشر
+  useEffect(() => {
+    if (smartSuggestions.length <= 3 || isSuggestionsPaused) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      setSuggestionOffset((prev) => (prev + 1) % smartSuggestions.length);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [smartSuggestions.length, isSuggestionsPaused]);
+
+  const visibleSuggestions = useMemo(() => {
+    const total = smartSuggestions.length;
+    if (total <= 3) return smartSuggestions;
+    return [0, 1, 2].map((i) => smartSuggestions[(suggestionOffset + i) % total]);
+  }, [smartSuggestions, suggestionOffset]);
 
   const activeCampaign = activeCampaignQuery.data;
   const hasCampaignBanner = Boolean(activeCampaign?.home_banner_image);
@@ -410,37 +525,43 @@ export function HomePage() {
           <div className="nataj-heading-line" aria-hidden="true" />
         </div>
 
-        <div className="nataj-suggestions-grid">
-          {QUICK_SUGGESTIONS.map((item) => (
-            <button
-              key={item.ariaLabel}
-              type="button"
-              className="nataj-suggestion-card"
-              title="ابدأ التنسيق الذكي الآن"
-              aria-label={item.ariaLabel}
-              onClick={() => navigate(item.targetPath)}
-            >
-              <span className="nataj-card-arrow" aria-hidden="true">
-                <NatajChevronIcon size={18} />
-              </span>
+        <div
+          className="nataj-suggestions-carousel"
+          onMouseEnter={() => setIsSuggestionsPaused(true)}
+          onMouseLeave={() => setIsSuggestionsPaused(false)}
+        >
+          <div className="nataj-suggestions-grid is-animated">
+            {visibleSuggestions.map((item) => (
+              <button
+                key={`${item.key}-${suggestionOffset}`}
+                type="button"
+                className="nataj-suggestion-card nataj-suggestion-slide-in"
+                title="ابدأ التنسيق الذكي الآن"
+                aria-label={item.ariaLabel}
+                onClick={() => navigate(item.targetPath)}
+              >
+                <span className="nataj-card-arrow" aria-hidden="true">
+                  <NatajChevronIcon size={18} />
+                </span>
 
-              <div className="nataj-card-copy">
-                <p>{item.line1}</p>
-                <p>{item.line2}</p>
-              </div>
+                <div className="nataj-card-copy">
+                  <p>{item.line1}</p>
+                  <p>{item.line2}</p>
+                </div>
 
-              <img
-                src={item.image}
-                alt={item.alt}
-                className="nataj-card-image"
-                onError={(event) => {
-                  if (item.fallbackImage) {
-                    event.currentTarget.src = item.fallbackImage;
-                  }
-                }}
-              />
-            </button>
-          ))}
+                <img
+                  src={item.image}
+                  alt={item.alt}
+                  className="nataj-card-image"
+                  onError={(event) => {
+                    if (item.fallbackImage) {
+                      event.currentTarget.src = item.fallbackImage;
+                    }
+                  }}
+                />
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
