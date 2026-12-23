@@ -1,5 +1,6 @@
 import logging
-from decimal import Decimal
+import re
+from decimal import Decimal, InvalidOperation
 
 from django.db.models import (
     Case,
@@ -32,7 +33,12 @@ def _quantize(amount):
     return Decimal(amount).quantize(TWO_PLACES)
 
 
-def resolve_target_location(governorate_id=None, district_id=None, user=None):
+def resolve_target_location(
+    governorate_id=None,
+    district_id=None,
+    user=None,
+    allow_user_default=True,
+):
     """Validate governorate/district consistency and default to user's district."""
     governorate = None
     district = None
@@ -68,7 +74,7 @@ def resolve_target_location(governorate_id=None, district_id=None, user=None):
                 {"district_id": "المديرية المحددة لا تتبع المحافظة المختارة."}
             )
 
-    if district is None and governorate is None:
+    if district is None and governorate is None and allow_user_default:
         if user is not None and user.is_authenticated and user.district_id:
             fallback_district = (
                 District.objects.select_related("governorate")
@@ -99,6 +105,150 @@ def resolve_target_location(governorate_id=None, district_id=None, user=None):
         "district_name": district.name if district else None,
     }
     return target_location, resolved_gov_id, resolved_dist_id
+
+
+_SAR_PATTERNS = re.compile(
+    r"(?:^|[\s،,.؛:!؟()\-])(?:sar|ريال\s*سعودي|ريالاً\s*سعودياً|بالسعودي|سعودي|سعودية)(?=$|[\s،,.؛:!؟()\-])"
+    r"|(?:^|[\s،,.؛:!؟()\-0-9])ر\.\s*س(?=$|[\s،,.؛:!؟()\-])",
+    re.IGNORECASE,
+)
+_YER_PATTERNS = re.compile(
+    r"(?:^|[\s،,.؛:!؟()\-])(?:yer|ريال\s*يمني|ريالاً\s*يمنياً|باليمني|يمني|يمنية)(?=$|[\s،,.؛:!؟()\-])"
+    r"|(?:^|[\s،,.؛:!؟()\-0-9])ر\.\s*ي(?=$|[\s،,.؛:!؟()\-])",
+    re.IGNORECASE,
+)
+
+
+def _normalize_arabic_name(value):
+    text = " ".join((value or "").strip().split())
+    text = re.sub(r"[\u064B-\u0652\u0670]", "", text)
+    text = (
+        text.replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("آ", "ا")
+        .replace("ى", "ي")
+        .replace("ة", "ه")
+    )
+    for prefix in ("محافظه ", "مديريه "):
+        if text.startswith(prefix):
+            text = text[len(prefix) :].strip()
+    return text.lower()
+
+
+def infer_currency_from_message(message):
+    """Detect unambiguous SAR or YER currency mentions in message text."""
+    text = (message or "").strip()
+    if not text:
+        return None
+    has_sar = bool(_SAR_PATTERNS.search(text))
+    has_yer = bool(_YER_PATTERNS.search(text))
+    if has_sar and not has_yer:
+        return Product.Currency.SAR
+    if has_yer and not has_sar:
+        return Product.Currency.YER
+    return None
+
+
+def resolve_location_from_names(governorate_name=None, district_name=None):
+    """Match extracted Arabic location names against active DB records."""
+    matched_gov = None
+    matched_dist = None
+
+    norm_gov = _normalize_arabic_name(governorate_name)
+    norm_dist = _normalize_arabic_name(district_name)
+
+    if norm_gov:
+        for gov in Governorate.objects.filter(is_active=True):
+            if _normalize_arabic_name(gov.name) == norm_gov:
+                matched_gov = gov
+                break
+
+    if norm_dist:
+        districts_qs = District.objects.select_related("governorate").filter(
+            is_active=True,
+            governorate__is_active=True,
+        )
+        if matched_gov is not None:
+            districts_qs = districts_qs.filter(governorate=matched_gov)
+        for dist in districts_qs:
+            if _normalize_arabic_name(dist.name) == norm_dist:
+                matched_dist = dist
+                break
+
+    if matched_dist is not None and matched_gov is None:
+        matched_gov = matched_dist.governorate
+
+    gov_id = matched_gov.id if matched_gov is not None else None
+    dist_id = matched_dist.id if matched_dist is not None else None
+
+    if matched_gov is None and matched_dist is None:
+        return None, None, None
+
+    target_location = {
+        "governorate_id": gov_id,
+        "governorate_name": matched_gov.name if matched_gov else None,
+        "district_id": dist_id,
+        "district_name": matched_dist.name if matched_dist else None,
+    }
+    return gov_id, dist_id, target_location
+
+
+def parse_positive_decimal(value):
+    if value in (None, ""):
+        return None
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    if parsed <= 0:
+        return None
+    return _quantize(parsed)
+
+
+def enrich_extracted_context(raw_extracted):
+    """Normalize AI extracted_context and resolve governorate_id/district_id."""
+    data = raw_extracted if isinstance(raw_extracted, dict) else {}
+    gov_name = data.get("governorate_name")
+    dist_name = data.get("district_name")
+    gov_id, dist_id, _ = resolve_location_from_names(
+        governorate_name=gov_name,
+        district_name=dist_name,
+    )
+    raw_prefs = data.get("preferences")
+    preferences = (
+        [str(item).strip() for item in raw_prefs if str(item).strip()]
+        if isinstance(raw_prefs, list)
+        else []
+    )
+    raw_budget = data.get("budget")
+    budget_value = None
+    if raw_budget not in (None, ""):
+        parsed_budget = parse_positive_decimal(raw_budget)
+        if parsed_budget is not None:
+            budget_value = f"{parsed_budget}"
+
+    raw_currency = data.get("currency")
+    currency_value = (
+        raw_currency if raw_currency in {Product.Currency.SAR, Product.Currency.YER} else None
+    )
+    occasion_raw = data.get("occasion")
+    occasion_value = (
+        str(occasion_raw).strip() or None
+        if occasion_raw is not None
+        else None
+    )
+
+    return {
+        "occasion": occasion_value,
+        "budget": budget_value,
+        "currency": currency_value,
+        "preferences": preferences,
+        "governorate_name": str(gov_name).strip() if gov_name else None,
+        "district_name": str(dist_name).strip() if dist_name else None,
+        "governorate_id": gov_id,
+        "district_id": dist_id,
+        "wants_reset_occasion": bool(data.get("wants_reset_occasion", False)),
+    }
 
 
 def compute_geo_priority(store, target_governorate_id, target_district_id):
