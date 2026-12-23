@@ -269,6 +269,7 @@ export function StoresListPage() {
                     isVerified={store.is_verified_store}
                     hasBankTransfer={store.has_bank_transfer}
                     followersCount={store.followers_count}
+                    likesCount={store.likes_count}
                     description={store.description}
                     logo={store.logo}
                     locationText={locationText}

@@ -123,7 +123,7 @@ export function StoreOffersPage() {
             <span>عرض جديد</span>
           </Link>
 
-          <BackButton fallbackTo={`/store/${activeStoreId}`} />
+          <BackButton to={`/store/${activeStoreId}`} />
         </div>
 
         <div className="nataj-offers-tabs-center-wrap">

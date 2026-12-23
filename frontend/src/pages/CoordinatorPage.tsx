@@ -148,28 +148,84 @@ function normalizeArabicText(input: string): string {
     .trim();
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesWholeArabicWord(normalizedText: string, normalizedTerm: string): boolean {
+  if (!normalizedTerm) return false;
+  const cleanedText = normalizedText.replace(/\u0640/g, ' ');
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escapeRegExp(normalizedTerm)}(?![\\p{L}\\p{N}])`,
+    'u',
+  );
+  return pattern.test(cleanedText);
+}
+
+function applyThousandMultiplier(rawNum: string, hasThousandWord: boolean): string | null {
+  const val = Number(rawNum);
+  if (!Number.isFinite(val) || val <= 0) return null;
+  if (!hasThousandWord) return rawNum;
+  const scaled = val * 1000;
+  return Number.isInteger(scaled) ? String(scaled) : String(Number(scaled.toFixed(2)));
+}
+
 function extractBudgetFromText(rawText: string): string | null {
   const normalized = normalizeArabicDigits(rawText);
+
+  // 1) أولوية قصوى: رقم مرتبط بالعملة (مع دعم ألف / الف / آلاف)
   const currencyLinkedMatch = normalized.match(
-    /(?:بـ?\s*|ميزاني(?:ة|ه)\s*|حدود\s*|إلى\s*|الى\s*)?(\d+(?:\.\d{1,2})?)\s*(?:ريال|ر\.?\s*[يس]|يمني|سعودي|yer|sar)/i,
+    /(\d+(?:\.\d{1,2})?)\s*(ألف|الف|آلاف|الاف)?\s*(?:ريال|ر\.?\s*[يس]|يمني|يمنية|سعودي|سعودية|yer|sar)/i,
   );
   if (currencyLinkedMatch?.[1]) {
-    const val = Number(currencyLinkedMatch[1]);
-    if (Number.isFinite(val) && val > 0) {
-      return currencyLinkedMatch[1];
-    }
+    const parsed = applyThousandMultiplier(
+      currencyLinkedMatch[1],
+      Boolean(currencyLinkedMatch[2]),
+    );
+    if (parsed) return parsed;
   }
 
-  const allMatches = normalized.match(/\d+(?:\.\d{1,2})?/g);
-  if (!allMatches) return null;
+  // 2) أولوية ثانية: رقم مسبوق بكلمات الميزانية أو السعر (مثل: بميزانية 50000، بـ 50 ألف، حدود 30 الف)
+  const keywordLinkedMatch = normalized.match(
+    /(?:بميزاني[ةه]|ميزاني[ةه]|الميزاني[ةه]|ميزانيتي|بحدود|حدود|بمبلغ|مبلغ|بسعر|بـ\s*|إلى|الى)\s*(\d+(?:\.\d{1,2})?)\s*(ألف|الف|آلاف|الاف)?/i,
+  );
+  if (keywordLinkedMatch?.[1]) {
+    const parsed = applyThousandMultiplier(
+      keywordLinkedMatch[1],
+      Boolean(keywordLinkedMatch[2]),
+    );
+    if (parsed) return parsed;
+  }
 
-  for (const candidate of allMatches) {
+  // 3) أولوية ثالثة: رقم متبوع مباشرة بكلمة ألف / الف / آلاف
+  const thousandMatch = normalized.match(
+    /(\d+(?:\.\d{1,2})?)\s*(ألف|الف|آلاف|الاف)/i,
+  );
+  if (thousandMatch?.[1]) {
+    const parsed = applyThousandMultiplier(thousandMatch[1], true);
+    if (parsed) return parsed;
+  }
+
+  // 4) احتياطي: أول رقم موجب ليس عدد أشخاص/قطع/أيام
+  const numberRegex = /(\d+(?:\.\d{1,2})?)(?:\s+([^\s،,.]+))?/g;
+  const nonBudgetUnits =
+    /^(?:شخص|أشخاص|اشخاص|ضيف|ضيوف|فرد|أفراد|افراد|قطعة|قطعه|قطع|منتج|منتجات|يوم|أيام|ايام|ساعة|ساعه|ساعات)$/i;
+  let fallbackNumber: string | null = null;
+  let match: RegExpExecArray | null = numberRegex.exec(normalized);
+  while (match !== null) {
+    const candidate = match[1];
+    const nextWord = match[2] ?? '';
     const val = Number(candidate);
     if (Number.isFinite(val) && val > 0) {
-      return candidate;
+      if (!fallbackNumber) fallbackNumber = candidate;
+      if (!nonBudgetUnits.test(nextWord)) {
+        return candidate;
+      }
     }
+    match = numberRegex.exec(normalized);
   }
-  return null;
+
+  return fallbackNumber;
 }
 
 function extractCurrencyFromText(rawText: string): Currency | null {
@@ -482,6 +538,7 @@ export function CoordinatorPage() {
   );
   const [inputText, setInputText] = useState('');
   const [isLocationOpen, setIsLocationOpen] = useState(false);
+  const [locationClearedByUser, setLocationClearedByUser] = useState(false);
 
   const [swapState, setSwapState] = useState<{
     messageId: string;
@@ -493,9 +550,12 @@ export function CoordinatorPage() {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  const effectiveGovernorateId =
-    context.governorateId || profile?.governorateId || 0;
-  const effectiveDistrictId = context.districtId || profile?.districtId || 0;
+  const effectiveGovernorateId = locationClearedByUser
+    ? 0
+    : context.governorateId || profile?.governorateId || 0;
+  const effectiveDistrictId = locationClearedByUser
+    ? 0
+    : context.districtId || profile?.districtId || 0;
 
   const governoratesQuery = useQuery({
     queryKey: ['governorates'],
@@ -532,12 +592,13 @@ export function CoordinatorPage() {
     rawText: string,
     currentGovId: number,
     currentDistId: number,
-  ): Promise<{ governorateId: number; districtId: number }> {
+  ): Promise<{ governorateId: number; districtId: number; matchedInText: boolean }> {
     const normalized = normalizeArabicText(rawText);
     const govs: Governorate[] = governoratesQuery.data ?? [];
 
     let matchedGovId = currentGovId;
     let matchedDistId = currentDistId;
+    let matchedInText = false;
 
     const sortedGovs = [...govs].sort(
       (a, b) =>
@@ -545,7 +606,8 @@ export function CoordinatorPage() {
     );
     for (const gov of sortedGovs) {
       const govNorm = normalizeArabicText(gov.name);
-      if (govNorm.length >= 2 && normalized.includes(govNorm)) {
+      if (govNorm.length >= 2 && matchesWholeArabicWord(normalized, govNorm)) {
+        matchedInText = true;
         if (gov.id !== matchedGovId) {
           matchedGovId = gov.id;
           matchedDistId = 0;
@@ -575,14 +637,19 @@ export function CoordinatorPage() {
       );
       for (const dist of sortedDists) {
         const distNorm = normalizeArabicText(dist.name);
-        if (distNorm.length >= 2 && normalized.includes(distNorm)) {
+        if (distNorm.length >= 2 && matchesWholeArabicWord(normalized, distNorm)) {
+          matchedInText = true;
           matchedDistId = dist.id;
           break;
         }
       }
     }
 
-    return { governorateId: matchedGovId, districtId: matchedDistId };
+    return {
+      governorateId: matchedGovId,
+      districtId: matchedDistId,
+      matchedInText,
+    };
   }
 
   async function requestCoordinatorPlan(payload: CoordinatorPlanPayload) {
@@ -651,18 +718,31 @@ export function CoordinatorPage() {
     const detectedBudget = extractBudgetFromText(trimmed);
     const detectedCurrency = extractCurrencyFromText(trimmed);
     const detectedOccasion = extractOccasionFromText(trimmed);
-    const { governorateId: nextGovId, districtId: nextDistId } =
-      await detectLocationInText(
-        trimmed,
-        effectiveGovernorateId,
-        effectiveDistrictId,
-      );
+    const {
+      governorateId: nextGovId,
+      districtId: nextDistId,
+      matchedInText,
+    } = await detectLocationInText(
+      trimmed,
+      effectiveGovernorateId,
+      effectiveDistrictId,
+    );
+
+    if (matchedInText) {
+      setLocationClearedByUser(false);
+    }
+
+    const isOccasionSwitched =
+      Boolean(detectedOccasion) &&
+      Boolean(context.occasion) &&
+      detectedOccasion !== context.occasion;
 
     const nextCurrency: Currency = detectedCurrency ?? context.currency;
     const nextBudget = detectedBudget ?? context.budget;
     const nextOccasion = detectedOccasion ?? context.occasion;
-    const nextMessageParts =
-      isPureBudgetOrCurrencyMessage(trimmed) && context.messageParts.length > 0
+    const nextMessageParts = isOccasionSwitched
+      ? [trimmed]
+      : isPureBudgetOrCurrencyMessage(trimmed) && context.messageParts.length > 0
         ? context.messageParts
         : [...context.messageParts, trimmed];
 
@@ -729,6 +809,7 @@ export function CoordinatorPage() {
     setSwapState(null);
     setInputText('');
     setIsLocationOpen(false);
+    setLocationClearedByUser(false);
     setContext({
       occasion: '',
       messageParts: [],
@@ -1095,7 +1176,10 @@ export function CoordinatorPage() {
                             className="nataj-coord-item-card"
                           >
                             <div className="nataj-coord-item-media">
-                              <Link to={`/products/${item.product.id}`}>
+                              <Link
+                                to={`/products/${item.product.id}`}
+                                state={{ backTo: `${location.pathname}${location.search}` }}
+                              >
                                 <img src={imgUrl} alt={item.product.name} />
                               </Link>
 
@@ -1122,7 +1206,10 @@ export function CoordinatorPage() {
 
                             <div className="nataj-coord-item-body">
                               <h3 className="nataj-coord-item-title">
-                                <Link to={`/products/${item.product.id}`}>
+                                <Link
+                                  to={`/products/${item.product.id}`}
+                                  state={{ backTo: `${location.pathname}${location.search}` }}
+                                >
                                   {item.product.name}
                                 </Link>
                               </h3>
@@ -1151,6 +1238,7 @@ export function CoordinatorPage() {
                               <div className="nataj-coord-item-meta">
                                 <Link
                                   to={storeLink}
+                                  state={{ backTo: `${location.pathname}${location.search}` }}
                                   className="nataj-coord-store-link"
                                 >
                                   <StoreIcon size={13} />
@@ -1191,6 +1279,7 @@ export function CoordinatorPage() {
                                 </button>
                                 <Link
                                   to={`/products/${item.product.id}`}
+                                  state={{ backTo: `${location.pathname}${location.search}` }}
                                   className="nataj-coord-card-btn"
                                 >
                                   <span aria-hidden="true">👁</span>
@@ -1268,6 +1357,7 @@ export function CoordinatorPage() {
                 districtId={effectiveDistrictId}
                 disabled={planMutation.isPending}
                 onGovernorateChange={(nextGov) => {
+                  setLocationClearedByUser(nextGov === 0);
                   setContext((prev) => ({
                     ...prev,
                     governorateId: nextGov,
@@ -1275,6 +1365,9 @@ export function CoordinatorPage() {
                   }));
                 }}
                 onDistrictChange={(nextDist) => {
+                  if (nextDist > 0) {
+                    setLocationClearedByUser(false);
+                  }
                   setContext((prev) => ({
                     ...prev,
                     districtId: nextDist,
@@ -1287,6 +1380,7 @@ export function CoordinatorPage() {
                 type="button"
                 className="nataj-outline-pill"
                 onClick={() => {
+                  setLocationClearedByUser(true);
                   setContext((prev) => ({
                     ...prev,
                     governorateId: 0,

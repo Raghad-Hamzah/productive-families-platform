@@ -495,7 +495,7 @@ export function StoreProductFormPage() {
       <main className="nataj-subpage-container">
         <header className="nataj-pf-page-header">
           <h1>{isEditing ? 'تعديل المنتج' : 'إضافة منتج جديد'}</h1>
-          <BackButton fallbackTo={`/store/${activeStoreId}/products`} />
+          <BackButton to={`/store/${activeStoreId}/products`} />
         </header>
 
         {submitError ? (

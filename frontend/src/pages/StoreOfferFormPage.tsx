@@ -266,7 +266,7 @@ export function StoreOfferFormPage() {
             <GiftHeaderIcon size={24} />
             <h1>{isEditing ? 'تعديل العرض' : 'إضافة عرض جديد'}</h1>
           </div>
-          <BackButton fallbackTo={`/store/${activeStoreId}/offers`} />
+          <BackButton to={`/store/${activeStoreId}/offers`} />
         </header>
 
         {submitError ? (

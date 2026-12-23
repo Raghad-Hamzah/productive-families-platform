@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { PaymentsIcon, PinIcon, VerifiedBadgeIcon } from './AppIcons';
 
 type StoreListRowProps = {
@@ -8,6 +8,7 @@ type StoreListRowProps = {
   isVerified?: boolean;
   hasBankTransfer?: boolean;
   followersCount?: number | null;
+  likesCount?: number | null;
   description?: string | null;
   logo?: string | null;
   locationText?: string;
@@ -25,6 +26,7 @@ export function StoreListRow({
   isVerified,
   hasBankTransfer,
   followersCount,
+  likesCount,
   description,
   logo,
   locationText,
@@ -32,6 +34,7 @@ export function StoreListRow({
   linkTo,
   actions,
 }: StoreListRowProps) {
+  const location = useLocation();
   const initial = name.trim().charAt(0) || 'ن';
 
   const identityContent = (
@@ -79,6 +82,9 @@ export function StoreListRow({
           {typeof followersCount === 'number' ? (
             <span>• {followersCount} متابع</span>
           ) : null}
+          {typeof likesCount === 'number' ? (
+            <span>• {likesCount} إعجاب</span>
+          ) : null}
         </div>
       </div>
     </>
@@ -87,7 +93,11 @@ export function StoreListRow({
   return (
     <article className="nataj-store-row">
       {linkTo ? (
-        <Link to={linkTo} className="nataj-store-row-main">
+        <Link
+          to={linkTo}
+          state={{ backTo: `${location.pathname}${location.search}` }}
+          className="nataj-store-row-main"
+        >
           {identityContent}
         </Link>
       ) : (

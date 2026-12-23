@@ -71,6 +71,7 @@ export function MyStoresPage() {
                   description={store.description}
                   logo={store.logo}
                   followersCount={store.followers_count}
+                  likesCount={store.likes_count}
                   locationText={[store.governorate_name, store.district_name]
                     .filter(Boolean)
                     .join(' - ')}

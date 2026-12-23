@@ -146,7 +146,7 @@ export function FavoritesPage() {
               مفضلاتي ({isAuthenticated ? serverProducts.length : guestIds.length})
             </h1>
           </div>
-          <BackButton fallbackTo="/products" />
+          <BackButton to="/" />
         </div>
 
         {isAuthenticated && serverFavoritesQuery.isPending ? (
@@ -174,13 +174,19 @@ export function FavoritesPage() {
                 <article
                   key={product.id}
                   className="nataj-fav-card"
-                  onClick={() => navigate(`/products/${product.id}`)}
+                  onClick={() =>
+                    navigate(`/products/${product.id}`, {
+                      state: { backTo: '/favorites' },
+                    })
+                  }
                   role="button"
                   tabIndex={0}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
                       event.preventDefault();
-                      navigate(`/products/${product.id}`);
+                      navigate(`/products/${product.id}`, {
+                        state: { backTo: '/favorites' },
+                      });
                     }
                   }}
                 >

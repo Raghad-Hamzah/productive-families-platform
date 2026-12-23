@@ -267,6 +267,66 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     ).toBeTruthy();
   });
 
+  it('يدعم كلمة ألف وأولوية الميزانية ويتجنب تطابق إب داخل الكلمات وينظف السياق عند تغيير المناسبة', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+
+        if (url.endsWith('/api/v1/governorates')) {
+          return Promise.resolve(
+            jsonResponse([{ id: 1, name: 'إب', is_active: true }]),
+          );
+        }
+
+        if (url.endsWith('/api/v1/coordinator/plan') && method === 'POST') {
+          return Promise.resolve(jsonResponse(SAMPLE_PLAN_RESPONSE));
+        }
+
+        return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+      });
+
+    renderApp('/coordinator');
+
+    const chatInput = screen.getByLabelText('رسالتك إلى المنسّق الذكي');
+
+    // رسالة تحتوي كلمات بها "اب" (ألعاب، شباب) + عدد أشخاص (30) + ميزانية (50 ألف)
+    fireEvent.change(chatInput, {
+      target: { value: 'أريد هدية ألعاب شباب لـ 30 شخص بميزانية 50 ألف ريال يمني' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+
+    await waitFor(() => {
+      const planCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>
+        String(reqUrl).endsWith('/api/v1/coordinator/plan'),
+      );
+      expect(planCalls.length).toBe(1);
+      const body = JSON.parse(String(planCalls[0][1]?.body));
+      expect(body.budget).toBe('50000');
+      expect(body.currency).toBe('YER');
+      expect(body.occasion).toBe('هدية');
+      expect(body.governorate_id).toBeUndefined();
+    });
+
+    // تغيير المناسبة داخل نفس المحادثة ← يجب تنظيف كلمات الرسالة القديمة
+    fireEvent.change(chatInput, {
+      target: { value: 'حفلة تخرج بـ 25 الف' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+
+    await waitFor(() => {
+      const planCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>
+        String(reqUrl).endsWith('/api/v1/coordinator/plan'),
+      );
+      expect(planCalls.length).toBe(2);
+      const secondBody = JSON.parse(String(planCalls[1][1]?.body));
+      expect(secondBody.occasion).toBe('تخرج');
+      expect(secondBody.budget).toBe('25000');
+      expect(secondBody.message).toBe('حفلة تخرج بـ 25 الف');
+    });
+  });
+
   it('لا يعيد إرسال POST إضافة للحملة عند تعديل منتج مشارك فيها أصلًا (منع 409)', async () => {
     tokenStorage.setAccess('merchant-token');
 

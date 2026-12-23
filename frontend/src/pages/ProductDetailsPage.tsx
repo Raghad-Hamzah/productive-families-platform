@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { useFavorites } from '../app/useFavorites';
 import {
@@ -79,6 +79,8 @@ function formatNumericPrice(raw: string): string {
 
 export function ProductDetailsPage() {
   const { productId } = useParams();
+  const location = useLocation();
+  const currentBackTo = (location.state as { backTo?: string } | null)?.backTo;
   const parsedProductId = Number(productId);
   const isValidId = Number.isInteger(parsedProductId) && parsedProductId > 0;
   const queryClient = useQueryClient();
@@ -418,7 +420,14 @@ export function ProductDetailsPage() {
             className="nataj-pdp-grid"
           >
             <div className="nataj-pdp-details-card">
-              <Link to={storeRouteTarget} className="nataj-pdp-store-card">
+              <Link
+                to={storeRouteTarget}
+                state={{
+                  backTo: `${location.pathname}${location.search}`,
+                  ...(currentBackTo ? { parentBackTo: currentBackTo } : {}),
+                }}
+                className="nataj-pdp-store-card"
+              >
                 <div className="nataj-image-search-preview-wrap">
                   {store?.logo ? (
                     <img

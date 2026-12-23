@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ApiClientError } from '../api/apiClient';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import { AdminDateFilterPopover } from '../components/AdminDateFilterPopover';
 import { matchesDateRangeFilter } from '../utils/dateFilters';
@@ -21,94 +20,6 @@ import type { SeasonalCampaign } from '../types/promotions';
 import { extractSubmissionError } from '../utils/formErrors';
 import './storeManagement.css';
 import './promotionsPages.css';
-
-const PREVIEW_CAMPAIGNS: SeasonalCampaign[] = [
-  {
-    id: 9001,
-    name: 'حملة رمضان المبارك',
-    description: 'حملة رمضان المبارك',
-    home_banner_image: null,
-    page_banner_image: null,
-    primary_color: '#2E5339',
-    secondary_color: '#6C7362',
-    card_color: '#C99E58',
-    text_color: '#F4ECE1',
-    starts_at: '2025-02-25T00:00:00Z',
-    ends_at: '2025-03-25T23:59:59Z',
-    status: 'active',
-    created_by_id: 1,
-    created_at: '2025-02-01T00:00:00Z',
-    updated_at: '2025-02-01T00:00:00Z',
-  },
-  {
-    id: 9002,
-    name: 'حملة عيد الفطر المبارك',
-    description: 'حملة عيد الفطر المبارك',
-    home_banner_image: null,
-    page_banner_image: null,
-    primary_color: '#4E7D73',
-    secondary_color: '#C97B63',
-    card_color: '#E6C280',
-    text_color: '#F7F1E5',
-    starts_at: '2025-03-28T00:00:00Z',
-    ends_at: '2025-04-05T23:59:59Z',
-    status: 'scheduled',
-    created_by_id: 1,
-    created_at: '2025-02-10T00:00:00Z',
-    updated_at: '2025-02-10T00:00:00Z',
-  },
-  {
-    id: 9003,
-    name: 'حملة العودة للمدارس',
-    description: 'حملة العودة للمدارس',
-    home_banner_image: null,
-    page_banner_image: null,
-    primary_color: '#1F3A52',
-    secondary_color: '#D49A37',
-    card_color: '#6E8F64',
-    text_color: '#FAF5EE',
-    starts_at: '2024-09-01T00:00:00Z',
-    ends_at: '2024-09-15T23:59:59Z',
-    status: 'ended',
-    created_by_id: 1,
-    created_at: '2024-08-15T00:00:00Z',
-    updated_at: '2024-08-15T00:00:00Z',
-  },
-  {
-    id: 9004,
-    name: 'حملة الشتاء والمنتجات الدافئة',
-    description: 'حملة الشتاء والمنتجات الدافئة',
-    home_banner_image: null,
-    page_banner_image: null,
-    primary_color: '#2B4C65',
-    secondary_color: '#A94F35',
-    card_color: '#6B7F4A',
-    text_color: '#F5EFE6',
-    starts_at: '2024-11-20T00:00:00Z',
-    ends_at: '2024-12-15T23:59:59Z',
-    status: 'ended',
-    created_by_id: 1,
-    created_at: '2024-11-01T00:00:00Z',
-    updated_at: '2024-11-01T00:00:00Z',
-  },
-  {
-    id: 9005,
-    name: 'حملة عيد الأضحى المبارك',
-    description: 'حملة عيد الأضحى المبارك',
-    home_banner_image: null,
-    page_banner_image: null,
-    primary_color: '#2E5339',
-    secondary_color: '#C9A76A',
-    card_color: '#DFD2B8',
-    text_color: '#FAF5EE',
-    starts_at: '2024-06-15T00:00:00Z',
-    ends_at: '2024-06-23T23:59:59Z',
-    status: 'ended',
-    created_by_id: 1,
-    created_at: '2024-06-01T00:00:00Z',
-    updated_at: '2024-06-01T00:00:00Z',
-  },
-];
 
 function isCampaignExpired(campaign: SeasonalCampaign): boolean {
   const endMs = Date.parse(campaign.ends_at);
@@ -189,11 +100,6 @@ export function AdminCampaignsSection({
   });
 
   function handleActivateClick(campaign: SeasonalCampaign) {
-    if (isPreview404) {
-      onBanner('هذا عرض معاينة للجدول؛ يتفعّل التعديل عند ربط مسار /api/v1/admin/campaigns في الخادم.');
-      return;
-    }
-
     if (campaign.status === 'active') {
       setConfirmCampaignAction({
         campaign,
@@ -216,10 +122,6 @@ export function AdminCampaignsSection({
   }
 
   function handleDeleteClick(campaign: SeasonalCampaign) {
-    if (isPreview404) {
-      onBanner('هذا عرض معاينة للجدول؛ يتفعّل الحذف عند ربط مسار /api/v1/admin/campaigns في الخادم.');
-      return;
-    }
     setConfirmCampaignAction({
       campaign,
       nextStatus: 'cancelled',
@@ -251,17 +153,10 @@ export function AdminCampaignsSection({
     });
   }
 
-  const isPreview404 =
-    campaignsQuery.isError &&
-    campaignsQuery.error instanceof ApiClientError &&
-    campaignsQuery.error.status === 404;
-
-  const allCampaigns = isPreview404
-    ? PREVIEW_CAMPAIGNS
-    : (campaignsQuery.data?.results ?? []);
+  const allCampaigns = campaignsQuery.data?.results ?? [];
 
   const filteredCampaigns = allCampaigns.filter((camp) => {
-    const expired = !isPreview404 && isCampaignExpired(camp);
+    const expired = isCampaignExpired(camp);
     const derivedStatus =
       camp.status === 'active'
         ? 'active'
@@ -333,18 +228,12 @@ export function AdminCampaignsSection({
         />
       </div>
 
-      {isPreview404 ? (
-        <div role="status" className="nataj-alert-banner-warning">
-          بيانات معاينة تصميمية للجدول لحين تفعيل مسار <code>/api/v1/admin/campaigns</code> في الخادم.
-        </div>
-      ) : null}
-
       <section className="nataj-table-card" aria-label="جدول الحملات الموسمية">
         {campaignsQuery.isPending ? (
           <LoadingState label="جاري تحميل الحملات الموسمية..." />
-        ) : campaignsQuery.isError && !isPreview404 ? (
+        ) : campaignsQuery.isError ? (
           <ErrorState
-            message="تعذر تحميل الحملات الموسمية."
+            message="تعذر تحميل الحملات الموسمية من الخادم."
             onRetry={() => void campaignsQuery.refetch()}
           />
         ) : filteredCampaigns.length === 0 ? (
@@ -366,7 +255,7 @@ export function AdminCampaignsSection({
               </thead>
               <tbody>
                 {filteredCampaigns.map((campaign) => {
-                  const expired = !isPreview404 && isCampaignExpired(campaign);
+                  const expired = isCampaignExpired(campaign);
                   const isActiveCamp = campaign.status === 'active';
                   const isScheduledCamp = campaign.status === 'scheduled';
                   const isEndedCamp = campaign.status === 'ended' || expired;
@@ -445,11 +334,7 @@ export function AdminCampaignsSection({
                           </button>
 
                           <Link
-                            to={
-                              isPreview404
-                                ? '/admin/campaigns/new'
-                                : `/admin/campaigns/${campaign.id}/edit`
-                            }
+                            to={`/admin/campaigns/${campaign.id}/edit`}
                             className="nataj-camp-edit-btn"
                           >
                             تعديل
