@@ -1,0 +1,485 @@
+.nataj-coordinator-container {
+  gap: 1.5rem;
+}
+
+.nataj-coord-header {
+  align-items: flex-start;
+}
+
+.nataj-coord-heading-copy h1 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.6rem, 2.8vw, 2.25rem);
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-coord-heading-copy p {
+  margin: 0;
+  color: #4b5046;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.nataj-coord-input-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 22px;
+  padding: 1.5rem 1.75rem;
+  box-shadow: 0 6px 20px rgba(45, 53, 45, 0.06);
+}
+
+.nataj-coord-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.nataj-coord-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.nataj-coord-label {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #1c1c18;
+}
+
+.nataj-coord-helper {
+  font-size: 0.86rem;
+  color: #62675d;
+}
+
+.nataj-coord-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.nataj-coord-chip {
+  padding: 0.52rem 1.15rem;
+  border-radius: 9999px;
+  border: 1px solid #d8d1c2;
+  background-color: #faf6ee;
+  color: #3e4f37;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.nataj-coord-chip:hover {
+  border-color: #465f48;
+  background-color: #eff3ea;
+}
+
+.nataj-coord-chip.is-selected {
+  background-color: #465f48;
+  border-color: #465f48;
+  color: #ffffff;
+}
+
+.nataj-coord-input,
+.nataj-coord-textarea {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid #d5cfc0;
+  background-color: #fdfbf7;
+  padding: 0.72rem 1rem;
+  font-family: inherit;
+  font-size: 0.98rem;
+  color: #1c1c18;
+}
+
+.nataj-coord-input:focus,
+.nataj-coord-textarea:focus {
+  outline: 2px solid #55674d;
+  outline-offset: 1px;
+}
+
+.nataj-coord-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.nataj-coord-location-box {
+  background-color: #faf6ee;
+  border: 1px solid #e4ddd0;
+  border-radius: 16px;
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.nataj-coord-location-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.nataj-coord-error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  border-radius: 14px;
+  background-color: #fdeeee;
+  border: 1px solid #efb4b2;
+  color: #9e1c1c;
+  font-weight: 600;
+}
+
+.nataj-coord-submit-row {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.nataj-coord-submit-btn {
+  padding: 0.8rem 2rem;
+  font-size: 1.05rem;
+}
+
+/* Results Section */
+.nataj-coord-result-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.nataj-coord-summary-card {
+  background: linear-gradient(135deg, #f3f6ee 0%, #faf5ea 100%);
+  border: 1px solid #cfd9c6;
+  border-radius: 22px;
+  padding: 1.4rem 1.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.nataj-coord-summary-head h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #2f4329;
+}
+
+.nataj-coord-summary-head p {
+  margin: 0;
+  color: #3f443b;
+  line-height: 1.65;
+}
+
+.nataj-coord-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.nataj-coord-kpi {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 16px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.nataj-coord-kpi span {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #5b6157;
+}
+
+.nataj-coord-kpi strong {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #2f4329;
+}
+
+.nataj-coord-kpi.is-savings strong {
+  color: #b45309;
+}
+
+.nataj-coord-kpi.is-over-budget strong {
+  color: #ba1a1a;
+}
+
+.nataj-coord-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 1.25rem;
+}
+
+.nataj-coord-item-card {
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 12px rgba(45, 53, 45, 0.06);
+}
+
+.nataj-coord-item-media {
+  position: relative;
+  height: 210px;
+  background-color: #f7f2ea;
+  overflow: hidden;
+}
+
+.nataj-coord-item-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nataj-coord-slot-badge {
+  position: absolute;
+  bottom: 0.65rem;
+  right: 0.65rem;
+  padding: 0.28rem 0.8rem;
+  border-radius: 9999px;
+  background-color: rgba(47, 67, 41, 0.92);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.nataj-coord-item-body {
+  padding: 1rem 1.15rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  flex: 1;
+}
+
+.nataj-coord-badges-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.nataj-coord-geo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.nataj-coord-geo-pill.is-same-district {
+  background-color: #e4eedc;
+  color: #2f4f28;
+}
+
+.nataj-coord-geo-pill.is-same-governorate {
+  background-color: #f4ebd8;
+  color: #7c5222;
+}
+
+.nataj-coord-geo-pill.is-other-area {
+  background-color: #efede8;
+  color: #55594f;
+}
+
+.nataj-coord-item-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.nataj-coord-item-title a {
+  color: #1c1c18;
+  text-decoration: none;
+}
+
+.nataj-coord-item-title a:hover {
+  color: #465f48;
+  text-decoration: underline;
+}
+
+.nataj-coord-store-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #444840;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nataj-coord-store-link:hover {
+  color: #3e4f37;
+}
+
+.nataj-coord-match-reason {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #5b6157;
+  line-height: 1.5;
+}
+
+.nataj-coord-price-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.nataj-coord-effective-price {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #3e4f37;
+}
+
+.nataj-coord-saving-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  background-color: #fef3c7;
+  color: #92400e;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.nataj-coord-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.nataj-coord-unfilled-box {
+  background-color: #fdf6e9;
+  border: 1px solid #e7d1a7;
+  border-radius: 16px;
+  padding: 1rem 1.25rem;
+  color: #6b4715;
+  line-height: 1.6;
+}
+
+.nataj-coord-unfilled-box ul {
+  margin: 0.5rem 0;
+  padding-inline-start: 1.25rem;
+}
+
+.nataj-coord-unfilled-box p {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+}
+
+.nataj-coord-order-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1rem 1.25rem;
+  background-color: #ffffff;
+  border: 1px solid #dfd8ca;
+  border-radius: 18px;
+}
+
+.nataj-coord-order-disabled-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.78rem 1.65rem;
+  border-radius: 9999px;
+  border: 1px solid #c5c8b5;
+  background-color: #e6eae0;
+  color: #465f48;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.nataj-coord-order-hint {
+  font-size: 0.9rem;
+  color: #5b6157;
+  font-weight: 600;
+}
+
+/* Swap Modal */
+.nataj-coord-swap-modal {
+  max-width: 640px;
+  width: 100%;
+}
+
+.nataj-coord-swap-status {
+  margin: 0.75rem 0;
+  color: #4b5046;
+  text-align: center;
+}
+
+.nataj-coord-swap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 0.75rem;
+}
+
+.nataj-coord-swap-card {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid #dfd8ca;
+  background-color: #faf7f0;
+}
+
+.nataj-coord-swap-card img {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.nataj-coord-swap-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.nataj-coord-swap-store,
+.nataj-coord-swap-reason {
+  font-size: 0.84rem;
+  color: #5b6157;
+}
+
+@media (max-width: 900px) {
+  .nataj-coord-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .nataj-coord-row-2,
+  .nataj-coord-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .nataj-coord-swap-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

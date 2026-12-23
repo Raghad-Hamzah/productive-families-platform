@@ -6,6 +6,7 @@ import { AdminCampaignFormPage } from '../pages/AdminCampaignFormPage';
 import { AdminDashboardPage } from '../pages/AdminDashboardPage';
 import { AdminTwoFactorPage } from '../pages/AdminTwoFactorPage';
 import { CampaignPage } from '../pages/CampaignPage';
+import { CoordinatorPage } from '../pages/CoordinatorPage';
 import { CreateStorePage } from '../pages/CreateStorePage';
 import { EmployeeStoresPage } from '../pages/EmployeeStoresPage';
 import { FavoritesPage } from '../pages/FavoritesPage';
@@ -59,6 +60,7 @@ export function AppRoutes() {
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/offers" element={<OffersPage />} />
         <Route path="/campaign" element={<CampaignPage />} />
+        <Route path="/coordinator" element={<CoordinatorPage />} />
       </Route>
 
       <Route element={<RequireAuth />}>

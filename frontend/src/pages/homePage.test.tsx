@@ -117,4 +117,38 @@ describe('HomePage exact design & behavior', () => {
     expect((bellButtons[0] as HTMLButtonElement).disabled).toBe(true);
     expect((cartButtons[0] as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('يفعّل بانر نسق مناسبتك والاقتراحات الذكية لتفتح صفحة المنسّق الذكي /coordinator', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ count: 0, results: [] }),
+    );
+
+    renderApp('/');
+
+    const bannerBtn = screen.getByRole('button', {
+      name: 'نسق مناسبتك',
+    }) as HTMLButtonElement;
+    expect(bannerBtn.disabled).toBe(false);
+    fireEvent.click(bannerBtn);
+
+    expect(
+      await screen.findByRole('heading', { name: 'المُنسّق الذكي للمناسبات' }),
+    ).toBeTruthy();
+
+    cleanup();
+    renderApp('/');
+
+    const engagementSuggestion = screen.getByRole('button', {
+      name: 'أريد منسق قريب لحفلة الخطوبة',
+    }) as HTMLButtonElement;
+    expect(engagementSuggestion.disabled).toBe(false);
+    fireEvent.click(engagementSuggestion);
+
+    expect(
+      await screen.findByRole('heading', { name: 'المُنسّق الذكي للمناسبات' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'خطوبة' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
 });

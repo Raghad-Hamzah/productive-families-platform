@@ -33,7 +33,8 @@ export function PublicLayout() {
     location.pathname.startsWith('/products') ||
     location.pathname.startsWith('/offers') ||
     location.pathname.startsWith('/favorites') ||
-    location.pathname.startsWith('/campaign');
+    location.pathname.startsWith('/campaign') ||
+    location.pathname.startsWith('/coordinator');
   const isMerchant = Boolean(user && user.ownedStoreIds.length > 0);
   const isStoresSection =
     location.pathname.startsWith('/stores') ||

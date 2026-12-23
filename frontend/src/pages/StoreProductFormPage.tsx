@@ -453,9 +453,9 @@ export function StoreProductFormPage() {
       }
 
       if (savedProductId && activeCampaignQuery.data) {
-        if (joinActiveCampaign) {
+        if (joinActiveCampaign && !isAlreadyInCampaign) {
           await addProductToActiveCampaign(savedProductId);
-        } else if (isEditing) {
+        } else if (isEditing && !joinActiveCampaign && isAlreadyInCampaign) {
           await removeProductFromActiveCampaign(savedProductId).catch(
             () => undefined,
           );

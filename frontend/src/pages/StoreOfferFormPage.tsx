@@ -221,9 +221,9 @@ export function StoreOfferFormPage() {
       }
 
       if (activeCampaignQuery.data) {
-        if (joinActiveCampaign) {
+        if (joinActiveCampaign && !isAlreadyInCampaign) {
           await addProductToActiveCampaign(parsed.data.product_id);
-        } else if (isEditing) {
+        } else if (isEditing && !joinActiveCampaign && isAlreadyInCampaign) {
           await removeProductFromActiveCampaign(parsed.data.product_id).catch(
             () => undefined,
           );
