@@ -170,8 +170,7 @@
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 2. Governorate — المحافظة
@@ -211,8 +210,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 3. District — المديرية
@@ -246,7 +244,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 ---
 
 # 4. Store — المتجر
@@ -264,6 +262,10 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 | `id` | `BigAutoField` | نعم | المفتاح الأساسي |
 | `owner_id` | `ForeignKey` إلى `User` | نعم | مالك المتجر |
 | `name` | `CharField` | نعم | اسم المتجر |
+| `username` | `CharField` | لا | اسم مستخدم اختياري وفريد، بأحرف إنجليزية صغيرة وأرقام و`_` و`.` فقط، ويُمنع أن يكون أرقامًا صرفة أو كلمة محجوزة |
+| `latitude` | `DecimalField` | لا | خط العرض للموقع، ويُستخدم فقط عند تفعيل عرض المتجر على الخريطة |
+| `longitude` | `DecimalField` | لا | خط الطول للموقع، ويُستخدم فقط عند تفعيل عرض المتجر على الخريطة |
+| `show_on_map` | `BooleanField` | نعم | إظهار المتجر على الخريطة، وقيمته الافتراضية `false` |
 | `description` | `TextField` | لا | وصف المتجر |
 | `logo` | `ImageField` | لا | شعار المتجر |
 | `cover_image` | `ImageField` | لا | صورة غلاف المتجر |
@@ -292,7 +294,11 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
   - `status = approved`
   - `is_active = true`
 - لا يحتوي Store على `governorate_id`.
-- تستخرج المحافظة من `Store.district.governorate`.
+- تستخرج المحافظة من `Store.district.governorate`
+- يمكن الوصول إلى المتجر عبر `id` أو `username` أو `@username`.
+- رابط المشاركة الموحد هو `share_path` ويكون بصيغة `/stores/@username` عند وجود اسم مستخدم، أو `/stores/{id}` بدونه.
+- لا يظهر موقع المتجر على الخريطة إلا عند `show_on_map = true` ووجود `latitude` و`longitude`.
+- يمكن للتاجر تحديد موقعه تلقائيًا أو يدويًا.
 - لا يحذف المتجر نهائيًا إذا ارتبط بمنتجات أو طلبات؛ يستخدم الإيقاف أو التعطيل.
 
 ## العلاقات
@@ -305,7 +311,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 
 ---
 
@@ -321,8 +327,10 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 |---|---|---:|---|
 | `id` | `BigAutoField` | نعم | المفتاح الأساسي |
 | `store_id` | `ForeignKey` إلى `Store` | نعم | المتجر المرتبط |
-| `document_type` | `Choice` | نعم | نوع الوثيقة |
-| `file` | `FileField` | نعم | ملف محمي وغير عام |
+| `document_type` | `Choice` | نعم | النوع: `identity` أو `license` أو `other` أو `social_link` أو `text_note` |
+| `file` | `FileField` | لا | ملف محمي وغير عام، ويكون اختياريًا عند وجود `external_url` أو `note` |
+| `external_url` | `URLField` | لا | رابط خارجي للتوثيق أو التواصل |
+| `note` | `TextField` | لا | ملاحظة نصية للتوثيق |
 | `status` | `Choice` | نعم | حالة المراجعة |
 | `reviewed_by_id` | `ForeignKey` إلى `User` | لا | المدير أو المشرف المراجع |
 | `review_note` | `TextField` | لا | ملاحظة المراجعة |
@@ -343,10 +351,14 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 - يجب كتابة `review_note` عند الرفض.
 - لا يستطيع مالك المتجر اعتماد وثيقته لنفسه.
 - تسجل المراجعات الإدارية في `AuditLog`.
-
+- يجب وجود واحد على الأقل من `file` أو `external_url` أو `note`.
+- يمكن للمتجر إضافة خمسة عناصر توثيق غير مرفوضة كحد أقصى.
+- يمكن حذف وثيقة غير معتمدة عبر مسار الحذف المخصص.
+- تشمل أنواع الوثائق `social_link` و`text_note` إضافة إلى الأنواع السابقة.
+- 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 
 ---
 
@@ -403,8 +415,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 7. Category — التصنيف
@@ -561,6 +572,8 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 | `description` | `TextField` | لا | وصف العرض |
 | `original_price` | `DecimalField` | نعم | السعر قبل الخصم |
 | `discount_price` | `DecimalField` | نعم | السعر بعد الخصم |
+| `quantity_limit` | `PositiveIntegerField` | لا | الحد الأقصى لكمية العرض، ويستخدم لخصم الكمية من العروض فقط |
+| `remaining_quantity` | `PositiveIntegerField` | لا | الكمية المتبقية من العرض، ولا تتجاوز `quantity_limit` |
 | `currency` | `Choice` | نعم | `SAR` أو `YER` |
 | `starts_at` | `DateTimeField` | نعم | بداية العرض |
 | `ends_at` | `DateTimeField` | نعم | نهاية العرض |
@@ -600,7 +613,9 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 - لا يحتوي Offer على `is_active`.
 - لا يحتوي Offer على `campaign_id`.
 - لا يحتاج Offer إلى صورة مستقلة حاليًا؛ يستخدم صور المنتج.
-
+- خصم الكمية وتحديث `remaining_quantity` يطبقان على `Offer` فقط، ولا يطبقان على `Product`.
+- لا يجوز أن تكون `remaining_quantity` أكبر من `quantity_limit`، وتبقى الكمية غير محددة إذا لم تُضبط `quantity_limit`.
+  
 ## الحالة
 
 `Planned`
@@ -1405,8 +1420,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 28. TwoFactorAuth — إعدادات المصادقة الثنائية
@@ -1450,8 +1464,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
 
 # 29. TwoFactorChallenge — طلب تحقق ثنائي
@@ -1485,7 +1498,7 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
+Implemented
 ---
 
 # 30. AuditLog — سجل التدقيق
@@ -1544,9 +1557,161 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 
 ## الحالة
 
-Backend Implemented (v0.2) / UI In Progress (v0.2)
-
+Implemented
 ---
+# 31. StorePaymentAccount — حساب دفع المتجر
+
+## الغرض
+
+يمثل بيانات حساب الدفع الذي يستخدمه المتجر لاستقبال التحويلات البنكية أو تحويلات المحفظة عند الطلب.
+
+## الحقول
+
+| الحقل | النوع | إجباري؟ | الوصف والقيود |
+|---|---|---:|---|
+| `id` | `BigAutoField` | نعم | المفتاح الأساسي |
+| `store_id` | `ForeignKey` إلى `Store` | نعم | المتجر المرتبط |
+| `account_type` | `Choice` | نعم | نوع الحساب: `bank_transfer` أو `wallet` |
+| `account_name` | `CharField` | نعم | اسم صاحب الحساب أو المحفظة |
+| `account_identifier` | `CharField` | نعم | رقم الحساب أو معرف المحفظة، ولا يظهر في الاستجابات العامة |
+| `is_active` | `BooleanField` | نعم | هل طريقة الدفع فعالة؟ |
+| `created_at` | `DateTimeField` | نعم | تاريخ الإنشاء |
+| `updated_at` | `DateTimeField` | نعم | تاريخ التحديث |
+
+## القواعد
+
+- يدير مالك المتجر حسابات الدفع الخاصة بمتجره.
+- لا تظهر أرقام الحسابات أو معرفات المحافظ في `StoreSerializer` العام.
+- تعرض الاستجابة العامة فقط `has_bank_transfer` و`accepted_payment_methods`.
+- تظهر بيانات الدفع التفصيلية عند بدء عملية الدفع فقط.
+- لا تُستخدم بيانات الحساب كوسيلة تواصل عامة.
+- تسجل عمليات الإضافة والتعديل والحذف وفق صلاحيات المتجر وسجل التدقيق.
+
+## الحالة
+
+Planned
+
+# 32. StoreBlockedUser — المستخدم المحظور من المتجر
+
+## الغرض
+
+يمثل علاقة حظر مستخدم على مستوى متجر محدد.
+
+## الحقول
+
+| الحقل | النوع | إجباري؟ | الوصف والقيود |
+|---|---|---:|---|
+| `id` | `BigAutoField` | نعم | المفتاح الأساسي |
+| `store_id` | `ForeignKey` إلى `Store` | نعم | المتجر الذي طبّق الحظر |
+| `user_id` | `ForeignKey` إلى `User` | نعم | المستخدم المحظور |
+| `reason` | `TextField` | لا | سبب الحظر |
+| `created_at` | `DateTimeField` | نعم | وقت تطبيق الحظر |
+
+## القواعد
+
+- لا يمكن للمستخدم حظر نفسه.
+- يدير الحظر مالك المتجر أو الموظف النشط المخوّل.
+- يمنع المستخدم المحظور من التفاعل المسموح به مع المتجر.
+- يؤدي إنشاء الحظر إلى إزالة متابعة المستخدم للمتجر تلقائيًا.
+- لا يجوز تكرار الحظر للمستخدم نفسه داخل المتجر نفسه.
+- يمكن لمالك المتجر أو الموظف المخوّل إزالة الحظر.
+- تسجل عمليات الحظر والإزالة في `AuditLog`.
+
+## الحالة
+
+Planned
+
+# 33. ProductFavorite — مفضلة المنتج
+
+## الغرض
+
+يمثل حفظ المستخدم لمنتج في قائمة المفضلة.
+
+## الحقول
+
+| الحقل | النوع | إجباري؟ | الوصف والقيود |
+|---|---|---:|---|
+| `id` | `BigAutoField` | نعم | المفتاح الأساسي |
+| `user_id` | `ForeignKey` إلى `User` | نعم | المستخدم المسجل صاحب المفضلة |
+| `product_id` | `ForeignKey` إلى `Product` | نعم | المنتج المحفوظ |
+| `created_at` | `DateTimeField` | نعم | وقت إضافة المنتج للمفضلة |
+
+## القواعد
+
+- المفضلة عبر API متاحة للمستخدمين المسجلين فقط.
+- يستطيع الزائر حفظ المفضلة محليًا في `localStorage`.
+- تتم مزامنة مفضلة الزائر عند تسجيل الدخول.
+- لا يجوز تكرار المنتج نفسه في مفضلة المستخدم نفسه.
+- تبقى `ProductFavorite` منفصلة عن `ProductLike`.
+- لا تُحذف المفضلة تلقائيًا عند الإعجاب أو إلغاء الإعجاب.
+
+## الحالة
+
+Planned
+
+# 34. PasswordResetOTP — رمز استعادة كلمة المرور
+
+## الغرض
+
+يمثل رمزًا مؤقتًا يستخدم لاستعادة كلمة مرور حساب المستخدم عبر البريد الإلكتروني.
+
+## الحقول
+
+| الحقل | النوع | إجباري؟ | الوصف والقيود |
+|---|---|---:|---|
+| `id` | `BigAutoField` | نعم | المفتاح الأساسي |
+| `user_id` | `ForeignKey` إلى `User` | نعم | صاحب الحساب |
+| `otp_hash` | `CharField` | نعم | نسخة مجزأة من الرمز، ولا يُحفظ الرمز بصيغته المكشوفة |
+| `expires_at` | `DateTimeField` | نعم | وقت انتهاء صلاحية الرمز |
+| `used_at` | `DateTimeField` | لا | وقت استخدام الرمز |
+| `attempts` | `PositiveIntegerField` | نعم | عدد محاولات التحقق |
+| `created_at` | `DateTimeField` | نعم | وقت إنشاء الرمز |
+
+## القواعد
+
+- يرسل الرمز إلى البريد الإلكتروني المرتبط بالحساب.
+- لا يستخدم الرمز بعد انتهاء صلاحيته أو بعد استخدامه.
+- يطبق حد لمحاولات التحقق.
+- يتطلب تأكيد `totp_code` إذا كان 2FA مفعّلًا.
+- لا يخزن الرمز بصيغته المكشوفة.
+- لا يظهر الرمز في سجلات التدقيق أو الاستجابات أو الرسائل البرمجية.
+- لا يجوز وجود أكثر من رمز فعال بالطريقة نفسها للمستخدم.
+
+## الحالة
+
+Planned
+
+# 35. AdminPanelSecurity — أمان لوحة الإدارة
+
+## الغرض
+
+يمثل إعدادات كلمة المرور المستقلة والتحقق الأمني الخاصة بلوحة الإدارة.
+
+## الحقول
+
+| الحقل | النوع | إجباري؟ | الوصف والقيود |
+|---|---|---:|---|
+| `id` | `BigAutoField` | نعم | المفتاح الأساسي |
+| `user_id` | `OneToOneField` إلى `User` | نعم | المشرف المرتبط |
+| `admin_password_hash` | `CharField` | لا | نسخة مجزأة من كلمة مرور لوحة الإدارة |
+| `admin_password_verified_at` | `DateTimeField` | لا | آخر وقت تحقق ناجح |
+| `is_enabled` | `BooleanField` | نعم | هل أمان لوحة الإدارة مفعّل؟ |
+| `created_at` | `DateTimeField` | نعم | وقت الإنشاء |
+| `updated_at` | `DateTimeField` | نعم | وقت التحديث |
+
+## القواعد
+
+- كلمة مرور لوحة الإدارة مستقلة عن كلمة مرور الحساب العادي.
+- ينشئ المشرف الجديد كلمة مرور لوحة الإدارة بنفسه عند أول دخول بعد الإشعار.
+- لا يرسل المدير كلمة المرور إلى المشرف ولا يستطيع رؤيتها.
+- تحفظ كلمة المرور بصيغة مجزأة ولا تحفظ مكشوفة.
+- يتطلب الوصول إلى عمليات لوحة الإدارة اجتياز 2FA والصلاحيات المطلوبة.
+- تدعم الإعداد والتحقق والتغيير وإعادة التعيين عبر المسارات المعتمدة.
+- لا تسجل كلمة المرور أو رموز OTP أو رموز 2FA في `AuditLog`.
+
+## الحالة
+
+Planned
 
 # العلاقات الأساسية
 
@@ -1582,7 +1747,13 @@ Backend Implemented (v0.2) / UI In Progress (v0.2)
 - User واحد يملك TwoFactorAuth واحدًا.
 - User واحد يملك TwoFactorChallenge متعددة.
 - User واحد يظهر كمنفذ في AuditLog متعددة.
-
+- Store واحدة تحتوي على StorePaymentAccount متعددة.
+- Store واحدة تحتوي على StoreBlockedUser متعددة.
+- User واحد قد يملك StoreBlockedUser متعددة.
+- User واحد يملك ProductFavorite متعددة.
+- Product واحدة ترتبط بـProductFavorite متعددة.
+- User واحد يملك PasswordResetOTP متعددة.
+- User واحد يرتبط بـAdminPanelSecurity واحد.
 ---
 
 # كيانات غير معتمدة في الإصدار الحالي

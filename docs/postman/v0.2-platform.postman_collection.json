@@ -1381,6 +1381,957 @@
   }
 }
   ]
+},
+    {
+  "name": "v0.4 - Stores",
+  "item": [
+    {
+      "name": "Get Store by ID or Username",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id_or_username}}"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يقبل معرف المتجر أو username أو @username، ويعيد governorate_name وdistrict_name وshare_path وis_verified_store."
+      }
+    },
+    {
+      "name": "Get Stores Map",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/map"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يعيد المتاجر المؤهلة للظهور على الخريطة مع الإحداثيات."
+      }
+    },
+    {
+      "name": "List Store Payment Accounts",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/payment-accounts"
+        },
+        "description": "النتيجة المتوقعة: 200 OK للمالك المخول. لا تُعرض أرقام الحسابات في الاستجابة العامة."
+      }
+    },
+    {
+      "name": "Add Store Payment Account",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"method\": \"bank_transfer\",\n  \"account_name\": \"اسم صاحب الحساب\",\n  \"account_number\": \"رقم الحساب\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/payment-accounts"
+        },
+        "description": "النتيجة المتوقعة: 201 Created أو 200 OK عند إضافة وسيلة الدفع بنجاح."
+      }
+    },
+    {
+      "name": "Add Verification Document",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "document_type",
+              "value": "text_note",
+              "type": "text"
+            },
+            {
+              "key": "note",
+              "value": "ملاحظة التحقق",
+              "type": "text"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/verification-documents"
+        },
+        "description": "النتيجة المتوقعة: 201 Created. يمكن استخدام social_link أو text_note دون ملف عند إرسال external_url أو note."
+      }
+    },
+    {
+      "name": "Delete Unapproved Verification Document",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/verification-documents/{{document_id}}"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK. يسمح بحذف الوثيقة غير المعتمدة."
+      }
+    },
+    {
+      "name": "List Store Blocks",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/blocks"
+        },
+        "description": "النتيجة المتوقعة: 200 OK للمستخدم المخول."
+      }
+    },
+    {
+      "name": "Block User in Store",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"user_id\": {{user_id}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/blocks"
+        },
+        "description": "النتيجة المتوقعة: 201 Created أو 200 OK. تُحذف متابعة المستخدم المحظور تلقائيًا."
+      }
+    },
+    {
+      "name": "Unblock User in Store",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/blocks/{{user_id}}"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK."
+      }
+    },
+    {
+      "name": "Remove Store Follower",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/followers/{{user_id}}"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK. إزالة المتابع دون حظره."
+      }
+    },
+    {
+      "name": "Employee Leave Store",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/employees/leave"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. ينهي الموظف النشط علاقته بالمتجر لنفسه."
+      }
+    }
+  ]
+},
+    {
+  "name": "v0.4 - Security",
+  "item": [
+    {
+      "name": "Request Password Reset",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"user@example.com\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/password-reset/request"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. إرسال رمز استعادة كلمة المرور."
+      }
+    },
+    {
+      "name": "Confirm Password Reset",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"user@example.com\",\n  \"otp_code\": \"123456\",\n  \"new_password\": \"NewSecurePassword123!\",\n  \"totp_code\": \"123456\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/password-reset/confirm"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. عند تفعيل 2FA يجب إرسال totp_code."
+      }
+    },
+    {
+      "name": "Change Account Password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"current_password\": \"CurrentPassword123!\",\n  \"new_password\": \"NewSecurePassword123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/change-password"
+        },
+        "description": "النتيجة المتوقعة: 200 OK عند صحة كلمة المرور الحالية."
+      }
+    },
+    {
+      "name": "Get Admin Password Status",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/password/status"
+        },
+        "description": "النتيجة المتوقعة: 200 OK مع has_admin_password وadmin_password_verified."
+      }
+    },
+    {
+      "name": "Setup Admin Password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"admin_password\": \"AdminSecurePassword123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/password/setup"
+        },
+        "description": "النتيجة المتوقعة: 200 OK أو 201 Created بعد التحقق من 2FA والصلاحية الإدارية."
+      }
+    },
+    {
+      "name": "Verify Admin Password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"admin_password\": \"AdminSecurePassword123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/password/verify"
+        },
+        "description": "النتيجة المتوقعة: 200 OK عند صحة كلمة سر لوحة الإدارة."
+      }
+    },
+    {
+      "name": "Change Admin Password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"current_admin_password\": \"AdminSecurePassword123!\",\n  \"new_admin_password\": \"NewAdminSecurePassword123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/password/change"
+        },
+        "description": "النتيجة المتوقعة: 200 OK عند صحة كلمة سر الإدارة الحالية."
+      }
+    },
+    {
+      "name": "Request Admin Password Reset",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/password/reset/request"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. إرسال رمز إعادة تعيين كلمة سر الإدارة."
+      }
+    },
+    {
+      "name": "Reset Admin Password",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"otp_code\": \"123456\",\n  \"totp_code\": \"123456\",\n  \"new_admin_password\": \"NewAdminSecurePassword123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/password/reset"
+        },
+        "description": "النتيجة المتوقعة: 200 OK عند صحة OTP ورمز 2FA."
+      }
+    }
+  ]
+},
+   {
+  "name": "v0.4 - Interactions",
+  "item": [
+    {
+      "name": "List User Favorites",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/favorites"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يعرض قائمة المنتجات المحفوظة للمستخدم المسجل."
+      }
+    },
+    {
+      "name": "Add Product to Favorites",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/favorite"
+        },
+        "description": "النتيجة المتوقعة: 200 OK أو 201 Created. يتطلب مستخدمًا مسجلًا."
+      }
+    },
+    {
+      "name": "Remove Product from Favorites",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/favorite"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK."
+      }
+    },
+    {
+      "name": "Sync Guest Favorites",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"product_ids\": [1, 2, 3]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/favorites/sync"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. مزامنة مفضلة الزائر بعد تسجيل الدخول."
+      }
+    },
+    {
+      "name": "Like Product",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/like"
+        },
+        "description": "النتيجة المتوقعة: 200 OK أو 201 Created."
+      }
+    },
+    {
+      "name": "Unlike Product",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/like"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK."
+      }
+    },
+    {
+      "name": "Follow Store",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/follow"
+        },
+        "description": "النتيجة المتوقعة: 200 OK أو 201 Created."
+      }
+    },
+    {
+      "name": "Unfollow Store",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/stores/{{store_id}}/follow"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK."
+      }
+    },
+    {
+      "name": "List Product Comments",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/comments"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يمكن للزائر قراءة التعليقات."
+      }
+    },
+    {
+      "name": "Add Product Comment",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"content\": \"تعليق تجريبي على المنتج\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/comments"
+        },
+        "description": "النتيجة المتوقعة: 201 Created. يتطلب مستخدمًا مسجلًا."
+      }
+    },
+    {
+      "name": "Report Product",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"محتوى غير مناسب\",\n  \"description\": \"تفاصيل البلاغ\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/products/{{product_id}}/reports"
+        },
+        "description": "النتيجة المتوقعة: 201 Created. يمنع Backend تكرار البلاغ المفتوح من المستخدم نفسه."
+      }
+    },
+    {
+      "name": "List Admin Reports",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/reports"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يتطلب صلاحية إدارية واجتياز 2FA."
+      }
+    },
+    {
+      "name": "Review Admin Report",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"reviewed\",\n  \"review_note\": \"تمت مراجعة البلاغ\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/reports/{{report_id}}"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يتطلب صلاحية إدارية واجتياز 2FA."
+      }
+    }
+  ]
+},
+    {
+  "name": "v0.4 - Promotions",
+  "item": [
+    {
+      "name": "List Active Offers",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/offers"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يعرض العروض الفعالة فقط للعامة."
+      }
+    },
+    {
+      "name": "Create Offer",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"product_id\": {{product_id}},\n  \"title\": \"عرض تجريبي\",\n  \"description\": \"وصف العرض\",\n  \"original_price\": \"100.00\",\n  \"discount_price\": \"80.00\",\n  \"quantity_limit\": 10,\n  \"remaining_quantity\": 10,\n  \"currency\": \"YER\",\n  \"starts_at\": \"2026-12-20T10:00:00+03:00\",\n  \"ends_at\": \"2026-12-31T23:59:00+03:00\",\n  \"status\": \"active\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/offers"
+        },
+        "description": "النتيجة المتوقعة: 201 Created أو 200 OK. يجب أن يكون discount_price أقل من original_price."
+      }
+    },
+    {
+      "name": "Get Offer Details",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/offers/{{offer_id}}"
+        },
+        "description": "النتيجة المتوقعة: 200 OK عند وجود العرض."
+      }
+    },
+    {
+      "name": "Update Offer",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"discount_price\": \"75.00\",\n  \"remaining_quantity\": 8\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/offers/{{offer_id}}"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يجب ألا تتجاوز remaining_quantity قيمة quantity_limit."
+      }
+    },
+    {
+      "name": "Delete Offer",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/offers/{{offer_id}}"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK حسب تنفيذ Backend."
+      }
+    },
+    {
+      "name": "List Active Campaigns",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/campaigns/active"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. لا يعرض الحملات المنتهية أو الملغاة."
+      }
+    },
+    {
+      "name": "List Active Campaign Products",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/campaigns/active/products"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يعرض منتجات الحملات الفعالة فقط."
+      }
+    },
+    {
+      "name": "List Admin Campaigns",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/campaigns"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يتطلب مشرفًا مخولًا أو مديرًا رئيسيًا مع 2FA."
+      }
+    },
+    {
+      "name": "Create Admin Campaign",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"حملة تجريبية\",\n  \"description\": \"وصف الحملة\",\n  \"starts_at\": \"2026-12-20T10:00:00+03:00\",\n  \"ends_at\": \"2026-12-31T23:59:00+03:00\",\n  \"status\": \"active\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/campaigns"
+        },
+        "description": "النتيجة المتوقعة: 201 Created أو 200 OK. يتطلب صلاحية إدارية و2FA."
+      }
+    },
+    {
+      "name": "Update Admin Campaign",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"description\": \"وصف محدث للحملة\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/admin/campaigns/{{campaign_id}}"
+        },
+        "description": "النتيجة المتوقعة: 200 OK. يتطلب صلاحية إدارية و2FA."
+      }
+    },
+    {
+      "name": "Add Product to Campaign",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"product_id\": {{product_id}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/campaigns/{{campaign_id}}/products"
+        },
+        "description": "النتيجة المتوقعة: 201 Created أو 200 OK. يتطلب صلاحية manage_campaign_products."
+      }
+    },
+    {
+      "name": "Remove Product from Campaign",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/campaigns/{{campaign_id}}/products/{{product_id}}"
+        },
+        "description": "النتيجة المتوقعة: 204 No Content أو 200 OK."
+      }
+    }
+  ]
 }
   ]
 }
