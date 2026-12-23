@@ -203,7 +203,7 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     });
 
     // 3) استبدال العنصر داخل فقاعة المحادثة وتأكيد الاستبدال
-    fireEvent.click(screen.getByRole('button', { name: 'استبدال بديل' }));
+    fireEvent.click(screen.getByRole('button', { name: /استبدل بديل/ }));
     expect(await screen.findByText('علبة كعك خطوبة فاخر')).toBeTruthy();
 
     const swapCall = fetchSpy.mock.calls.find(([reqUrl]) =>
@@ -222,7 +222,7 @@ describe('CoordinatorPage & campaign 409 regression', () => {
 
     await waitFor(() => {
       expect(screen.getByText('علبة كعك خطوبة فاخر')).toBeTruthy();
-      expect(screen.getByText('10,000 ريال يمني')).toBeTruthy();
+      expect(screen.getByText('10,000 ر.ي')).toBeTruthy();
       expect(
         screen.getByText(
           /تم استبدال «صينية بقلاوة فاخرة» بالبديل «علبة كعك خطوبة فاخر»/,

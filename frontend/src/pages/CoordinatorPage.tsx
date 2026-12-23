@@ -12,8 +12,6 @@ import {
   TagIcon,
   VerifiedBadgeIcon,
 } from '../components/AppIcons';
-import { BackButton } from '../components/BackButton';
-import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import { LocationFields } from '../components/LocationFields';
 import { formatCurrencyArabic } from '../services/catalogService';
 import {
@@ -37,13 +35,17 @@ import { extractSubmissionError } from '../utils/formErrors';
 import './catalogPages.css';
 import './coordinatorPage.css';
 
-const QUICK_PROMPTS = [
-  'أريد تنسيق حفلة خطوبة',
-  'أريد هدية لشخص مميز',
-  'ضيافة ورق عنب ومعمول',
-  'تنسيق تخرج بـ 30000 ريال يمني',
-  'استقبال مولود جديد',
-] as const;
+const QUICK_CHIPS: Array<{ label: string; icon: string; prompt: string }> = [
+  { label: 'خطوبة', icon: '💍', prompt: 'أريد تنسيق حفلة خطوبة' },
+  { label: 'هدية لشخص مميز', icon: '🎁', prompt: 'أريد هدية لشخص مميز' },
+  {
+    label: 'ضيافة ورق عنب ومعمول',
+    icon: '🌿',
+    prompt: 'ضيافة ورق عنب ومعمول',
+  },
+  { label: 'حفلة تخرج', icon: '🎓', prompt: 'أريد تنسيق حفلة تخرج' },
+  { label: 'مناسبة أخرى', icon: '✨', prompt: 'أريد تنسيق مناسبة خاصة' },
+];
 
 const GEO_PRIORITY_META: Record<
   GeoPriority,
@@ -61,7 +63,10 @@ const OCCASION_KEYWORDS: Array<{ occasion: string; pattern: RegExp }> = [
   { occasion: 'مولود', pattern: /مولود|ولاده|ولادة|استقبال/i },
   { occasion: 'هدية', pattern: /هدي|هدايا/i },
   { occasion: 'رمضان', pattern: /رمضان|فطور|سحور|عيد/i },
-  { occasion: 'ضيافة', pattern: /ضياف|ورق عنب|معمول|حلويات|عزيمه|عزيمة|قهوه|قهوة/i },
+  {
+    occasion: 'ضيافة',
+    pattern: /ضياف|ورق عنب|معمول|حلويات|عزيمه|عزيمة|قهوه|قهوة/i,
+  },
 ];
 
 type CoordinatorLocationState = {
@@ -81,35 +86,43 @@ type CoordinatorChatContext = {
 type ChatMessage =
   | {
       id: string;
-      kind: 'welcome';
-    }
-  | {
-      id: string;
       kind: 'user';
       text: string;
+      time: string;
     }
   | {
       id: string;
       kind: 'assistant_text';
       text: string;
+      time: string;
       subtle?: boolean;
     }
   | {
       id: string;
       kind: 'assistant_loading';
       text: string;
+      time: string;
     }
   | {
       id: string;
       kind: 'assistant_error';
       text: string;
+      time: string;
       retryPayload: CoordinatorPlanPayload;
     }
   | {
       id: string;
       kind: 'assistant_plan';
       plan: CoordinatorPlanResponse;
+      time: string;
     };
+
+function getNowHHMM(): string {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
 
 let nextMessageSeq = 1;
 function createMessageId(prefix: string): string {
@@ -203,6 +216,10 @@ function formatNumericAmount(raw: string): string {
   }).format(num);
 }
 
+function formatShortCurrency(currency: Currency): string {
+  return currency === 'SAR' ? 'ر.س' : 'ر.ي';
+}
+
 function recalculatePlanAfterSwap(
   currentPlan: CoordinatorPlanResponse,
   slotIndex: number,
@@ -270,25 +287,166 @@ function buildInitialMessages(
   initialOccasion: string,
   initialMessage: string,
 ): ChatMessage[] {
-  const welcomeMsg: ChatMessage = { id: 'welcome-0', kind: 'welcome' };
   const promptText = buildInitialPromptText(initialOccasion, initialMessage);
   if (!promptText) {
-    return [welcomeMsg];
+    return [];
   }
-
+  const now = getNowHHMM();
   return [
-    welcomeMsg,
     {
       id: 'initial-user-1',
       kind: 'user',
       text: promptText,
+      time: now,
     },
     {
       id: 'initial-assistant-2',
       kind: 'assistant_text',
-      text: 'جميل جدًا! لكي أنسّق لك أفضل باقة تناسب طلبك من الأسر القريبة، كم الميزانية التقريبية وبأي عملة (ريال يمني أم سعودي)؟ ويمكنك أيضًا ذكر منطقتك أو اختيارها من أيقونة الخريطة بالأسفل.',
+      text: 'جميل جدًا!! لكي أنسّق لك أفضل باقة تناسب طلبك، كم الميزانية التقريبية وبأي عملة (ريال يمني أم سعودي)؟',
+      time: now,
     },
   ];
+}
+
+function NatajRobotMascot({ compact = false }: { compact?: boolean }) {
+  return (
+    <svg
+      viewBox={compact ? '0 0 80 80' : '0 0 150 155'}
+      className={compact ? 'nataj-robot-mini-svg' : 'nataj-robot-hero-svg'}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="natajBotBody" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#e3e8df" />
+        </linearGradient>
+        <linearGradient id="natajBotGreen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#6ea544" />
+          <stop offset="100%" stopColor="#356426" />
+        </linearGradient>
+      </defs>
+
+      {compact ? (
+        <g transform="translate(8, 6) scale(0.45)">
+          <path d="M72 32 C68 18 52 10 42 14 C46 26 58 32 72 32 Z" fill="url(#natajBotGreen)" />
+          <path d="M76 32 C80 14 96 6 108 12 C102 24 90 32 76 32 Z" fill="#5e9638" />
+          <path d="M74 30 L74 44" stroke="#477a2b" strokeWidth="4" strokeLinecap="round" />
+          <rect x="20" y="64" width="16" height="32" rx="8" fill="url(#natajBotGreen)" />
+          <rect x="112" y="64" width="16" height="32" rx="8" fill="url(#natajBotGreen)" />
+          <rect x="30" y="42" width="88" height="72" rx="34" fill="url(#natajBotBody)" stroke="#cfd7c9" strokeWidth="3" />
+          <rect x="42" y="56" width="64" height="44" rx="18" fill="#1e2a22" />
+          <path d="M54 74 Q60 66 66 74" stroke="#b5f2c4" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+          <path d="M82 74 Q88 66 94 74" stroke="#b5f2c4" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+          <path d="M64 86 Q74 95 84 86" stroke="#b5f2c4" strokeWidth="4" strokeLinecap="round" fill="none" />
+          <path d="M44 120 Q74 112 104 120 L108 148 Q74 156 40 148 Z" fill="url(#natajBotBody)" stroke="#cfd7c9" strokeWidth="3" />
+        </g>
+      ) : (
+        <g>
+          {/* Accent sparkles */}
+          <line x1="116" y1="30" x2="124" y2="20" stroke="#5d9438" strokeWidth="3" strokeLinecap="round" />
+          <line x1="124" y1="42" x2="136" y2="38" stroke="#5d9438" strokeWidth="3" strokeLinecap="round" />
+          <line x1="124" y1="54" x2="134" y2="56" stroke="#5d9438" strokeWidth="2.5" strokeLinecap="round" />
+
+          {/* Sprout leaves on head */}
+          <path d="M68 34 C62 18 44 10 34 16 C40 28 54 34 68 34 Z" fill="url(#natajBotGreen)" />
+          <path d="M72 34 C78 14 96 4 108 12 C102 26 88 34 72 34 Z" fill="#639b3c" />
+          <path d="M70 32 L70 46" stroke="#477a2b" strokeWidth="4" strokeLinecap="round" />
+
+          {/* Headphones */}
+          <rect x="16" y="66" width="15" height="32" rx="7.5" fill="url(#natajBotGreen)" />
+          <rect x="109" y="66" width="15" height="32" rx="7.5" fill="url(#natajBotGreen)" />
+
+          {/* Head */}
+          <rect x="26" y="44" width="88" height="72" rx="34" fill="url(#natajBotBody)" stroke="#cfd7c9" strokeWidth="2.5" />
+
+          {/* Dark Face Visor */}
+          <rect x="38" y="57" width="64" height="44" rx="18" fill="#1e2a22" />
+          {/* Happy eyes */}
+          <path d="M50 75 Q56 67 62 75" stroke="#c3f7cf" strokeWidth="4" strokeLinecap="round" fill="none" />
+          <path d="M78 75 Q84 67 90 75" stroke="#c3f7cf" strokeWidth="4" strokeLinecap="round" fill="none" />
+          {/* Smile */}
+          <path d="M60 87 Q70 95 80 87" stroke="#c3f7cf" strokeWidth="3.5" strokeLinecap="round" fill="none" />
+
+          {/* Neck & Torso */}
+          <rect x="58" y="114" width="24" height="8" rx="4" fill="#9ea899" />
+          <path d="M36 126 Q70 116 104 126 L108 154 L32 154 Z" fill="url(#natajBotBody)" stroke="#cfd7c9" strokeWidth="2.5" />
+
+          {/* Left resting arm */}
+          <path d="M36 132 Q22 140 24 154 L36 154 Z" fill="#dbe2d6" stroke="#c3ccb9" strokeWidth="2" />
+
+          {/* Waving hand on right */}
+          <path d="M104 134 Q120 124 128 108" stroke="#c8d1c2" strokeWidth="11" strokeLinecap="round" fill="none" />
+          <circle cx="131" cy="102" r="10" fill="#5b6656" />
+          <line x1="125" y1="95" x2="122" y2="87" stroke="#5b6656" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="131" y1="93" x2="131" y2="85" stroke="#5b6656" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="137" y1="95" x2="140" y2="88" stroke="#5b6656" strokeWidth="3.5" strokeLinecap="round" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function BannerLeaves({ side }: { side: 'right' | 'left' }) {
+  return (
+    <svg
+      viewBox="0 0 120 160"
+      className={`nataj-coord-banner-leaf is-${side}`}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M10 150 C36 112 68 74 108 16"
+        stroke="#4f7339"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M32 118 C14 104 14 82 28 70 C40 84 40 104 32 118 Z"
+        fill="#6e9150"
+        fillOpacity="0.88"
+      />
+      <path
+        d="M56 88 C38 72 42 50 58 40 C68 56 66 74 56 88 Z"
+        fill="#597e3f"
+        fillOpacity="0.85"
+      />
+      <path
+        d="M80 56 C68 42 74 22 90 16 C96 32 90 46 80 56 Z"
+        fill="#7da15e"
+        fillOpacity="0.82"
+      />
+      <path
+        d="M44 108 C64 114 82 108 94 94 C78 88 58 94 44 108 Z"
+        fill="#6a8d4d"
+        fillOpacity="0.78"
+      />
+      <path
+        d="M68 76 C86 80 102 74 112 60 C96 56 80 62 68 76 Z"
+        fill="#82a565"
+        fillOpacity="0.72"
+      />
+    </svg>
+  );
+}
+
+function YemenFlagIcon() {
+  return (
+    <svg width="20" height="14" viewBox="0 0 21 15" aria-hidden="true" className="nataj-flag-svg">
+      <rect width="21" height="5" y="0" fill="#ce1126" rx="1" />
+      <rect width="21" height="5" y="5" fill="#ffffff" />
+      <rect width="21" height="5" y="10" fill="#111111" rx="1" />
+    </svg>
+  );
+}
+
+function SaudiFlagIcon() {
+  return (
+    <svg width="20" height="14" viewBox="0 0 21 15" aria-hidden="true" className="nataj-flag-svg">
+      <rect width="21" height="15" fill="#006c35" rx="2" />
+      <line x1="4" y1="9.5" x2="17" y2="9.5" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" />
+      <line x1="5" y1="6" x2="16" y2="6" stroke="#ffffff" strokeWidth="1.2" strokeDasharray="2 1.5" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 export function CoordinatorPage() {
@@ -381,9 +539,9 @@ export function CoordinatorPage() {
     let matchedGovId = currentGovId;
     let matchedDistId = currentDistId;
 
-    // البحث عن اسم محافظة داخل النص (ترتيب من الأطول للأقصر لتجنب التطابق الجزئي)
     const sortedGovs = [...govs].sort(
-      (a, b) => normalizeArabicText(b.name).length - normalizeArabicText(a.name).length,
+      (a, b) =>
+        normalizeArabicText(b.name).length - normalizeArabicText(a.name).length,
     );
     for (const gov of sortedGovs) {
       const govNorm = normalizeArabicText(gov.name);
@@ -429,12 +587,14 @@ export function CoordinatorPage() {
 
   async function requestCoordinatorPlan(payload: CoordinatorPlanPayload) {
     const loadingId = createMessageId('loading');
+    const startTime = getNowHHMM();
     setMessages((prev) => [
       ...prev,
       {
         id: loadingId,
         kind: 'assistant_loading',
         text: 'جارٍ تحليل الطلب وتجميع الباقة من الأسر القريبة...',
+        time: startTime,
       },
     ]);
 
@@ -447,6 +607,7 @@ export function CoordinatorPage() {
                 id: createMessageId('plan'),
                 kind: 'assistant_plan',
                 plan: result,
+                time: getNowHHMM(),
               }
             : msg,
         ),
@@ -463,6 +624,7 @@ export function CoordinatorPage() {
                 id: createMessageId('err'),
                 kind: 'assistant_error',
                 text: parsedErr.message,
+                time: getNowHHMM(),
                 retryPayload: payload,
               }
             : msg,
@@ -483,7 +645,7 @@ export function CoordinatorPage() {
     const userMsgId = createMessageId('user');
     setMessages((prev) => [
       ...prev,
-      { id: userMsgId, kind: 'user', text: trimmed },
+      { id: userMsgId, kind: 'user', text: trimmed, time: getNowHHMM() },
     ]);
 
     const detectedBudget = extractBudgetFromText(trimmed);
@@ -521,7 +683,8 @@ export function CoordinatorPage() {
         {
           id: createMessageId('ask-budget'),
           kind: 'assistant_text',
-          text: 'جميل جدًا! لكي أنسّق لك أفضل باقة تناسب طلبك، كم الميزانية التقريبية وبأي عملة (ريال يمني أم سعودي)؟',
+          text: 'جميل جدًا!! لكي أنسّق لك أفضل باقة تناسب طلبك، كم الميزانية التقريبية وبأي عملة (ريال يمني أم سعودي)؟',
+          time: getNowHHMM(),
         },
       ]);
       return;
@@ -535,6 +698,7 @@ export function CoordinatorPage() {
           id: createMessageId('ask-occasion'),
           kind: 'assistant_text',
           text: `ممتاز، تم حفظ الميزانية (${formatNumericAmount(updatedContext.budget)} ${formatCurrencyArabic(updatedContext.currency)}). أخبرني الآن بنوع المناسبة أو المنتجات التي تبحث عنها لأنسّق لك الباقة فورًا!`,
+          time: getNowHHMM(),
         },
       ]);
       return;
@@ -573,7 +737,7 @@ export function CoordinatorPage() {
       governorateId: 0,
       districtId: 0,
     });
-    setMessages([{ id: createMessageId('welcome'), kind: 'welcome' }]);
+    setMessages([]);
   }
 
   async function handleRequestSwap(
@@ -653,6 +817,7 @@ export function CoordinatorPage() {
           kind: 'assistant_text',
           subtle: true,
           text: `تم استبدال «${item.product.name}» بالبديل «${alternative.product.name}» ضمن الميزانية المتبقية.`,
+          time: getNowHHMM(),
         },
       ];
     });
@@ -676,143 +841,152 @@ export function CoordinatorPage() {
     : selectedGovName;
 
   return (
-    <div className="nataj-subpage-shell">
-      <BotanicalCornerDecor />
+    <div className="nataj-coord-page-shell">
+      {/* Top Olive-Sage Hero Banner with Robot Mascot & Botanical Leaves */}
+      <section
+        className="nataj-coord-hero-banner"
+        aria-label="ترحيب المنسّق الذكي"
+      >
+        <BannerLeaves side="right" />
+        <BannerLeaves side="left" />
 
-      <main className="nataj-subpage-container nataj-coordinator-container">
-        <header className="nataj-subpage-header nataj-coord-header">
-          <div className="nataj-coord-heading-copy">
-            <div className="nataj-coord-title-row">
-              <h1>المُنسّق الذكي — نتاج AI</h1>
-              <span className="nataj-coord-ai-badge">محادثة تفاعلية</span>
+        <div className="nataj-coord-hero-inner">
+          <div className="nataj-coord-hero-content">
+            <div className="nataj-coord-welcome-card">
+              <h1>
+                <span className="nataj-welcome-leaf-emoji" aria-hidden="true">
+                  🌿
+                </span>
+                <span>مرحبًا بك في المنسّق الذكي — نتاج AI</span>
+              </h1>
+              <p>
+                أخبرني بمناسبتك، وميزانيتك، ومنطقتك، وسأنسّق لك باقة من أسر
+                قريبة فورًا
+              </p>
             </div>
-            <p>
-              تحدّث بحرية عن مناسبتك وميزانيتك ومنطقتك، وسينسّق لك الذكاء باقة متكاملة من أسر منتجة قريبة
-            </p>
-          </div>
-          <div className="nataj-coord-header-actions">
-            <button
-              type="button"
-              className="nataj-outline-pill nataj-coord-reset-btn"
-              onClick={handleResetConversation}
+
+            <div
+              className="nataj-coord-hero-chips"
+              role="group"
+              aria-label="اقتراحات سريعة للمحادثة"
             >
-              محادثة جديدة
-            </button>
-            <BackButton fallbackTo="/" label="العودة" />
+              {QUICK_CHIPS.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  className="nataj-coord-beige-chip"
+                  disabled={planMutation.isPending}
+                  onClick={() => void handleSendMessage(chip.prompt)}
+                >
+                  <span className="nataj-chip-icon" aria-hidden="true">
+                    {chip.icon}
+                  </span>
+                  <span>{chip.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </header>
 
-        <section
-          className="nataj-chat-shell"
-          aria-label="محادثة المُنسّق الذكي للمناسبات"
-        >
-          <div className="nataj-chat-messages" aria-live="polite">
-            {messages.map((msg) => {
-              if (msg.kind === 'welcome') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-assistant">
-                    <div className="nataj-chat-avatar" aria-hidden="true">
-                      نت
-                    </div>
-                    <article className="nataj-chat-bubble is-assistant is-welcome">
-                      <span className="nataj-chat-sender">
-                        المُنسّق الذكي — نتاج AI
-                      </span>
-                      <p className="nataj-chat-text">
-                        أخبرني بمناسبتك، ميزانيتك، ومنطقتك، وسأنسّق لك باقة من أسر
-                        قريبة فورًا — مثال: «أريد تنسيق حفلة خطوبة بـ 50000 ريال
-                        يمني في إب الظهار».
-                      </p>
-                      <div
-                        className="nataj-chat-quick-chips"
-                        role="group"
-                        aria-label="اقتراحات سريعة للمحادثة"
-                      >
-                        {QUICK_PROMPTS.map((prompt) => (
-                          <button
-                            key={prompt}
-                            type="button"
-                            className="nataj-coord-chip"
-                            disabled={planMutation.isPending}
-                            onClick={() => void handleSendMessage(prompt)}
-                          >
-                            {prompt}
-                          </button>
-                        ))}
-                      </div>
-                    </article>
+          <div className="nataj-coord-hero-mascot">
+            <NatajRobotMascot />
+          </div>
+        </div>
+      </section>
+
+      {/* Main Chat Conversation Area */}
+      <main
+        className="nataj-coord-chat-stage"
+        aria-label="محادثة المُنسّق الذكي للمناسبات"
+      >
+        <BannerLeaves side="right" />
+        <BannerLeaves side="left" />
+
+        <div className="nataj-coord-chat-feed" aria-live="polite">
+          {messages.length === 0 ? (
+            <div className="nataj-chat-row is-assistant">
+              <article className="nataj-chat-bubble is-assistant">
+                <p className="nataj-chat-text">
+                  أهلًا بك! يمكنك البدء بكتابة طلبك مباشرة بالأسفل مثل:{' '}
+                  <strong>
+                    «أريد تنسيق خطوبة بـ 50000 ريال يمني في إب الظهار»
+                  </strong>{' '}
+                  أو الضغط على إحدى المناسبات بالأعلى.
+                </p>
+              </article>
+              <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                <NatajRobotMascot compact />
+              </div>
+            </div>
+          ) : null}
+
+          {messages.map((msg) => {
+            if (msg.kind === 'user') {
+              return (
+                <div key={msg.id} className="nataj-chat-row is-user">
+                  <div className="nataj-chat-user-avatar" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="12" cy="8" r="4" />
+                      <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+                    </svg>
                   </div>
-                );
-              }
-
-              if (msg.kind === 'user') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-user">
-                    <article className="nataj-chat-bubble is-user">
-                      <p className="nataj-chat-text">{msg.text}</p>
-                    </article>
-                  </div>
-                );
-              }
-
-              if (msg.kind === 'assistant_text') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-assistant">
-                    <div className="nataj-chat-avatar" aria-hidden="true">
-                      نت
-                    </div>
-                    <article
-                      className={`nataj-chat-bubble is-assistant${msg.subtle ? ' is-confirmation' : ''}`}
-                    >
-                      <span className="nataj-chat-sender">
-                        المُنسّق الذكي — نتاج AI
+                  <article className="nataj-chat-bubble is-user">
+                    <p className="nataj-chat-text">{msg.text}</p>
+                    <span className="nataj-chat-time is-user-time">
+                      <span>{msg.time}</span>
+                      <span className="nataj-chat-checks" aria-hidden="true">
+                        ✓✓
                       </span>
-                      <p className="nataj-chat-text">{msg.text}</p>
-                    </article>
-                  </div>
-                );
-              }
+                    </span>
+                  </article>
+                </div>
+              );
+            }
 
-              if (msg.kind === 'assistant_loading') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-assistant">
-                    <div className="nataj-chat-avatar" aria-hidden="true">
-                      نت
-                    </div>
-                    <article
-                      className="nataj-chat-bubble is-assistant is-loading"
-                      role="status"
-                    >
-                      <span className="nataj-chat-sender">
-                        المُنسّق الذكي — نتاج AI
-                      </span>
-                      <div className="nataj-chat-loading-line">
-                        <span className="nataj-chat-dots" aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        <span>{msg.text}</span>
-                      </div>
-                    </article>
+            if (msg.kind === 'assistant_text') {
+              return (
+                <div key={msg.id} className="nataj-chat-row is-assistant">
+                  <article
+                    className={`nataj-chat-bubble is-assistant${msg.subtle ? ' is-confirmation' : ''}`}
+                  >
+                    <p className="nataj-chat-text">{msg.text}</p>
+                    <span className="nataj-chat-time">{msg.time}</span>
+                  </article>
+                  <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                    <NatajRobotMascot compact />
                   </div>
-                );
-              }
+                </div>
+              );
+            }
 
-              if (msg.kind === 'assistant_error') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-assistant">
-                    <div className="nataj-chat-avatar" aria-hidden="true">
-                      نت
+            if (msg.kind === 'assistant_loading') {
+              return (
+                <div key={msg.id} className="nataj-chat-row is-assistant">
+                  <article
+                    className="nataj-chat-bubble is-assistant is-loading"
+                    role="status"
+                  >
+                    <div className="nataj-chat-loading-line">
+                      <span>{msg.text}</span>
+                      <span className="nataj-chat-spinner" aria-hidden="true" />
                     </div>
-                    <article
-                      className="nataj-chat-bubble is-assistant is-error"
-                      role="alert"
-                    >
-                      <span className="nataj-chat-sender">
-                        المُنسّق الذكي — نتاج AI
-                      </span>
-                      <p className="nataj-chat-text">{msg.text}</p>
+                    <span className="nataj-chat-time">{msg.time}</span>
+                  </article>
+                  <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                    <NatajRobotMascot compact />
+                  </div>
+                </div>
+              );
+            }
+
+            if (msg.kind === 'assistant_error') {
+              return (
+                <div key={msg.id} className="nataj-chat-row is-assistant">
+                  <article
+                    className="nataj-chat-bubble is-assistant is-error"
+                    role="alert"
+                  >
+                    <p className="nataj-chat-text">{msg.text}</p>
+                    <div className="nataj-chat-error-footer">
                       <button
                         type="button"
                         className="btn-secondary nataj-chat-retry-btn"
@@ -821,377 +995,394 @@ export function CoordinatorPage() {
                       >
                         إعادة المحاولة
                       </button>
-                    </article>
+                      <span className="nataj-chat-time">{msg.time}</span>
+                    </div>
+                  </article>
+                  <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                    <NatajRobotMascot compact />
                   </div>
-                );
-              }
+                </div>
+              );
+            }
 
-              // assistant_plan
-              const { plan } = msg;
-              const displayCurrency = formatCurrencyArabic(plan.currency);
-              const totalSavingsNum = Number(plan.total_savings) || 0;
+            // assistant_plan
+            const { plan } = msg;
+            const shortCur = formatShortCurrency(plan.currency);
+            const totalSavingsNum = Number(plan.total_savings) || 0;
 
-              return (
-                <div
-                  key={msg.id}
-                  className="nataj-chat-row is-assistant is-plan-row"
-                >
-                  <div className="nataj-chat-avatar" aria-hidden="true">
-                    نت
+            return (
+              <div
+                key={msg.id}
+                className="nataj-chat-row is-assistant is-plan-row"
+              >
+                <article className="nataj-chat-bubble is-assistant is-plan">
+                  <div className="nataj-plan-header">
+                    <h2>تم تجهيز باقة رائعة لك!</h2>
+                    {plan.summary ? (
+                      <p className="nataj-plan-summary-copy">{plan.summary}</p>
+                    ) : null}
                   </div>
-                  <article className="nataj-chat-bubble is-assistant is-plan">
-                    <span className="nataj-chat-sender">
-                      المُنسّق الذكي — نتاج AI
-                    </span>
 
-                    <div className="nataj-coord-summary-card">
-                      <div className="nataj-coord-summary-head">
-                        <h2>باقتك المقترحة — {plan.occasion}</h2>
-                        <p>{plan.summary}</p>
-                      </div>
-
-                      <div className="nataj-coord-kpis">
-                        <article className="nataj-coord-kpi">
-                          <span>إجمالي الباقة</span>
-                          <strong>
-                            {formatNumericAmount(plan.total_price)}{' '}
-                            {displayCurrency}
-                          </strong>
-                        </article>
-
-                        <article
-                          className={`nataj-coord-kpi${plan.within_budget ? '' : ' is-over-budget'}`}
-                        >
-                          <span>المتبقي من الميزانية</span>
-                          <strong>
-                            {formatNumericAmount(plan.remaining_budget)}{' '}
-                            {displayCurrency}
-                          </strong>
-                        </article>
-
-                        <article className="nataj-coord-kpi is-savings">
-                          <span>التوفير من العروض</span>
-                          <strong>
-                            {totalSavingsNum > 0
-                              ? `${formatNumericAmount(plan.total_savings)} ${displayCurrency}`
-                              : `0 ${displayCurrency}`}
-                          </strong>
-                        </article>
-
-                        <article className="nataj-coord-kpi">
-                          <span>الأسر المنتجة القريبة</span>
-                          <strong>
-                            {plan.same_district_count} في مديريتك /{' '}
-                            {plan.stores_count} متجر
-                          </strong>
-                        </article>
-                      </div>
+                  {/* Horizontal 4-Metric Bar with Dividers */}
+                  <div className="nataj-plan-metrics-bar">
+                    <div className="nataj-plan-metric">
+                      <span className="nataj-metric-icon" aria-hidden="true">
+                        💰
+                      </span>
+                      <span className="nataj-metric-label">الإجمالي:</span>
+                      <strong>
+                        {formatNumericAmount(plan.total_price)} {shortCur}
+                      </strong>
                     </div>
 
-                    {plan.items.length === 0 ? (
-                      <div className="nataj-coord-unfilled-box" role="status">
-                        لم يتم العثور على أصناف مناسبة ضمن الميزانية الحالية.
-                        جرّب كتابة ميزانية أعلى قليلًا أو تعديل تفاصيل الطلب في
-                        المحادثة.
-                      </div>
-                    ) : (
-                      <div className="nataj-coord-items-grid">
-                        {plan.items.map((item, index) => {
-                          const geoMeta =
-                            GEO_PRIORITY_META[item.geo_priority] ??
-                            GEO_PRIORITY_META.other;
-                          const fav = isFavorited(item.product.id);
-                          const storeLink = item.product.store_username
-                            ? `/stores/@${item.product.store_username.replace(/^@/, '')}`
-                            : `/stores/${item.product.store_id}`;
-                          const imgUrl =
-                            item.product.primary_thumbnail ||
-                            item.product.primary_image ||
-                            '/images/hero-banner.jpg';
+                    <div
+                      className={`nataj-plan-metric${plan.within_budget ? '' : ' is-over-budget'}`}
+                    >
+                      <span className="nataj-metric-icon" aria-hidden="true">
+                        👛
+                      </span>
+                      <span className="nataj-metric-label">المتبقي:</span>
+                      <strong>
+                        {formatNumericAmount(plan.remaining_budget)} {shortCur}
+                      </strong>
+                    </div>
 
-                          return (
-                            <article
-                              key={`${item.slot_key}-${item.product.id}`}
-                              className="nataj-coord-item-card"
-                            >
-                              <div className="nataj-coord-item-media">
-                                <Link to={`/products/${item.product.id}`}>
-                                  <img src={imgUrl} alt={item.product.name} />
-                                </Link>
+                    <div className="nataj-plan-metric is-savings">
+                      <span className="nataj-metric-icon" aria-hidden="true">
+                        🎁
+                      </span>
+                      <span className="nataj-metric-label">التوفير:</span>
+                      <strong>
+                        {totalSavingsNum > 0
+                          ? `${formatNumericAmount(plan.total_savings)} ${shortCur}`
+                          : `0 ${shortCur}`}
+                      </strong>
+                    </div>
 
-                                <span className="nataj-coord-slot-badge">
-                                  {item.slot_label}
+                    <div className="nataj-plan-metric">
+                      <span className="nataj-metric-icon" aria-hidden="true">
+                        👥
+                      </span>
+                      <span className="nataj-metric-label">أسر قريبة:</span>
+                      <strong>{plan.stores_count}</strong>
+                    </div>
+                  </div>
+
+                  {plan.items.length === 0 ? (
+                    <div className="nataj-coord-unfilled-box" role="status">
+                      لم يتم العثور على أصناف مناسبة ضمن الميزانية الحالية.
+                      جرّب كتابة ميزانية أعلى قليلًا أو تعديل تفاصيل الطلب في
+                      المحادثة.
+                    </div>
+                  ) : (
+                    <div className="nataj-coord-items-grid">
+                      {plan.items.map((item, index) => {
+                        const geoMeta =
+                          GEO_PRIORITY_META[item.geo_priority] ??
+                          GEO_PRIORITY_META.other;
+                        const fav = isFavorited(item.product.id);
+                        const storeLink = item.product.store_username
+                          ? `/stores/@${item.product.store_username.replace(/^@/, '')}`
+                          : `/stores/${item.product.store_id}`;
+                        const imgUrl =
+                          item.product.primary_thumbnail ||
+                          item.product.primary_image ||
+                          '/images/hero-banner.jpg';
+
+                        return (
+                          <article
+                            key={`${item.slot_key}-${item.product.id}`}
+                            className="nataj-coord-item-card"
+                          >
+                            <div className="nataj-coord-item-media">
+                              <Link to={`/products/${item.product.id}`}>
+                                <img src={imgUrl} alt={item.product.name} />
+                              </Link>
+
+                              {item.has_active_offer ? (
+                                <span className="nataj-product-badge is-offer">
+                                  عرض خاص
                                 </span>
+                              ) : null}
 
+                              <button
+                                type="button"
+                                className={`nataj-fav-heart-btn${fav ? ' is-active' : ''}`}
+                                aria-label={
+                                  fav
+                                    ? 'إزالة من المفضلة'
+                                    : 'إضافة إلى المفضلة'
+                                }
+                                aria-pressed={fav}
+                                onClick={() => void toggleFavorite(item.product)}
+                              >
+                                <HeartIcon size={18} filled={fav} />
+                              </button>
+                            </div>
+
+                            <div className="nataj-coord-item-body">
+                              <h3 className="nataj-coord-item-title">
+                                <Link to={`/products/${item.product.id}`}>
+                                  {item.product.name}
+                                </Link>
+                              </h3>
+
+                              <div className="nataj-coord-price-box">
+                                <strong className="nataj-coord-effective-price">
+                                  {formatNumericAmount(item.effective_price)}{' '}
+                                  {shortCur}
+                                </strong>
                                 {item.has_active_offer ? (
-                                  <span className="nataj-product-badge is-offer">
-                                    عرض خاص
+                                  <span className="nataj-fav-old-price">
+                                    {formatNumericAmount(item.original_price)}{' '}
+                                    {shortCur}
                                   </span>
                                 ) : null}
-
-                                <button
-                                  type="button"
-                                  className={`nataj-fav-heart-btn${fav ? ' is-active' : ''}`}
-                                  aria-label={
-                                    fav
-                                      ? 'إزالة من المفضلة'
-                                      : 'إضافة إلى المفضلة'
-                                  }
-                                  aria-pressed={fav}
-                                  onClick={() => void toggleFavorite(item.product)}
-                                >
-                                  <HeartIcon size={19} filled={fav} />
-                                </button>
+                                {Number(item.savings) > 0 ? (
+                                  <span className="nataj-coord-saving-chip">
+                                    <TagIcon size={12} />
+                                    <span>
+                                      توفير {formatNumericAmount(item.savings)}
+                                    </span>
+                                  </span>
+                                ) : null}
                               </div>
 
-                              <div className="nataj-coord-item-body">
-                                <div className="nataj-coord-badges-line">
-                                  <span
-                                    className={`nataj-coord-geo-pill ${geoMeta.className}`}
-                                  >
-                                    <PinIcon size={13} />
-                                    <span>{geoMeta.label}</span>
-                                  </span>
-                                </div>
-
-                                <h3 className="nataj-coord-item-title">
-                                  <Link to={`/products/${item.product.id}`}>
-                                    {item.product.name}
-                                  </Link>
-                                </h3>
-
+                              <div className="nataj-coord-item-meta">
                                 <Link
                                   to={storeLink}
                                   className="nataj-coord-store-link"
                                 >
-                                  <StoreIcon size={15} />
+                                  <StoreIcon size={13} />
                                   <span>{item.product.store_name}</span>
                                   {item.product.store_is_verified ? (
                                     <span
                                       className="nataj-verified-inline"
                                       title="متجر موثق"
                                     >
-                                      <VerifiedBadgeIcon size={14} />
+                                      <VerifiedBadgeIcon size={13} />
                                     </span>
                                   ) : null}
                                 </Link>
-
-                                {item.match_reason ? (
-                                  <p className="nataj-coord-match-reason">
-                                    {item.match_reason}
-                                  </p>
-                                ) : null}
-
-                                <div className="nataj-coord-price-box">
-                                  <strong className="nataj-coord-effective-price">
-                                    {formatNumericAmount(item.effective_price)}{' '}
-                                    {displayCurrency}
-                                  </strong>
-                                  {item.has_active_offer ? (
-                                    <span className="nataj-fav-old-price">
-                                      {formatNumericAmount(item.original_price)}{' '}
-                                      {displayCurrency}
-                                    </span>
-                                  ) : null}
-                                  {Number(item.savings) > 0 ? (
-                                    <span className="nataj-coord-saving-chip">
-                                      <TagIcon size={13} />
-                                      <span>
-                                        توفير {formatNumericAmount(item.savings)}{' '}
-                                        {displayCurrency}
-                                      </span>
-                                    </span>
-                                  ) : null}
-                                </div>
-
-                                <div className="nataj-coord-item-actions">
-                                  <button
-                                    type="button"
-                                    className="nataj-sage-pill"
-                                    disabled={swapMutation.isPending}
-                                    onClick={() =>
-                                      void handleRequestSwap(
-                                        msg.id,
-                                        plan,
-                                        index,
-                                        item,
-                                      )
-                                    }
-                                  >
-                                    استبدال بديل
-                                  </button>
-                                  <Link
-                                    to={`/products/${item.product.id}`}
-                                    className="nataj-outline-pill"
-                                  >
-                                    عرض المنتج
-                                  </Link>
-                                </div>
+                                <span
+                                  className={`nataj-coord-geo-pill ${geoMeta.className}`}
+                                >
+                                  <PinIcon size={11} />
+                                  <span>{geoMeta.label}</span>
+                                </span>
                               </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    )}
 
-                    {plan.unfilled_slots.length > 0 ? (
-                      <div className="nataj-coord-unfilled-box" role="status">
-                        <strong>فئات لم تكتمل في هذه الباقة:</strong>
-                        <ul>
-                          {plan.unfilled_slots.map((slot) => (
-                            <li key={slot.slot_key}>
-                              <strong>{slot.slot_label}:</strong> {slot.reason}
-                            </li>
-                          ))}
-                        </ul>
-                        <p>
-                          يمكنك كتابة رسالة متابعة مثل «ارفع الميزانية إلى ...»
-                          لإعادة التنسيق وإكمال بقية الفئات.
-                        </p>
-                      </div>
-                    ) : null}
-
-                    <div className="nataj-coord-order-footer">
-                      <button
-                        type="button"
-                        disabled
-                        aria-disabled="true"
-                        className="nataj-coord-order-disabled-btn"
-                        title="يتاح إتمام الطلب الموحد في المرحلة القادمة"
-                      >
-                        <LockIcon size={18} />
-                        <span>إضافة للطلب</span>
-                      </button>
-                      <span className="nataj-coord-order-hint">
-                        يتاح إتمام الطلب الموحد في المرحلة القادمة
-                      </span>
+                              <div className="nataj-coord-item-actions">
+                                <button
+                                  type="button"
+                                  className="nataj-coord-card-btn"
+                                  disabled={swapMutation.isPending}
+                                  onClick={() =>
+                                    void handleRequestSwap(
+                                      msg.id,
+                                      plan,
+                                      index,
+                                      item,
+                                    )
+                                  }
+                                >
+                                  <span aria-hidden="true">⇄</span>
+                                  <span>استبدل بديل</span>
+                                </button>
+                                <Link
+                                  to={`/products/${item.product.id}`}
+                                  className="nataj-coord-card-btn"
+                                >
+                                  <span aria-hidden="true">👁</span>
+                                  <span>عرض المنتج</span>
+                                </Link>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
                     </div>
-                  </article>
-                </div>
-              );
-            })}
-            <div ref={messagesEndRef} />
-          </div>
+                  )}
 
-          <div className="nataj-chat-composer-wrap">
-            {isLocationOpen ? (
-              <div
-                className="nataj-chat-location-popover"
-                role="region"
-                aria-label="اختيار المحافظة والمديرية"
-              >
-                <div className="nataj-chat-location-popover-head">
-                  <strong>تحديد المنطقة الجغرافية (اختياري)</strong>
-                  <button
-                    type="button"
-                    className="nataj-inline-modal-close"
-                    aria-label="إغلاق قائمة المنطقة"
-                    onClick={() => setIsLocationOpen(false)}
-                  >
-                    <CloseIcon size={16} />
-                  </button>
-                </div>
-                <div className="nataj-coord-row-2">
-                  <LocationFields
-                    governorateId={effectiveGovernorateId}
-                    districtId={effectiveDistrictId}
-                    disabled={planMutation.isPending}
-                    onGovernorateChange={(nextGov) => {
-                      setContext((prev) => ({
-                        ...prev,
-                        governorateId: nextGov,
-                        districtId: 0,
-                      }));
-                    }}
-                    onDistrictChange={(nextDist) => {
-                      setContext((prev) => ({
-                        ...prev,
-                        districtId: nextDist,
-                      }));
-                    }}
-                  />
-                </div>
-                <div className="nataj-chat-location-popover-actions">
-                  <button
-                    type="button"
-                    className="nataj-outline-pill"
-                    onClick={() => {
-                      setContext((prev) => ({
-                        ...prev,
-                        governorateId: 0,
-                        districtId: 0,
-                      }));
-                      setIsLocationOpen(false);
-                    }}
-                  >
-                    مسح المنطقة
-                  </button>
-                  <button
-                    type="button"
-                    className="nataj-olive-pill"
-                    onClick={() => setIsLocationOpen(false)}
-                  >
-                    حفظ المنطقة
-                  </button>
-                </div>
+                  {plan.unfilled_slots.length > 0 ? (
+                    <div className="nataj-coord-unfilled-box" role="status">
+                      <strong>فئات لم تكتمل في هذه الباقة:</strong>
+                      <ul>
+                        {plan.unfilled_slots.map((slot) => (
+                          <li key={slot.slot_key}>
+                            <strong>{slot.slot_label}:</strong> {slot.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  <div className="nataj-coord-order-footer">
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="nataj-coord-order-disabled-btn"
+                      title="يتاح إتمام الطلب الموحد في المرحلة القادمة"
+                    >
+                      <LockIcon size={16} />
+                      <span>إضافة للطلب</span>
+                    </button>
+                    <span className="nataj-coord-order-hint">
+                      يتاح إتمام الطلب الموحد في المرحلة القادمة
+                    </span>
+                    <span className="nataj-chat-time nataj-plan-time">
+                      {msg.time}
+                    </span>
+                  </div>
+                </article>
               </div>
-            ) : null}
-
-            <form
-              className="nataj-chat-composer"
-              onSubmit={handleComposerSubmit}
-              noValidate
-            >
-              <div className="nataj-chat-composer-tools">
-                <button
-                  type="button"
-                  className="nataj-chat-tool-pill"
-                  aria-label="تبديل العملة السريعة"
-                  title="اضغط لتبديل العملة بين الريال اليمني والسعودي"
-                  onClick={() =>
-                    setContext((prev) => ({
-                      ...prev,
-                      currency: prev.currency === 'YER' ? 'SAR' : 'YER',
-                    }))
-                  }
-                >
-                  {context.currency === 'YER' ? 'ريال يمني' : 'ريال سعودي'}
-                </button>
-
-                <button
-                  type="button"
-                  className={`nataj-chat-tool-pill${effectiveGovernorateId > 0 ? ' is-active' : ''}`}
-                  aria-label="اختيار المنطقة الجغرافية"
-                  aria-expanded={isLocationOpen}
-                  onClick={() => setIsLocationOpen((prev) => !prev)}
-                >
-                  <PinIcon size={15} />
-                  <span>{locationSummary || 'المنطقة'}</span>
-                </button>
-              </div>
-
-              <div className="nataj-chat-input-row">
-                <input
-                  type="text"
-                  className="nataj-chat-input"
-                  aria-label="رسالتك إلى المنسّق الذكي"
-                  placeholder="اكتب مناسبتك وميزانيتك ومنطقتك... مثال: خطوبة بـ 50000 ريال يمني في إب"
-                  value={inputText}
-                  disabled={planMutation.isPending}
-                  onChange={(event) => setInputText(event.target.value)}
-                />
-                <button
-                  type="submit"
-                  className="nataj-olive-pill nataj-chat-send-btn"
-                  disabled={planMutation.isPending || !inputText.trim()}
-                >
-                  إرسال
-                </button>
-              </div>
-            </form>
-          </div>
-        </section>
+            );
+          })}
+          <div ref={messagesEndRef} />
+        </div>
       </main>
+
+      {/* Bottom Single-Row Chat Composer matching Mockup */}
+      <footer className="nataj-coord-composer-dock">
+        {isLocationOpen ? (
+          <div
+            className="nataj-chat-location-popover"
+            role="region"
+            aria-label="اختيار المحافظة والمديرية"
+          >
+            <div className="nataj-chat-location-popover-head">
+              <strong>تحديد المنطقة الجغرافية (اختياري)</strong>
+              <button
+                type="button"
+                className="nataj-inline-modal-close"
+                aria-label="إغلاق قائمة المنطقة"
+                onClick={() => setIsLocationOpen(false)}
+              >
+                <CloseIcon size={16} />
+              </button>
+            </div>
+            <div className="nataj-coord-row-2">
+              <LocationFields
+                governorateId={effectiveGovernorateId}
+                districtId={effectiveDistrictId}
+                disabled={planMutation.isPending}
+                onGovernorateChange={(nextGov) => {
+                  setContext((prev) => ({
+                    ...prev,
+                    governorateId: nextGov,
+                    districtId: 0,
+                  }));
+                }}
+                onDistrictChange={(nextDist) => {
+                  setContext((prev) => ({
+                    ...prev,
+                    districtId: nextDist,
+                  }));
+                }}
+              />
+            </div>
+            <div className="nataj-chat-location-popover-actions">
+              <button
+                type="button"
+                className="nataj-outline-pill"
+                onClick={() => {
+                  setContext((prev) => ({
+                    ...prev,
+                    governorateId: 0,
+                    districtId: 0,
+                  }));
+                  setIsLocationOpen(false);
+                }}
+              >
+                مسح المنطقة
+              </button>
+              <button
+                type="button"
+                className="nataj-olive-pill"
+                onClick={() => setIsLocationOpen(false)}
+              >
+                حفظ المنطقة
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <form
+          className="nataj-coord-composer-bar"
+          onSubmit={handleComposerSubmit}
+          noValidate
+        >
+          <button
+            type="submit"
+            className="nataj-composer-send-btn"
+            disabled={planMutation.isPending || !inputText.trim()}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+            </svg>
+            <span>إرسال</span>
+          </button>
+
+          <input
+            type="text"
+            className="nataj-composer-input"
+            aria-label="رسالتك إلى المنسّق الذكي"
+            placeholder="اكتب رسالتك هنا..."
+            value={inputText}
+            disabled={planMutation.isPending}
+            onChange={(event) => setInputText(event.target.value)}
+          />
+
+          <button
+            type="button"
+            className="nataj-composer-pill-btn"
+            aria-label="تبديل العملة السريعة"
+            title="اضغط لتبديل العملة بين الريال اليمني والسعودي"
+            onClick={() =>
+              setContext((prev) => ({
+                ...prev,
+                currency: prev.currency === 'YER' ? 'SAR' : 'YER',
+              }))
+            }
+          >
+            {context.currency === 'YER' ? <YemenFlagIcon /> : <SaudiFlagIcon />}
+            <span>
+              {context.currency === 'YER'
+                ? 'ريال يمني (ر.ي)'
+                : 'ريال سعودي (ر.س)'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className={`nataj-composer-pill-btn${effectiveGovernorateId > 0 ? ' is-active' : ''}`}
+            aria-label="اختيار المنطقة الجغرافية"
+            aria-expanded={isLocationOpen}
+            onClick={() => setIsLocationOpen((prev) => !prev)}
+          >
+            <span className="nataj-composer-pin-icon" aria-hidden="true">
+              <PinIcon size={16} />
+            </span>
+            <span>{locationSummary || 'الموقع'}</span>
+          </button>
+
+          <span className="nataj-composer-divider" aria-hidden="true" />
+
+          <button
+            type="button"
+            className="nataj-composer-pill-btn is-new-chat"
+            onClick={handleResetConversation}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              <line x1="12" y1="7" x2="12" y2="13" />
+              <line x1="9" y1="10" x2="15" y2="10" />
+            </svg>
+            <span>محادثة جديدة</span>
+          </button>
+        </form>
+      </footer>
 
       {swapState ? (
         <div

@@ -132,7 +132,7 @@ describe('HomePage exact design & behavior', () => {
     fireEvent.click(bannerBtn);
 
     expect(
-      await screen.findByRole('heading', { name: 'المُنسّق الذكي — نتاج AI' }),
+      await screen.findByRole('heading', { name: /المنسّق الذكي — نتاج AI/ }),
     ).toBeTruthy();
 
     cleanup();
@@ -145,7 +145,7 @@ describe('HomePage exact design & behavior', () => {
     fireEvent.click(engagementSuggestion);
 
     expect(
-      await screen.findByRole('heading', { name: 'المُنسّق الذكي — نتاج AI' }),
+      await screen.findByRole('heading', { name: /المنسّق الذكي — نتاج AI/ }),
     ).toBeTruthy();
     expect(screen.getByText('أريد تنسيق مناسبة خطوبة')).toBeTruthy();
     expect(screen.getByText(/كم الميزانية التقريبية وبأي عملة/)).toBeTruthy();
