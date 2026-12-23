@@ -90,6 +90,8 @@ export type CoordinatorCurrentPlanItem = {
   effective_price?: string;
 };
 
+export type CoordinatorPriceMode = 'balanced' | 'cheaper' | 'premium';
+
 export type CoordinatorChatContext = {
   occasion?: string | null;
   budget?: string | null;
@@ -101,6 +103,8 @@ export type CoordinatorChatContext = {
   district_name?: string | null;
   clear_location?: boolean;
   wants_reset_occasion?: boolean;
+  single_store_preferred?: boolean;
+  price_mode?: CoordinatorPriceMode;
   locked_product_ids?: number[];
   excluded_product_ids?: number[];
   current_plan_items?: CoordinatorCurrentPlanItem[];
@@ -133,10 +137,17 @@ export type CoordinatorChatResponse = {
 
 export type CoordinatorSessionMessage = {
   id?: number | string;
-  role: 'user' | 'assistant';
-  content: string;
+  role?: 'user' | 'assistant';
+  sender_type?: 'user' | 'assistant';
+  content?: string;
+  message?: string;
   plan?: CoordinatorPlanResponse | null;
   suggested_replies?: string[];
+  metadata?: {
+    suggested_replies?: string[];
+    plan?: CoordinatorPlanResponse | null;
+    [key: string]: unknown;
+  } | null;
   created_at?: string;
 };
 

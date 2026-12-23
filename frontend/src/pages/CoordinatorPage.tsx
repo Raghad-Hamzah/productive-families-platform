@@ -34,6 +34,7 @@ import type {
   CoordinatorCurrentPlanItem,
   CoordinatorPlanItem,
   CoordinatorPlanResponse,
+  CoordinatorPriceMode,
   CoordinatorSessionDetail,
   CoordinatorSwapAlternative,
   GeoPriority,
@@ -79,7 +80,13 @@ type LocalChatContext = {
   districtId: number;
   governorateName: string;
   districtName: string;
+  singleStorePreferred: boolean;
+  priceMode: CoordinatorPriceMode;
 };
+
+function isValidPriceMode(value: unknown): value is CoordinatorPriceMode {
+  return value === 'balanced' || value === 'cheaper' || value === 'premium';
+}
 
 type ChatMessage =
   | {
@@ -261,27 +268,31 @@ function hydrateSessionMessages(session: CoordinatorSessionDetail): ChatMessage[
   if (Array.isArray(session.messages) && session.messages.length > 0) {
     for (const entry of session.messages) {
       const time = formatIsoTime(entry.created_at);
-      if (entry.role === 'user') {
+      const msgRole = entry.role ?? entry.sender_type;
+      const msgText = entry.content ?? entry.message ?? '';
+      const msgPlan = entry.plan ?? entry.metadata?.plan ?? null;
+
+      if (msgRole === 'user') {
         restored.push({
           id: createMessageId('restored-user'),
           kind: 'user',
-          text: entry.content,
+          text: msgText,
           time,
         });
-      } else if (entry.plan) {
+      } else if (msgPlan) {
         hasPlanMessage = true;
         restored.push({
           id: createMessageId('restored-plan'),
           kind: 'assistant_plan',
-          reply: entry.content || undefined,
-          plan: entry.plan,
+          reply: msgText || undefined,
+          plan: msgPlan,
           time,
         });
       } else {
         restored.push({
           id: createMessageId('restored-assistant'),
           kind: 'assistant_text',
-          text: entry.content,
+          text: msgText,
           time,
         });
       }
@@ -471,6 +482,8 @@ export function CoordinatorPage() {
     districtId: 0,
     governorateName: '',
     districtName: '',
+    singleStorePreferred: false,
+    priceMode: 'balanced',
   }));
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -588,9 +601,29 @@ export function CoordinatorPage() {
       setLocationClearedByUser(false);
     }
 
+    if (extracted.wants_reset_occasion) {
+      setLockedProductIds(
+        Array.isArray(extracted.locked_product_ids)
+          ? extracted.locked_product_ids
+          : [],
+      );
+    } else if (Array.isArray(extracted.locked_product_ids)) {
+      setLockedProductIds(extracted.locked_product_ids);
+    }
+
+    if (Array.isArray(extracted.excluded_product_ids)) {
+      setExcludedProductIds(extracted.excluded_product_ids);
+    }
+
     setContext((prev) => {
       const baseOccasion = extracted.wants_reset_occasion ? '' : prev.occasion;
       const basePrefs = extracted.wants_reset_occasion ? [] : prev.preferences;
+      const baseSingleStore = extracted.wants_reset_occasion
+        ? false
+        : prev.singleStorePreferred;
+      const basePriceMode: CoordinatorPriceMode = extracted.wants_reset_occasion
+        ? 'balanced'
+        : prev.priceMode;
 
       const nextGovId =
         typeof extracted.governorate_id === 'number' &&
@@ -641,6 +674,13 @@ export function CoordinatorPage() {
             : nextDistId !== prev.districtId
               ? ''
               : prev.districtName,
+        singleStorePreferred:
+          typeof extracted.single_store_preferred === 'boolean'
+            ? extracted.single_store_preferred
+            : baseSingleStore,
+        priceMode: isValidPriceMode(extracted.price_mode)
+          ? extracted.price_mode
+          : basePriceMode,
       };
     });
   }
@@ -785,6 +825,8 @@ export function CoordinatorPage() {
         ? { district_name: selectedDistName }
         : {}),
       ...(locationClearedByUser ? { clear_location: true } : {}),
+      single_store_preferred: context.singleStorePreferred,
+      price_mode: context.priceMode,
       ...(activeLockedIds.length > 0
         ? { locked_product_ids: activeLockedIds }
         : {}),
@@ -858,6 +900,8 @@ export function CoordinatorPage() {
       districtId: 0,
       governorateName: '',
       districtName: '',
+      singleStorePreferred: false,
+      priceMode: 'balanced',
     });
     setMessages([]);
   }
@@ -929,6 +973,10 @@ export function CoordinatorPage() {
         districtId: ctx?.district_id ?? 0,
         governorateName: ctx?.governorate_name ?? '',
         districtName: ctx?.district_name ?? '',
+        singleStorePreferred: Boolean(ctx?.single_store_preferred),
+        priceMode: isValidPriceMode(ctx?.price_mode)
+          ? ctx.price_mode
+          : 'balanced',
       });
 
       setLockedProductIds(
@@ -937,7 +985,29 @@ export function CoordinatorPage() {
       setExcludedProductIds(
         detail.excluded_product_ids ?? ctx?.excluded_product_ids ?? [],
       );
-      setSuggestedReplies(detail.suggested_replies ?? []);
+
+      let restoredReplies: string[] = [];
+      if (
+        Array.isArray(detail.suggested_replies) &&
+        detail.suggested_replies.length > 0
+      ) {
+        restoredReplies = detail.suggested_replies;
+      } else if (Array.isArray(detail.messages)) {
+        for (let i = detail.messages.length - 1; i >= 0; i -= 1) {
+          const entry = detail.messages[i];
+          const candidate =
+            entry.suggested_replies ?? entry.metadata?.suggested_replies;
+          if (Array.isArray(candidate) && candidate.length > 0) {
+            restoredReplies = candidate;
+            break;
+          }
+        }
+      }
+      setSuggestedReplies(
+        restoredReplies.filter(
+          (item) => typeof item === 'string' && item.trim().length > 0,
+        ),
+      );
       setMessages(hydrateSessionMessages(detail));
       setIsSessionsOpen(false);
     } catch (err) {

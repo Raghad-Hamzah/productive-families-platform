@@ -380,6 +380,13 @@ describe('CoordinatorPage & campaign 409 regression', () => {
                 occasion: 'خطوبة',
                 budget: '25000',
                 currency: 'YER',
+                ...(chatCallIdx === 2
+                  ? {
+                      single_store_preferred: true,
+                      price_mode: 'cheaper',
+                      locked_product_ids: [101],
+                    }
+                  : {}),
               },
               plan: SAMPLE_PLAN_RESPONSE,
               suggested_replies: ['جمّعها من متجر واحد', 'قلّل التكلفة'],
@@ -412,15 +419,21 @@ describe('CoordinatorPage & campaign 409 regression', () => {
               occasion: 'خطوبة',
               budget: '25000',
               currency: 'YER',
+              context: {
+                single_store_preferred: true,
+                price_mode: 'cheaper',
+              },
               messages: [
-                { role: 'user', content: 'أريد باقة خطوبة' },
+                { sender_type: 'user', message: 'أريد باقة خطوبة' },
                 {
-                  role: 'assistant',
-                  content: 'هذه باقتك المحفوظة!',
-                  plan: SAMPLE_PLAN_RESPONSE,
+                  sender_type: 'assistant',
+                  message: 'هذه باقتك المحفوظة!',
+                  metadata: {
+                    plan: SAMPLE_PLAN_RESPONSE,
+                    suggested_replies: ['أضف هدية بسيطة'],
+                  },
                 },
               ],
-              suggested_replies: ['قلّل التكلفة'],
               created_at: '2026-12-23T10:00:00Z',
               updated_at: '2026-12-23T10:10:00Z',
             }),
@@ -488,6 +501,8 @@ describe('CoordinatorPage & campaign 409 regression', () => {
       expect(chatCalls.length).toBe(3);
       const thirdBody = JSON.parse(String(chatCalls[2][1]?.body));
       expect(thirdBody.context.excluded_product_ids).toEqual([101]);
+      expect(thirdBody.context.single_store_preferred).toBe(true);
+      expect(thirdBody.context.price_mode).toBe('cheaper');
     });
 
     // حفظ الباقة في المفضلة بضغطة واحدة
@@ -506,6 +521,9 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     expect(await screen.findByText('باقة خطوبة محفوظة')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'فتح' }));
     expect(await screen.findByText('هذه باقتك المحفوظة!')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /أضف هدية بسيطة/ }),
+    ).toBeTruthy();
   });
 
   it('لا يعيد إرسال POST إضافة للحملة عند تعديل منتج مشارك فيها أصلًا (منع 409)', async () => {
