@@ -100,6 +100,11 @@ def request_coordinator_swap(payload):
     return _post_coordinator("/api/v1/coordinator/swap", payload)
 
 
+def request_coordinator_chat(payload):
+    """Send interactive chat message, context, and candidates to /chat."""
+    return _post_coordinator("/api/v1/coordinator/chat", payload)
+
+
 def check_coordinator_health():
     """Verify readiness of coordinator-service without exposing internal secrets."""
     request_kwargs = {

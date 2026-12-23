@@ -1,12 +1,18 @@
 from django.urls import path
 
 from .views import (
+    CoordinatorChatView,
     CoordinatorHealthView,
     CoordinatorPlanView,
     CoordinatorSwapView,
 )
 
 urlpatterns = [
+    path(
+        "coordinator/chat",
+        CoordinatorChatView.as_view(),
+        name="coordinator-chat",
+    ),
     path(
         "coordinator/plan",
         CoordinatorPlanView.as_view(),

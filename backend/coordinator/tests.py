@@ -589,3 +589,264 @@ class CoordinatorPhase1APITests(APITestCase):
         self.assertEqual(store_res.status_code, status.HTTP_200_OK)
         self.assertEqual(store_res.data["followers_count"], 1)
         self.assertEqual(store_res.data["likes_count"], 1)
+
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_greeting_without_currency_or_budget(self, mock_post):
+        mock_post.return_value = self._mock_response(
+            200,
+            {
+                "action": "chat",
+                "reply": "وعليكم السلام! أهلاً بكِ، كيف أساعدكِ في تنسيق مناسبتكِ؟",
+                "extracted_context": {
+                    "occasion": None,
+                    "budget": None,
+                    "currency": None,
+                    "preferences": [],
+                    "governorate_name": None,
+                    "district_name": None,
+                    "wants_reset_occasion": False,
+                },
+                "plan": None,
+                "source": "gemini",
+            },
+        )
+
+        res = self.client.post(
+            reverse("coordinator-chat"),
+            {"message": "السلام عليكم كيف الحال"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["action"], "chat")
+        self.assertIsNone(res.data["plan"])
+        self.assertEqual(res.data["source"], "gemini")
+        self.assertIsNone(res.data["extracted_context"]["governorate_id"])
+        self.assertIsNone(res.data["extracted_context"]["district_id"])
+
+        mock_post.assert_called_once()
+        sent_json = mock_post.call_args.kwargs["json"]
+        self.assertEqual(sent_json["candidates"], [])
+
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_unknown_currency_triggers_plan_follow_up_and_location_resolution(
+        self,
+        mock_post,
+    ):
+        chat_ai_resp = self._mock_response(
+            200,
+            {
+                "action": "plan",
+                "reply": "أكيد! جهزت لكِ باقة تخرج في إب - الظهار.",
+                "extracted_context": {
+                    "occasion": "تخرج",
+                    "budget": "50000.00",
+                    "currency": "YER",
+                    "preferences": ["حلويات"],
+                    "governorate_name": "محافظة اب",
+                    "district_name": "مديرية الظهار",
+                    "wants_reset_occasion": False,
+                },
+                "plan": None,
+                "source": "gemini",
+            },
+        )
+        plan_ai_resp = self._mock_response(
+            200,
+            {
+                "occasion": "تخرج",
+                "summary": "تم تنسيق باقة التخرج من منتجات حقيقية.",
+                "selected_items": [
+                    {
+                        "slot_key": "sweets",
+                        "slot_label": "حلويات وضيافة",
+                        "product_id": self.prod_sweets_yer.id,
+                        "geo_priority": "same_district",
+                        "match_reason": "متجر في الظهار مع عرض نشط",
+                        "score": 0.96,
+                    },
+                    {
+                        "slot_key": "fake_slot",
+                        "slot_label": "وهمي",
+                        "product_id": 888888,
+                        "geo_priority": "other",
+                        "match_reason": "يجب استبعاده",
+                        "score": 0.5,
+                    },
+                ],
+                "unfilled_slots": [],
+                "planning_mode": "hybrid-gemini+solver",
+                "source": "coordinator-service",
+            },
+        )
+        mock_post.side_effect = [chat_ai_resp, plan_ai_resp]
+
+        res = self.client.post(
+            reverse("coordinator-chat"),
+            {"message": "اريد باقة تخرج في إب الظهار بخمسين الف"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["action"], "plan")
+        self.assertEqual(res.data["source"], "gemini")
+        self.assertEqual(
+            res.data["extracted_context"]["governorate_id"],
+            self.gov_ibb.id,
+        )
+        self.assertEqual(
+            res.data["extracted_context"]["district_id"],
+            self.dist_zihar.id,
+        )
+        self.assertIsNotNone(res.data["plan"])
+        self.assertEqual(len(res.data["plan"]["items"]), 1)
+        self.assertEqual(
+            res.data["plan"]["items"][0]["product"]["id"],
+            self.prod_sweets_yer.id,
+        )
+        self.assertEqual(res.data["plan"]["total_price"], "15000.00")
+        self.assertEqual(res.data["plan"]["total_savings"], "3000.00")
+
+        self.assertEqual(mock_post.call_count, 2)
+        first_call_url = mock_post.call_args_list[0].args[0]
+        second_call_url = mock_post.call_args_list[1].args[0]
+        self.assertTrue(first_call_url.endswith("/api/v1/coordinator/chat"))
+        self.assertTrue(second_call_url.endswith("/api/v1/coordinator/plan"))
+        self.assertEqual(
+            mock_post.call_args_list[0].kwargs["json"]["candidates"],
+            [],
+        )
+        second_candidates = mock_post.call_args_list[1].kwargs["json"][
+            "candidates"
+        ]
+        self.assertTrue(len(second_candidates) >= 1)
+        self.assertTrue(
+            all(c["currency"] == "YER" for c in second_candidates)
+        )
+
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_known_currency_verifies_plan_clears_location_and_saves_session(
+        self,
+        mock_post,
+    ):
+        mock_post.return_value = self._mock_response(
+            200,
+            {
+                "action": "plan",
+                "reply": "إليكِ باقة الخطوبة المقترحة.",
+                "extracted_context": {
+                    "occasion": "خطوبة",
+                    "budget": "40000.00",
+                    "currency": "YER",
+                    "preferences": [],
+                    "governorate_name": None,
+                    "district_name": None,
+                    "wants_reset_occasion": False,
+                },
+                "plan": {
+                    "occasion": "خطوبة",
+                    "summary": "ملخص الباقة",
+                    "selected_items": [
+                        {
+                            "slot_key": "sweets",
+                            "slot_label": "حلويات",
+                            "product_id": self.prod_sweets_yer.id,
+                            "geo_priority": "other",
+                            "match_reason": "عرض فعّال",
+                            "score": 0.9,
+                        },
+                        {
+                            "slot_key": "hallucinated",
+                            "slot_label": "وهمي",
+                            "product_id": 777777,
+                            "geo_priority": "other",
+                            "match_reason": "وهمي",
+                            "score": 0.1,
+                        },
+                    ],
+                    "unfilled_slots": [],
+                    "source": "coordinator-service",
+                },
+                "source": "fallback",
+            },
+        )
+
+        # Authenticated user with clear_location=True must NOT send profile district
+        self._auth(self.customer)
+        res = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "message": "باقة خطوبة بـ 40000 ريال يمني",
+                "history": [{"role": "user", "content": "مرحباً"}],
+                "context": {
+                    "currency": "YER",
+                    "budget": "40000.00",
+                    "clear_location": True,
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["action"], "plan")
+        self.assertEqual(res.data["source"], "fallback")
+        self.assertEqual(len(res.data["plan"]["items"]), 1)
+        self.assertEqual(
+            res.data["plan"]["items"][0]["product"]["name"],
+            self.prod_sweets_yer.name,
+        )
+        mock_post.assert_called_once()
+        sent_payload = mock_post.call_args.kwargs["json"]
+        self.assertIsNone(sent_payload["context"]["target_location"])
+        self.assertTrue(len(sent_payload["candidates"]) >= 1)
+        self.assertTrue(
+            CoordinatorSession.objects.filter(
+                user=self.customer,
+                subscription__isnull=True,
+                title="خطوبة",
+            ).exists()
+        )
+
+    @override_settings(AI_INTERNAL_TOKEN="chat-secret-do-not-leak")
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_validation_and_upstream_errors(self, mock_post):
+        chat_url = reverse("coordinator-chat")
+
+        # Empty/whitespace message -> 400
+        self.assertEqual(
+            self.client.post(
+                chat_url,
+                {"message": "   "},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # > 20 history messages -> 400
+        too_long_history = [
+            {"role": "user", "content": f"msg {idx}"} for idx in range(21)
+        ]
+        self.assertEqual(
+            self.client.post(
+                chat_url,
+                {"message": "أهلاً", "history": too_long_history},
+                format="json",
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Connection error -> 503 without secret leak
+        mock_post.side_effect = requests.ConnectionError("refused")
+        res_503 = self.client.post(
+            chat_url,
+            {"message": "السلام عليكم"},
+            format="json",
+        )
+        self.assertEqual(res_503.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertNotIn("chat-secret-do-not-leak", str(res_503.data))
+
+        # Timeout -> 504
+        mock_post.side_effect = requests.Timeout("timeout")
+        res_504 = self.client.post(
+            chat_url,
+            {"message": "السلام عليكم"},
+            format="json",
+        )
+        self.assertEqual(res_504.status_code, status.HTTP_504_GATEWAY_TIMEOUT)
