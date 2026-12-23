@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from catalog.models import Product
@@ -243,6 +244,17 @@ class CoordinatorChatHistoryItemSerializer(serializers.Serializer):
         return cleaned
 
 
+class CoordinatorCurrentPlanItemSerializer(serializers.Serializer):
+    slot_key = serializers.CharField(max_length=100)
+    product_id = serializers.IntegerField(min_value=1)
+    category_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+
+
 class CoordinatorChatContextSerializer(serializers.Serializer):
     occasion = serializers.CharField(
         required=False,
@@ -289,6 +301,26 @@ class CoordinatorChatContextSerializer(serializers.Serializer):
         required=False,
         default=list,
     )
+    locked_product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        default=list,
+    )
+    current_plan_items = CoordinatorCurrentPlanItemSerializer(
+        many=True,
+        required=False,
+        default=list,
+    )
+    single_store_preferred = serializers.BooleanField(
+        required=False,
+        default=False,
+    )
+    price_mode = serializers.ChoiceField(
+        choices=["balanced", "cheaper", "premium"],
+        required=False,
+        allow_null=True,
+        default="balanced",
+    )
 
     def validate(self, attrs):
         occasion = (attrs.get("occasion") or "").strip() or None
@@ -303,10 +335,28 @@ class CoordinatorChatContextSerializer(serializers.Serializer):
         attrs["excluded_product_ids"] = list(
             dict.fromkeys(attrs.get("excluded_product_ids") or [])
         )
+        attrs["locked_product_ids"] = list(
+            dict.fromkeys(attrs.get("locked_product_ids") or [])
+        )
+        attrs["current_plan_items"] = [
+            {
+                "slot_key": item["slot_key"].strip(),
+                "product_id": item["product_id"],
+                "category_id": item.get("category_id"),
+            }
+            for item in (attrs.get("current_plan_items") or [])
+        ]
+        attrs["price_mode"] = attrs.get("price_mode") or "balanced"
         return attrs
 
 
 class CoordinatorChatRequestSerializer(serializers.Serializer):
+    session_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
     message = serializers.CharField(max_length=4000)
     history = CoordinatorChatHistoryItemSerializer(
         many=True,
@@ -318,7 +368,36 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         allow_null=True,
         default=None,
     )
+    currency = serializers.ChoiceField(
+        choices=Product.Currency.choices,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+        default=None,
+    )
+    governorate_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    district_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
     clear_location = serializers.BooleanField(required=False, default=False)
+    excluded_product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        default=list,
+    )
+    locked_product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        default=list,
+    )
 
     def validate_message(self, value):
         cleaned = (value or "").strip()
@@ -334,7 +413,31 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
-        context_data = attrs.get("context") or {}
+        context_data = dict(attrs.get("context") or {})
+        if context_data.get("currency") is None and attrs.get("currency"):
+            context_data["currency"] = (attrs["currency"] or "").strip() or None
+        if (
+            context_data.get("governorate_id") is None
+            and attrs.get("governorate_id") is not None
+        ):
+            context_data["governorate_id"] = attrs["governorate_id"]
+        if (
+            context_data.get("district_id") is None
+            and attrs.get("district_id") is not None
+        ):
+            context_data["district_id"] = attrs["district_id"]
+        for key in ("excluded_product_ids", "locked_product_ids"):
+            if attrs.get(key):
+                merged = list(context_data.get(key) or [])
+                merged.extend(attrs[key])
+                context_data[key] = list(dict.fromkeys(merged))
+        context_data.setdefault("preferences", [])
+        context_data.setdefault("excluded_product_ids", [])
+        context_data.setdefault("locked_product_ids", [])
+        context_data.setdefault("current_plan_items", [])
+        context_data.setdefault("single_store_preferred", False)
+        context_data.setdefault("price_mode", "balanced")
+
         clear_location = bool(
             attrs.get("clear_location") or context_data.get("clear_location")
         )
@@ -371,11 +474,96 @@ class CoordinatorChatExtractedContextSerializer(serializers.Serializer):
     governorate_id = serializers.IntegerField(allow_null=True)
     district_id = serializers.IntegerField(allow_null=True)
     wants_reset_occasion = serializers.BooleanField()
+    locked_product_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        default=list,
+    )
+    excluded_product_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        default=list,
+    )
+    single_store_preferred = serializers.BooleanField(
+        allow_null=True,
+        required=False,
+        default=None,
+    )
+    price_mode = serializers.ChoiceField(
+        choices=["balanced", "cheaper", "premium"],
+        allow_null=True,
+        required=False,
+        default=None,
+    )
 
 
 class CoordinatorChatResponseSerializer(serializers.Serializer):
+    session_id = serializers.IntegerField(allow_null=True)
     action = serializers.ChoiceField(choices=["chat", "plan"])
     reply = serializers.CharField()
     extracted_context = CoordinatorChatExtractedContextSerializer()
+    suggested_replies = serializers.ListField(child=serializers.CharField())
     plan = CoordinatorPlanResponseSerializer(allow_null=True)
     source = serializers.ChoiceField(choices=["gemini", "fallback"])
+
+
+class CoordinatorSessionSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    occasion = serializers.SerializerMethodField()
+    budget = serializers.SerializerMethodField()
+    currency = serializers.SerializerMethodField()
+    messages_count = serializers.IntegerField()
+    updated_at = serializers.DateTimeField()
+
+    def _ctx(self, obj):
+        return obj.context if isinstance(obj.context, dict) else {}
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_occasion(self, obj):
+        return self._ctx(obj).get("occasion")
+
+    @extend_schema_field(
+        serializers.DecimalField(
+            max_digits=12,
+            decimal_places=2,
+            allow_null=True,
+        )
+    )
+    def get_budget(self, obj):
+        return self._ctx(obj).get("budget")
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_currency(self, obj):
+        return self._ctx(obj).get("currency")
+
+
+class CoordinatorSessionMessageSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    sender_type = serializers.CharField()
+    message = serializers.CharField()
+    message_type = serializers.CharField()
+    metadata = serializers.JSONField(allow_null=True)
+    plan = CoordinatorPlanResponseSerializer(allow_null=True)
+    created_at = serializers.DateTimeField()
+
+
+class CoordinatorSessionDetailSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    context = serializers.JSONField(allow_null=True)
+    suggested_replies = serializers.ListField(
+        child=serializers.CharField(),
+        default=list,
+    )
+    locked_product_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        default=list,
+    )
+    excluded_product_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        default=list,
+    )
+    messages = CoordinatorSessionMessageSerializer(many=True)
+    created_at = serializers.DateTimeField()
+    updated_at = serializers.DateTimeField()

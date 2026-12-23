@@ -4,6 +4,8 @@ from .views import (
     CoordinatorChatView,
     CoordinatorHealthView,
     CoordinatorPlanView,
+    CoordinatorSessionDetailDeleteView,
+    CoordinatorSessionListView,
     CoordinatorSwapView,
 )
 
@@ -27,5 +29,15 @@ urlpatterns = [
         "coordinator/health",
         CoordinatorHealthView.as_view(),
         name="coordinator-health",
+    ),
+    path(
+        "coordinator/sessions",
+        CoordinatorSessionListView.as_view(),
+        name="coordinator-session-list",
+    ),
+    path(
+        "coordinator/sessions/<int:session_id>",
+        CoordinatorSessionDetailDeleteView.as_view(),
+        name="coordinator-session-detail",
     ),
 ]
