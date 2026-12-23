@@ -93,6 +93,7 @@ function ProfileContent({ activeProfile }: { activeProfile: AuthMeProfile }) {
                     ? '/my-stores'
                     : `/stores/${sessionUser.ownedStoreIds[0]}`
                 }
+                state={{ backTo: '/profile' }}
                 className="nataj-sage-pill"
               >
                 <StoreIcon size={19} />

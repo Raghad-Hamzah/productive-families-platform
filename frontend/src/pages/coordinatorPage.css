@@ -1,0 +1,908 @@
+/* Full-page Coordinator Chat Shell */
+.nataj-coord-page-shell {
+  width: 100%;
+  min-height: calc(100vh - 88px);
+  display: flex;
+  flex-direction: column;
+  background-color: #faf9f5;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid #e7e1d5;
+  box-shadow: 0 8px 28px rgba(45, 58, 40, 0.06);
+}
+
+/* Top Hero Banner (soft sage-olive gradient + botanical leaves + robot mascot) */
+.nataj-coord-hero-banner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    115deg,
+    #f9ebed 0%,
+    #f3f8ec 28%,
+    #ebf4e2 68%,
+    #e5f0d9 100%
+  );
+  border-bottom: 1px solid #dce6d2;
+  padding: 1.45rem 2.2rem 1.35rem;
+}
+
+.nataj-coord-banner-leaf {
+  position: absolute;
+  width: 112px;
+  height: 150px;
+  pointer-events: none;
+  opacity: 0.9;
+  z-index: 1;
+}
+
+.nataj-coord-hero-banner .nataj-coord-banner-leaf.is-right {
+  right: -12px;
+  top: -8px;
+  transform: scaleX(-1);
+}
+
+.nataj-coord-hero-banner .nataj-coord-banner-leaf.is-left {
+  left: -12px;
+  top: -8px;
+}
+
+.nataj-coord-hero-inner {
+  position: relative;
+  z-index: 2;
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+}
+
+.nataj-coord-hero-content {
+  flex: 1;
+  max-width: 780px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Rounded translucent sage/cream welcome card */
+.nataj-coord-welcome-card {
+  width: 100%;
+  text-align: center;
+  background: rgba(249, 252, 245, 0.78);
+  border: 1.5px solid #aac098;
+  border-radius: 20px;
+  padding: 1.05rem 1.75rem 1.15rem;
+  box-shadow: 0 4px 16px rgba(67, 102, 54, 0.06);
+}
+
+.nataj-coord-welcome-card h1 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  font-weight: 800;
+  color: #1f4d1e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.nataj-welcome-leaf-emoji {
+  font-size: 1.25em;
+  line-height: 1;
+}
+
+.nataj-coord-welcome-card p {
+  margin: 0;
+  color: #2e3b2c;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+/* 5 Warm-Beige Quick Suggestion Chips */
+.nataj-coord-hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.nataj-coord-beige-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1.15rem;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #f7efe0 0%, #f1e4ce 100%);
+  border: 1px solid #d7c4a5;
+  color: #362e23;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(102, 82, 52, 0.08);
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.nataj-coord-beige-chip:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #6b8f4e;
+  background: linear-gradient(180deg, #f3f7ec 0%, #e5f0d9 100%);
+  color: #1f4d1e;
+}
+
+.nataj-coord-beige-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nataj-chip-icon {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+/* Robot Mascot on the left side of the banner */
+.nataj-coord-hero-mascot {
+  flex-shrink: 0;
+  width: 148px;
+  height: 152px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.nataj-robot-hero-svg {
+  width: 148px;
+  height: 152px;
+  filter: drop-shadow(0 6px 12px rgba(45, 76, 38, 0.14));
+}
+
+/* Main Chat Stage */
+.nataj-coord-chat-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 1.35rem 1.75rem 1.25rem;
+  background-color: #faf9f5;
+  overflow: hidden;
+}
+
+.nataj-coord-chat-stage .nataj-coord-banner-leaf.is-right {
+  right: -18px;
+  bottom: -14px;
+  opacity: 0.45;
+  transform: scaleX(-1);
+}
+
+.nataj-coord-chat-stage .nataj-coord-banner-leaf.is-left {
+  left: -18px;
+  bottom: -14px;
+  opacity: 0.45;
+}
+
+.nataj-coord-chat-feed {
+  position: relative;
+  z-index: 2;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+  flex: 1;
+  overflow-y: auto;
+  max-height: 56vh;
+  padding: 0.25rem 0.25rem 0.75rem;
+}
+
+/* Chat Rows: in RTL, flex-start = RIGHT (user), flex-end = LEFT (assistant) */
+.nataj-chat-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+.nataj-chat-row.is-user {
+  justify-content: flex-start;
+}
+
+.nataj-chat-row.is-assistant {
+  justify-content: flex-end;
+}
+
+.nataj-chat-user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: #e2eed9;
+  color: #2c5b27;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid #c6ddb8;
+}
+
+.nataj-chat-bot-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: #f4f8ee;
+  border: 1px solid #d2e0c8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(45, 76, 38, 0.1);
+}
+
+.nataj-robot-mini-svg {
+  width: 40px;
+  height: 40px;
+}
+
+/* Chat Bubbles */
+.nataj-chat-bubble {
+  max-width: min(76%, 680px);
+  border-radius: 20px;
+  padding: 0.78rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.nataj-chat-bubble.is-user {
+  background-color: #e6f4da;
+  border: 1px solid #cfe5be;
+  color: #1f2b1e;
+  border-top-right-radius: 6px;
+}
+
+.nataj-chat-bubble.is-assistant {
+  background-color: #ffffff;
+  border: 1px solid #e9e4d9;
+  color: #232620;
+  border-top-left-radius: 6px;
+  box-shadow: 0 3px 12px rgba(45, 53, 45, 0.05);
+}
+
+.nataj-chat-bubble.is-loading {
+  background-color: #e6f4da;
+  border-color: #cde3bc;
+  color: #1f4d1e;
+}
+
+.nataj-chat-bubble.is-confirmation {
+  background-color: #f1f7eb;
+  border-color: #c8dfc0;
+}
+
+.nataj-chat-bubble.is-error {
+  background-color: #fdeeee;
+  border-color: #efb4b2;
+  color: #9e1c1c;
+}
+
+.nataj-chat-bubble.is-plan {
+  max-width: min(92%, 860px);
+  width: 100%;
+  padding: 1.15rem 1.35rem 1rem;
+  border-radius: 22px;
+  gap: 0.95rem;
+}
+
+.nataj-chat-text {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.nataj-chat-time {
+  align-self: flex-end;
+  font-size: 0.74rem;
+  color: #778073;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  direction: ltr;
+}
+
+.nataj-chat-checks {
+  color: #3a7c34;
+  font-weight: 800;
+  letter-spacing: -2px;
+}
+
+/* Loading Spinner */
+.nataj-chat-loading-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-weight: 700;
+  font-size: 0.94rem;
+}
+
+.nataj-chat-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px dashed #3c7a33;
+  animation: natajSpin 1.1s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes natajSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.nataj-chat-error-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+/* Plan Card inside Assistant Bubble */
+.nataj-plan-header {
+  text-align: center;
+}
+
+.nataj-plan-header h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #1f4d1e;
+}
+
+.nataj-plan-summary-copy {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #51584d;
+}
+
+/* 4-Metric Horizontal Bar with Dividers */
+.nataj-plan-metrics-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 14px;
+  background-color: #faf9f5;
+  border: 1px solid #ece6da;
+}
+
+.nataj-plan-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 1rem;
+  font-size: 0.9rem;
+  color: #2b3228;
+  border-left: 1px solid #dcd5c7;
+}
+
+.nataj-plan-metric:last-child {
+  border-left: none;
+}
+
+.nataj-metric-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.nataj-metric-label {
+  font-weight: 600;
+  color: #555c50;
+}
+
+.nataj-plan-metric strong {
+  font-weight: 800;
+  color: #1f331e;
+}
+
+.nataj-plan-metric.is-savings strong {
+  color: #2d6a2d;
+}
+
+.nataj-plan-metric.is-over-budget strong {
+  color: #ba1a1a;
+}
+
+/* Product Cards Grid inside Plan Bubble */
+.nataj-coord-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  gap: 0.9rem;
+}
+
+.nataj-coord-item-card {
+  background-color: #ffffff;
+  border: 1px solid #e6e0d4;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 2px 8px rgba(45, 53, 45, 0.04);
+}
+
+.nataj-coord-item-media {
+  position: relative;
+  height: 148px;
+  background-color: #f6f2ea;
+  overflow: hidden;
+}
+
+.nataj-coord-item-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.nataj-coord-item-body {
+  padding: 0.75rem 0.85rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.nataj-coord-item-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+
+.nataj-coord-item-title a {
+  color: #1c1c18;
+  text-decoration: none;
+}
+
+.nataj-coord-item-title a:hover {
+  color: #2f6c2f;
+}
+
+.nataj-coord-price-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.nataj-coord-effective-price {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #a63232;
+}
+
+.nataj-coord-saving-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+  background-color: #fef3c7;
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.nataj-coord-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.nataj-coord-store-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #555b50;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nataj-coord-geo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.nataj-coord-geo-pill.is-same-district {
+  background-color: #e4eedc;
+  color: #2f4f28;
+}
+
+.nataj-coord-geo-pill.is-same-governorate {
+  background-color: #f4ebd8;
+  color: #7c5222;
+}
+
+.nataj-coord-geo-pill.is-other-area {
+  background-color: #efede8;
+  color: #55594f;
+}
+
+/* Warm-Beige Card Buttons matching mockup */
+.nataj-coord-item-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
+}
+
+.nataj-coord-card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.42rem 0.5rem;
+  border-radius: 10px;
+  background-color: #f5ebd9;
+  border: 1px solid #dfd0b6;
+  color: #3a3226;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.nataj-coord-card-btn:hover:not(:disabled) {
+  background-color: #e9f2e1;
+  border-color: #6b8f4e;
+  color: #1f4d1e;
+}
+
+.nataj-coord-card-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nataj-coord-unfilled-box {
+  background-color: #fdf6e9;
+  border: 1px solid #e7d1a7;
+  border-radius: 14px;
+  padding: 0.75rem 1rem;
+  color: #6b4715;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.nataj-coord-unfilled-box ul {
+  margin: 0.35rem 0 0;
+  padding-inline-start: 1.15rem;
+}
+
+.nataj-coord-order-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid #efeae0;
+}
+
+.nataj-coord-order-disabled-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.52rem 1.2rem;
+  border-radius: 9999px;
+  border: 1px solid #c5c8b5;
+  background-color: #e6eae0;
+  color: #465f48;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.nataj-coord-order-hint {
+  font-size: 0.84rem;
+  color: #5b6157;
+  font-weight: 600;
+}
+
+.nataj-plan-time {
+  margin-inline-start: auto;
+}
+
+/* Bottom Single-Row Chat Composer Dock matching Mockup */
+.nataj-coord-composer-dock {
+  position: relative;
+  z-index: 3;
+  background-color: #ffffff;
+  border-top: 1px solid #e4dfd4;
+  padding: 0.85rem 1.25rem;
+}
+
+.nataj-coord-composer-bar {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.nataj-composer-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.72rem 1.45rem;
+  border-radius: 14px;
+  border: none;
+  background: linear-gradient(180deg, #377a35 0%, #2a6328 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(42, 99, 40, 0.25);
+  transition: filter 140ms ease, transform 140ms ease;
+  flex-shrink: 0;
+}
+
+.nataj-composer-send-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.nataj-composer-send-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nataj-composer-input {
+  flex: 1;
+  min-width: 220px;
+  border-radius: 14px;
+  border: 1px solid #d9d3c6;
+  background-color: #fcfbf9;
+  padding: 0.74rem 1.1rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: #1c1c18;
+}
+
+.nataj-composer-input:focus {
+  outline: 2px solid #3c7a33;
+  outline-offset: 1px;
+  background-color: #ffffff;
+}
+
+.nataj-composer-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.68rem 1rem;
+  border-radius: 14px;
+  border: 1px solid #d9d3c6;
+  background-color: #ffffff;
+  color: #2c3129;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.nataj-composer-pill-btn:hover,
+.nataj-composer-pill-btn.is-active {
+  background-color: #f0f7ea;
+  border-color: #5c8a47;
+  color: #1f4d1e;
+}
+
+.nataj-composer-pill-btn.is-new-chat {
+  border-radius: 9999px;
+}
+
+.nataj-composer-pin-icon {
+  color: #2f6c2f;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nataj-flag-svg {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+.nataj-composer-divider {
+  width: 1px;
+  height: 28px;
+  background-color: #e0dad0;
+  flex-shrink: 0;
+}
+
+/* Floating Location Popover above Composer */
+.nataj-chat-location-popover {
+  max-width: 700px;
+  margin: 0 auto 0.75rem;
+  background-color: #faf6ee;
+  border: 1px solid #d8cebc;
+  border-radius: 16px;
+  padding: 0.95rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 6px 18px rgba(45, 53, 45, 0.08);
+}
+
+.nataj-chat-location-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #2f4329;
+  font-size: 0.94rem;
+}
+
+.nataj-chat-location-popover-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+}
+
+.nataj-coord-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.nataj-coord-error-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  border-radius: 14px;
+  background-color: #fdeeee;
+  border: 1px solid #efb4b2;
+  color: #9e1c1c;
+  font-weight: 600;
+}
+
+/* Swap Modal */
+.nataj-coord-swap-modal {
+  max-width: 640px;
+  width: 100%;
+}
+
+.nataj-coord-swap-status {
+  margin: 0.75rem 0;
+  color: #4b5046;
+  text-align: center;
+}
+
+.nataj-coord-swap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 0.75rem;
+}
+
+.nataj-coord-swap-card {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.75rem;
+  border-radius: 14px;
+  border: 1px solid #dfd8ca;
+  background-color: #faf7f0;
+}
+
+.nataj-coord-swap-card img {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.nataj-coord-swap-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.nataj-coord-swap-store,
+.nataj-coord-swap-reason {
+  font-size: 0.84rem;
+  color: #5b6157;
+}
+
+@media (max-width: 900px) {
+  .nataj-coord-hero-inner {
+    flex-direction: column-reverse;
+    gap: 0.75rem;
+  }
+
+  .nataj-coord-hero-mascot {
+    width: 112px;
+    height: 115px;
+  }
+
+  .nataj-robot-hero-svg {
+    width: 112px;
+    height: 115px;
+  }
+
+  .nataj-chat-bubble {
+    max-width: 92%;
+  }
+
+  .nataj-chat-bubble.is-plan {
+    max-width: 100%;
+  }
+
+  .nataj-composer-divider {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .nataj-coord-hero-banner {
+    padding: 1rem 0.9rem;
+  }
+
+  .nataj-coord-chat-stage {
+    padding: 0.9rem 0.75rem;
+  }
+
+  .nataj-chat-user-avatar,
+  .nataj-chat-bot-avatar {
+    display: none;
+  }
+
+  .nataj-chat-bubble {
+    max-width: 100%;
+  }
+
+  .nataj-plan-metric {
+    border-left: none;
+    padding: 0.2rem 0.6rem;
+  }
+
+  .nataj-coord-row-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .nataj-coord-swap-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

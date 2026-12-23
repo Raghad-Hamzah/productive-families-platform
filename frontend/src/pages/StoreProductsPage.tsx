@@ -140,7 +140,7 @@ export function StoreProductsPage() {
             <span>إضافة منتج</span>
           </Link>
 
-          <BackButton fallbackTo={`/store/${activeStoreId}`} />
+          <BackButton to={`/store/${activeStoreId}`} />
         </div>
 
         {isStorePending ? (

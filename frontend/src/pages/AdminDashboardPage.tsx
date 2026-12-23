@@ -126,6 +126,21 @@ const ADMIN_DOC_STATUS_LABELS: Record<VerificationDocumentStatus, string> = {
 };
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
+  create_category: 'إضافة تصنيف',
+  update_category: 'تعديل تصنيف',
+  moderate_product: 'تعديل إشرافي لمنتج',
+  archive_product: 'أرشفة منتج',
+  delete_product_comment: 'حذف تعليق',
+  review_product_report: 'مراجعة بلاغ',
+  create_seasonal_campaign: 'إنشاء حملة موسمية',
+  update_seasonal_campaign: 'تعديل حملة موسمية',
+  verify_admin_password_success: 'تحقق ناجح من كلمة مرور الإدارة',
+  verify_admin_password_failed: 'محاولة فاشلة لكلمة مرور الإدارة',
+  change_admin_password: 'تغيير كلمة مرور الإدارة',
+  change_admin_password_failed: 'محاولة فاشلة لتغيير كلمة مرور الإدارة',
+  request_admin_password_reset: 'طلب استعادة كلمة مرور الإدارة',
+  reset_admin_password: 'إعادة تعيين كلمة مرور الإدارة',
+  reset_admin_password_failed: 'محاولة فاشلة لإعادة تعيين كلمة مرور الإدارة',
   admin_2fa_verified: 'تفعيل/التحقق من المصادقة الثنائية',
   admin_2fa_failed: 'محاولة فاشلة للمصادقة الثنائية',
   store_reviewed: 'مراجعة المتجر',
@@ -148,22 +163,30 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
 
 const AUDIT_TARGET_LABELS: Record<string, string> = {
   store: 'متجر',
+  verificationdocument: 'وثيقة تحقق',
   verification_document: 'وثيقة تحقق',
-  user: 'مستخدم',
-  admin_permission: 'صلاحية مشرف',
   category: 'تصنيف',
   product: 'منتج',
+  productcomment: 'تعليق',
   comment: 'تعليق',
+  productreport: 'بلاغ',
   report: 'بلاغ',
+  seasonalcampaign: 'حملة موسمية',
   campaign: 'حملة موسمية',
+  adminpanelsecurity: 'أمان لوحة الإدارة',
+  supervisorpermission: 'صلاحية مشرف',
+  admin_permission: 'صلاحية مشرف',
+  user: 'مستخدم',
 };
 
 function translateAuditAction(action: string): string {
-  return AUDIT_ACTION_LABELS[action] ?? action.replace(/_/g, ' ');
+  const normalized = action.trim().toLowerCase();
+  return AUDIT_ACTION_LABELS[normalized] ?? action.replace(/_/g, ' ');
 }
 
 function translateAuditTarget(targetType: string): string {
-  return AUDIT_TARGET_LABELS[targetType] ?? targetType.replace(/_/g, ' ');
+  const normalized = targetType.trim().toLowerCase();
+  return AUDIT_TARGET_LABELS[normalized] ?? targetType.replace(/_/g, ' ');
 }
 
 function StoreReviewModal({

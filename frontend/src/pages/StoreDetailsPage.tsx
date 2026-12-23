@@ -113,6 +113,12 @@ export function StoreDetailsPage() {
       void queryClient.invalidateQueries({
         queryKey: ['stores', 'detail', lookupKey],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['stores', 'public'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['stores', 'my'],
+      });
     },
     onError: (err) => {
       setErrorBanner(

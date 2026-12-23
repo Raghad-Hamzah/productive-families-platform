@@ -1,5 +1,10 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeftIcon } from './AppIcons';
+
+type BackNavigationState = {
+  backTo?: string;
+  parentBackTo?: string;
+} | null;
 
 type BackButtonProps = {
   to?: string;
@@ -17,16 +22,29 @@ export function BackButton({
   className = '',
 }: BackButtonProps) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const navState = (location.state as BackNavigationState) ?? null;
 
   function handleBack() {
     if (to) {
       navigate(to);
       return;
     }
-    if (window.history.length > 1) {
-      navigate(-1);
+
+    const stateBackTo =
+      typeof navState?.backTo === 'string' && navState.backTo.trim()
+        ? navState.backTo
+        : null;
+
+    if (stateBackTo) {
+      const nextState =
+        typeof navState?.parentBackTo === 'string' && navState.parentBackTo.trim()
+          ? { backTo: navState.parentBackTo }
+          : undefined;
+      navigate(stateBackTo, nextState ? { state: nextState } : undefined);
       return;
     }
+
     navigate(fallbackTo);
   }
 

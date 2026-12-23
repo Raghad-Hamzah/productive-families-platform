@@ -135,7 +135,7 @@ export function StoreFollowersBlocksPage() {
             <FollowPersonIcon size={26} />
             <h1>المتابعون والمحظورون</h1>
           </div>
-          <BackButton fallbackTo={`/store/${activeStoreId}`} />
+          <BackButton to={`/store/${activeStoreId}`} />
         </div>
 
         <div

@@ -10,7 +10,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { useFavorites } from '../app/useFavorites';
-import { extractSubmissionError, mapZodErrorToFieldErrors } from '../utils/formErrors';
+import {
+  extractSubmissionError,
+  mapZodErrorToFieldErrors,
+} from '../utils/formErrors';
 import {
   CameraIcon,
   ChevronDownIcon,
@@ -33,7 +36,7 @@ import {
   searchProducts,
   searchProductsByImage,
 } from '../services/catalogService';
-import type { Product } from '../types/catalog';
+import type { ImageSearchResultItem, Product } from '../types/catalog';
 import type { Currency } from '../types/common';
 import './catalogPages.css';
 
@@ -42,33 +45,124 @@ type SearchLocationState = {
   previewUrl?: string;
 } | null;
 
+type CachedImageSearch = {
+  fileName: string;
+  previewUrl: string | null;
+  results: ImageSearchResultItem[];
+};
+
+let lastImageSearchCache: CachedImageSearch | null = null;
+
+function parsePositiveIntParam(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function parseCurrencyParam(raw: string | null): Currency | undefined {
+  if (raw === 'SAR' || raw === 'YER') return raw;
+  return undefined;
+}
+
+function groupByGeography<T extends Product>(
+  items: T[],
+  userLocation: {
+    districtId: number | null;
+    districtName: string | null;
+    govId: number | null;
+    govName: string | null;
+  },
+) {
+  const myDistrictItems: T[] = [];
+  const myGovItems: T[] = [];
+  const otherGovItems: T[] = [];
+
+  for (const item of items) {
+    const matchesDistrict =
+      (userLocation.districtId &&
+        item.store_district_id === userLocation.districtId) ||
+      (userLocation.districtName &&
+        item.store_district_name === userLocation.districtName);
+    const matchesGov =
+      (userLocation.govId && item.store_governorate_id === userLocation.govId) ||
+      (userLocation.govName &&
+        item.store_governorate_name === userLocation.govName);
+
+    if (matchesDistrict) {
+      myDistrictItems.push(item);
+    } else if (matchesGov) {
+      myGovItems.push(item);
+    } else {
+      otherGovItems.push(item);
+    }
+  }
+
+  return {
+    total: items.length,
+    locationLabel: [userLocation.govName, userLocation.districtName]
+      .filter(Boolean)
+      .join(' - '),
+    districtTitle: userLocation.districtName || 'مديريتك',
+    govTitle: userLocation.govName || 'محافظتك',
+    myDistrictItems,
+    myGovItems,
+    otherGovItems,
+  };
+}
+
 export function SearchPage() {
   const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const stateData = (location.state as SearchLocationState) ?? null;
 
-  const initialQuery = searchParams.get('q') ?? searchParams.get('search') ?? '';
-  const [queryInput, setQueryInput] = useState(initialQuery);
-  const [submittedQuery, setSubmittedQuery] = useState(initialQuery.trim());
+  const submittedQuery = (
+    searchParams.get('q') ??
+    searchParams.get('search') ??
+    ''
+  ).trim();
 
-  const [locFilter, setLocFilter] = useState<{
-    governorateId?: number;
-    governorateName?: string;
-    districtId?: number;
-    districtName?: string;
-  }>({});
+  const locFilter = useMemo(
+    () => ({
+      governorateId: parsePositiveIntParam(searchParams.get('governorate_id')),
+      governorateName: searchParams.get('governorate_name') || undefined,
+      districtId: parsePositiveIntParam(searchParams.get('district_id')),
+      districtName: searchParams.get('district_name') || undefined,
+    }),
+    [searchParams],
+  );
+
+  const appliedPrice = useMemo(
+    () => ({
+      currency: parseCurrencyParam(searchParams.get('currency')),
+      minPrice: searchParams.get('min_price') || undefined,
+      maxPrice: searchParams.get('max_price') || undefined,
+    }),
+    [searchParams],
+  );
+
+  const isUrlImageMode = searchParams.get('mode') === 'image';
+
+  const [queryInputState, setQueryInputState] = useState<{
+    syncedWith: string;
+    value: string;
+  }>({ syncedWith: submittedQuery, value: submittedQuery });
+  const queryInput =
+    queryInputState.syncedWith === submittedQuery
+      ? queryInputState.value
+      : submittedQuery;
 
   const [priceOpen, setPriceOpen] = useState(false);
-  const [draftCurrency, setDraftCurrency] = useState<Currency | ''>('');
-  const [draftMinPrice, setDraftMinPrice] = useState('');
-  const [draftMaxPrice, setDraftMaxPrice] = useState('');
+  const [draftCurrency, setDraftCurrency] = useState<Currency | ''>(
+    appliedPrice.currency ?? '',
+  );
+  const [draftMinPrice, setDraftMinPrice] = useState(
+    appliedPrice.minPrice ?? '',
+  );
+  const [draftMaxPrice, setDraftMaxPrice] = useState(
+    appliedPrice.maxPrice ?? '',
+  );
   const [priceError, setPriceError] = useState<string | null>(null);
-  const [appliedPrice, setAppliedPrice] = useState<{
-    currency?: Currency;
-    minPrice?: string;
-    maxPrice?: string;
-  }>({});
 
   const { isFavorited, toggleFavorite } = useFavorites();
 
@@ -79,8 +173,13 @@ export function SearchPage() {
   const [activeImageFile, setActiveImageFile] = useState<File | null>(
     stateData?.imageFile ?? null,
   );
+  const [cachedImageSession, setCachedImageSession] =
+    useState<CachedImageSearch | null>(() =>
+      isUrlImageMode && !stateData?.imageFile ? lastImageSearchCache : null,
+    );
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(
-    stateData?.previewUrl ?? null,
+    stateData?.previewUrl ??
+      (isUrlImageMode ? lastImageSearchCache?.previewUrl ?? null : null),
   );
   const [imageValidationError, setImageValidationError] = useState<string | null>(
     () => {
@@ -95,12 +194,34 @@ export function SearchPage() {
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const autoTriggeredRef = useRef(false);
 
+  function updateSearchParams(updates: Record<string, string | undefined>) {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value && value.trim()) {
+        next.set(key, value.trim());
+      } else {
+        next.delete(key);
+      }
+    }
+    next.delete('search');
+    setSearchParams(next);
+  }
+
   const imageSearchMutation = useMutation({
     mutationFn: (vars: { file: File; threshold?: number | null }) =>
       searchProductsByImage({
         image: vars.file,
         score_threshold: vars.threshold,
       }),
+    onSuccess: (data, vars) => {
+      const nextCache: CachedImageSearch = {
+        fileName: vars.file.name,
+        previewUrl: imagePreviewUrl,
+        results: data.results,
+      };
+      lastImageSearchCache = nextCache;
+      setCachedImageSession(nextCache);
+    },
   });
 
   useEffect(() => {
@@ -110,9 +231,16 @@ export function SearchPage() {
       initialImageValidation?.success
     ) {
       autoTriggeredRef.current = true;
+      updateSearchParams({ mode: 'image' });
       imageSearchMutation.mutate({ file: stateData.imageFile });
     }
-  }, [stateData, initialImageValidation?.success, imageSearchMutation]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stateData, initialImageValidation?.success]);
+
+  const isImageMode = Boolean(activeImageFile || (isUrlImageMode && cachedImageSession));
+  const hasActiveTextSearch = Boolean(
+    submittedQuery || locFilter.governorateId || appliedPrice.currency,
+  );
 
   const textSearchQuery = useQuery({
     queryKey: [
@@ -134,21 +262,20 @@ export function SearchPage() {
         min_price: appliedPrice.minPrice,
         max_price: appliedPrice.maxPrice,
       }),
-    enabled: !activeImageFile,
+    enabled: !isImageMode && hasActiveTextSearch,
   });
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const cleaned = queryInput.trim();
     setActiveImageFile(null);
+    setCachedImageSession(null);
     setImagePreviewUrl(null);
     setImageValidationError(null);
-    setSubmittedQuery(cleaned);
-    if (cleaned) {
-      setSearchParams({ q: cleaned });
-    } else {
-      setSearchParams({});
-    }
+    updateSearchParams({
+      q: cleaned || undefined,
+      mode: undefined,
+    });
   }
 
   function handleImageSelect(event: ChangeEvent<HTMLInputElement>) {
@@ -164,22 +291,20 @@ export function SearchPage() {
 
     if (!parsed.success) {
       const errors = mapZodErrorToFieldErrors(parsed.error);
-      setImageValidationError(
-        errors.image ?? 'تعذر قبول الصورة المختارة.',
-      );
+      setImageValidationError(errors.image ?? 'تعذر قبول الصورة المختارة.');
       return;
     }
 
     setImageValidationError(null);
     setActiveImageFile(file);
+    setCachedImageSession(null);
     const preview =
       typeof URL.createObjectURL === 'function'
         ? URL.createObjectURL(file)
         : null;
     setImagePreviewUrl(preview);
-    imageSearchMutation.mutate({
-      file,
-    });
+    updateSearchParams({ mode: 'image' });
+    imageSearchMutation.mutate({ file });
   }
 
   function handleApplyPrice() {
@@ -201,10 +326,11 @@ export function SearchPage() {
       return;
     }
 
-    setAppliedPrice({
-      currency: (draftCurrency as Currency) || undefined,
-      minPrice: draftMinPrice.trim() || undefined,
-      maxPrice: draftMaxPrice.trim() || undefined,
+    updateSearchParams({
+      currency: draftCurrency || undefined,
+      min_price: draftMinPrice.trim() || undefined,
+      max_price: draftMaxPrice.trim() || undefined,
+      mode: undefined,
     });
     setPriceOpen(false);
   }
@@ -214,7 +340,11 @@ export function SearchPage() {
     setDraftMinPrice('');
     setDraftMaxPrice('');
     setPriceError(null);
-    setAppliedPrice({});
+    updateSearchParams({
+      currency: undefined,
+      min_price: undefined,
+      max_price: undefined,
+    });
     setPriceOpen(false);
   }
 
@@ -222,60 +352,119 @@ export function SearchPage() {
     void toggleFavorite(product);
   }
 
-  const groupedResults = useMemo(() => {
-    const items = textSearchQuery.data?.results ?? [];
-    const userDistrictId = locFilter.districtId ?? profile?.districtId ?? null;
-    const userDistrictName =
-      locFilter.districtName ?? profile?.districtName ?? null;
-    const userGovId = locFilter.governorateId ?? profile?.governorateId ?? null;
-    const userGovName =
-      locFilter.governorateName ?? profile?.governorateName ?? null;
+  const geoContext = useMemo(
+    () => ({
+      districtId: locFilter.districtId ?? profile?.districtId ?? null,
+      districtName: locFilter.districtName ?? profile?.districtName ?? null,
+      govId: locFilter.governorateId ?? profile?.governorateId ?? null,
+      govName: locFilter.governorateName ?? profile?.governorateName ?? null,
+    }),
+    [
+      locFilter.districtId,
+      locFilter.districtName,
+      locFilter.governorateId,
+      locFilter.governorateName,
+      profile?.districtId,
+      profile?.districtName,
+      profile?.governorateId,
+      profile?.governorateName,
+    ],
+  );
 
-    const myDistrictItems: Product[] = [];
-    const myGovItems: Product[] = [];
-    const otherGovItems: Product[] = [];
+  const groupedResults = useMemo(
+    () => groupByGeography(textSearchQuery.data?.results ?? [], geoContext),
+    [textSearchQuery.data?.results, geoContext],
+  );
 
-    for (const item of items) {
-      const matchesDistrict =
-        (userDistrictId && item.store_district_id === userDistrictId) ||
-        (userDistrictName && item.store_district_name === userDistrictName);
-      const matchesGov =
-        (userGovId && item.store_governorate_id === userGovId) ||
-        (userGovName && item.store_governorate_name === userGovName);
+  const groupedImageResults = useMemo(() => {
+    const results =
+      imageSearchMutation.data?.results ?? cachedImageSession?.results ?? [];
+    return groupByGeography(results, geoContext);
+  }, [imageSearchMutation.data?.results, cachedImageSession?.results, geoContext]);
 
-      if (matchesDistrict) {
-        myDistrictItems.push(item);
-      } else if (matchesGov) {
-        myGovItems.push(item);
-      } else {
-        otherGovItems.push(item);
-      }
-    }
-
-    return {
-      total: items.length,
-      locationLabel: [userGovName, userDistrictName].filter(Boolean).join(' - '),
-      districtTitle: userDistrictName || 'مديريتك',
-      govTitle: userGovName || 'محافظتك',
-      myDistrictItems,
-      myGovItems,
-      otherGovItems,
-    };
-  }, [
-    textSearchQuery.data?.results,
-    locFilter.districtId,
-    locFilter.districtName,
-    locFilter.governorateId,
-    locFilter.governorateName,
-    profile?.districtId,
-    profile?.districtName,
-    profile?.governorateId,
-    profile?.governorateName,
-  ]);
+  const activeImageName =
+    activeImageFile?.name ?? cachedImageSession?.fileName ?? '';
 
   const priceTriggerLabel = appliedPrice.currency
     ? `نطاق السعر (${appliedPrice.currency})`
     : 'نطاق السعر';
+
+  function renderGeoGroupedCards<T extends Product>(
+    grouped: ReturnType<typeof groupByGeography<T>>,
+    getSimilarity?: (item: T) => number | undefined,
+  ) {
+    return (
+      <>
+        {grouped.myDistrictItems.length > 0 ? (
+          <div className="nataj-geo-section">
+            <div className="nataj-section-divider-heading">
+              <PinIcon size={20} />
+              <h2>{grouped.locationLabel || grouped.districtTitle}</h2>
+              <div className="nataj-divider-line" />
+            </div>
+            <div className="nataj-search-cards-scroll">
+              {grouped.myDistrictItems.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  similarityScore={getSimilarity?.(product)}
+                  isFavorited={isFavorited(product.id)}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {grouped.myGovItems.length > 0 ? (
+          <div className="nataj-geo-section">
+            <div className="nataj-section-divider-heading">
+              <PinIcon size={20} />
+              <h2>محافظة {grouped.govTitle}</h2>
+              <div className="nataj-divider-line" />
+            </div>
+            <div className="nataj-search-cards-scroll">
+              {grouped.myGovItems.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  similarityScore={getSimilarity?.(product)}
+                  isFavorited={isFavorited(product.id)}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {grouped.otherGovItems.length > 0 ? (
+          <div className="nataj-geo-section">
+            {grouped.myDistrictItems.length > 0 ||
+            grouped.myGovItems.length > 0 ? (
+              <div className="nataj-other-gov-divider">
+                <div className="nataj-other-gov-divider-line" />
+                <span className="nataj-other-gov-label">
+                  نتائج من محافظات أخرى
+                </span>
+                <div className="nataj-other-gov-divider-line" />
+              </div>
+            ) : null}
+            <div className="nataj-search-cards-scroll">
+              {grouped.otherGovItems.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  similarityScore={getSimilarity?.(product)}
+                  isFavorited={isFavorited(product.id)}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <div className="nataj-subpage-shell">
@@ -298,7 +487,12 @@ export function SearchPage() {
               placeholder="ابحث عن منتج..."
               className="nataj-pill-search-input"
               value={queryInput}
-              onChange={(event) => setQueryInput(event.target.value)}
+              onChange={(event) =>
+                setQueryInputState({
+                  syncedWith: submittedQuery,
+                  value: event.target.value,
+                })
+              }
             />
 
             <button
@@ -321,7 +515,7 @@ export function SearchPage() {
             />
           </form>
 
-          <BackButton fallbackTo="/" />
+          <BackButton to="/" />
         </section>
 
         <section
@@ -336,8 +530,19 @@ export function SearchPage() {
               districtName={locFilter.districtName}
               onChange={(next) => {
                 setActiveImageFile(null);
+                setCachedImageSession(null);
                 setImagePreviewUrl(null);
-                setLocFilter(next);
+                updateSearchParams({
+                  governorate_id: next.governorateId
+                    ? String(next.governorateId)
+                    : undefined,
+                  governorate_name: next.governorateName,
+                  district_id: next.districtId
+                    ? String(next.districtId)
+                    : undefined,
+                  district_name: next.districtName,
+                  mode: undefined,
+                });
               }}
             />
 
@@ -347,7 +552,17 @@ export function SearchPage() {
                 aria-expanded={priceOpen}
                 aria-haspopup="dialog"
                 className={`nataj-filter-pill-btn${appliedPrice.currency ? ' is-active' : ''}`}
-                onClick={() => setPriceOpen((prev) => !prev)}
+                onClick={() => {
+                  setPriceOpen((prev) => {
+                    if (!prev) {
+                      setDraftCurrency(appliedPrice.currency ?? '');
+                      setDraftMinPrice(appliedPrice.minPrice ?? '');
+                      setDraftMaxPrice(appliedPrice.maxPrice ?? '');
+                      setPriceError(null);
+                    }
+                    return !prev;
+                  });
+                }}
               >
                 <span>{priceTriggerLabel}</span>
                 <ChevronDownIcon size={18} />
@@ -461,21 +676,24 @@ export function SearchPage() {
           </div>
         ) : null}
 
-        {activeImageFile ? (
-          <section aria-label="نتائج البحث بالصورة" className="nataj-image-search-section">
+        {isImageMode ? (
+          <section
+            aria-label="نتائج البحث بالصورة"
+            className="nataj-image-search-section"
+          >
             <div className="nataj-image-search-banner">
               <div className="nataj-image-search-preview-wrap">
                 {imagePreviewUrl ? (
                   <img
                     src={imagePreviewUrl}
-                    alt={activeImageFile.name}
+                    alt={activeImageName}
                     className="nataj-image-search-thumb"
                   />
                 ) : null}
                 <div>
                   <h1 className="nataj-subpage-h1">نتائج البحث بالصورة</h1>
                   <p className="nataj-subpage-subtitle">
-                    الصورة المختارة: {activeImageFile.name}
+                    الصورة المختارة: {activeImageName}
                   </p>
                 </div>
               </div>
@@ -494,9 +712,12 @@ export function SearchPage() {
                   className="btn-secondary"
                   onClick={() => {
                     setActiveImageFile(null);
+                    setCachedImageSession(null);
+                    lastImageSearchCache = null;
                     setImagePreviewUrl(null);
                     setImageValidationError(null);
                     imageSearchMutation.reset();
+                    updateSearchParams({ mode: undefined });
                   }}
                 >
                   إلغاء البحث بالصورة
@@ -515,32 +736,30 @@ export function SearchPage() {
                   ).message
                 }
                 onRetry={() => {
-                  imageSearchMutation.mutate({
-                    file: activeImageFile,
-                  });
+                  if (activeImageFile) {
+                    imageSearchMutation.mutate({ file: activeImageFile });
+                  }
                 }}
               />
-            ) : (imageSearchMutation.data?.results.length ?? 0) === 0 ? (
+            ) : groupedImageResults.total === 0 ? (
               <EmptyState
                 title="لم يتم العثور على منتجات متشابهة"
                 description="جرّبي صورة أوضح للمنتج أو ابحثي بالكلمات المفتاحية."
               />
             ) : (
-              <div className="nataj-search-cards-scroll">
-                {(imageSearchMutation.data?.results ?? []).map((item) => (
-                  <ProductCard
-                    key={item.id}
-                    product={item}
-                    similarityScore={item.similarity_score}
-                    isFavorited={isFavorited(item.id)}
-                    onToggleFavorite={handleToggleFavorite}
-                  />
-                ))}
+              <div className="nataj-geo-results-stack">
+                {renderGeoGroupedCards(
+                  groupedImageResults,
+                  (item) => item.similarity_score,
+                )}
               </div>
             )}
           </section>
         ) : (
-          <section aria-label="نتائج البحث النصي" className="nataj-geo-results-stack">
+          <section
+            aria-label="نتائج البحث النصي"
+            className="nataj-geo-results-stack"
+          >
             <h1 className="visually-hidden">نتائج البحث عن المنتجات</h1>
 
             {submittedQuery ? (
@@ -549,7 +768,12 @@ export function SearchPage() {
               </p>
             ) : null}
 
-            {textSearchQuery.isPending ? (
+            {!hasActiveTextSearch ? (
+              <EmptyState
+                title="ابحث عن المنتجات"
+                description="اكتب اسم المنتج في شريط البحث بالأعلى أو اختر صورة للبحث عن منتجات مشابهة."
+              />
+            ) : textSearchQuery.isPending ? (
               <LoadingState label="جاري البحث في المنتجات..." />
             ) : textSearchQuery.isError ? (
               <ErrorState
@@ -562,74 +786,7 @@ export function SearchPage() {
                 description="جرّب تعديل كلمات البحث أو تغيير المحافظة أو نطاق السعر لعرض المزيد من النتائج."
               />
             ) : (
-              <>
-                {groupedResults.myDistrictItems.length > 0 ? (
-                  <div className="nataj-geo-section">
-                    <div className="nataj-section-divider-heading">
-                      <PinIcon size={20} />
-                      <h2>
-                        {groupedResults.locationLabel || groupedResults.districtTitle}
-                      </h2>
-                      <div className="nataj-divider-line" />
-                    </div>
-                    <div className="nataj-search-cards-scroll">
-                      {groupedResults.myDistrictItems.map((product) => (
-                        <ProductCard
-                          key={product.id}
-                          product={product}
-                          isFavorited={isFavorited(product.id)}
-                          onToggleFavorite={handleToggleFavorite}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {groupedResults.myGovItems.length > 0 ? (
-                  <div className="nataj-geo-section">
-                    <div className="nataj-section-divider-heading">
-                      <PinIcon size={20} />
-                      <h2>محافظة {groupedResults.govTitle}</h2>
-                      <div className="nataj-divider-line" />
-                    </div>
-                    <div className="nataj-search-cards-scroll">
-                      {groupedResults.myGovItems.map((product) => (
-                        <ProductCard
-                          key={product.id}
-                          product={product}
-                          isFavorited={isFavorited(product.id)}
-                          onToggleFavorite={handleToggleFavorite}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-
-                {groupedResults.otherGovItems.length > 0 ? (
-                  <div className="nataj-geo-section">
-                    {(groupedResults.myDistrictItems.length > 0 ||
-                      groupedResults.myGovItems.length > 0) ? (
-                      <div className="nataj-other-gov-divider">
-                        <div className="nataj-other-gov-divider-line" />
-                        <span className="nataj-other-gov-label">
-                          نتائج من مناطق أخرى
-                        </span>
-                        <div className="nataj-other-gov-divider-line" />
-                      </div>
-                    ) : null}
-                    <div className="nataj-search-cards-scroll">
-                      {groupedResults.otherGovItems.map((product) => (
-                        <ProductCard
-                          key={product.id}
-                          product={product}
-                          isFavorited={isFavorited(product.id)}
-                          onToggleFavorite={handleToggleFavorite}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </>
+              renderGeoGroupedCards(groupedResults)
             )}
           </section>
         )}

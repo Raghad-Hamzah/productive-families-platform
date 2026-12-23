@@ -60,7 +60,12 @@ export function ProductsSearchPage() {
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setAppliedSearch(searchInput.trim());
+    const cleaned = searchInput.trim();
+    if (!cleaned) {
+      setAppliedSearch('');
+      return;
+    }
+    navigate(`/search?q=${encodeURIComponent(cleaned)}`);
   }
 
   function handleCameraFile(event: ChangeEvent<HTMLInputElement>) {

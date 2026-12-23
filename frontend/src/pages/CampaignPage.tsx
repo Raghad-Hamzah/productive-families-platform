@@ -97,7 +97,7 @@ export function CampaignPage() {
         <div className="nataj-subpage-container">
           <div className="nataj-subpage-title-bar">
             <h1>الحملة الموسمية</h1>
-            <BackButton fallbackTo="/" />
+            <BackButton to="/" />
           </div>
           <EmptyState
             title="لا توجد حملة موسمية نشطة حاليًا"
@@ -143,7 +143,7 @@ export function CampaignPage() {
           aria-label="بحث في الحملة الموسمية"
           className="nataj-top-search-row"
         >
-          <BackButton fallbackTo="/" />
+          <BackButton to="/" />
 
           <form onSubmit={handleSearchSubmit} className="nataj-pill-search-bar">
             <button

@@ -453,9 +453,9 @@ export function StoreProductFormPage() {
       }
 
       if (savedProductId && activeCampaignQuery.data) {
-        if (joinActiveCampaign) {
+        if (joinActiveCampaign && !isAlreadyInCampaign) {
           await addProductToActiveCampaign(savedProductId);
-        } else if (isEditing) {
+        } else if (isEditing && !joinActiveCampaign && isAlreadyInCampaign) {
           await removeProductFromActiveCampaign(savedProductId).catch(
             () => undefined,
           );
@@ -495,7 +495,7 @@ export function StoreProductFormPage() {
       <main className="nataj-subpage-container">
         <header className="nataj-pf-page-header">
           <h1>{isEditing ? 'تعديل المنتج' : 'إضافة منتج جديد'}</h1>
-          <BackButton fallbackTo={`/store/${activeStoreId}/products`} />
+          <BackButton to={`/store/${activeStoreId}/products`} />
         </header>
 
         {submitError ? (

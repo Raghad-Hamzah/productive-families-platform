@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { Product } from '../types/catalog';
 import { formatCurrencyArabic } from '../services/catalogService';
 import {
@@ -53,13 +53,16 @@ export function ProductCard({
   onOpenProduct,
 }: ProductCardProps) {
   const navigate = useNavigate();
+  const location = useLocation();
 
   function handleOpen() {
     if (onOpenProduct) {
       onOpenProduct(product.id);
       return;
     }
-    navigate(`/products/${product.id}`);
+    navigate(`/products/${product.id}`, {
+      state: { backTo: `${location.pathname}${location.search}` },
+    });
   }
 
   function handleFavoriteClick(event: MouseEvent<HTMLButtonElement>) {

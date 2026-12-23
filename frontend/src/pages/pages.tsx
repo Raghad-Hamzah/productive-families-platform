@@ -15,6 +15,7 @@ const QUICK_SUGGESTIONS = [
     image: '/images/suggestion-gift.jpg',
     fallbackImage: '/images/suggestion-gift.svg',
     alt: 'صندوق هدية بشريط زيتوني',
+    targetPath: `/coordinator?occasion=${encodeURIComponent('هدية')}`,
   },
   {
     line1: 'أريد منسق قريب',
@@ -23,6 +24,7 @@ const QUICK_SUGGESTIONS = [
     image: '/images/suggestion-flowers.png',
     fallbackImage: '/images/suggestion-flowers.svg',
     alt: 'باقة زهور بابونج بيضاء',
+    targetPath: `/coordinator?occasion=${encodeURIComponent('خطوبة')}`,
   },
   {
     line1: 'ابحث عن ورق عنب',
@@ -31,6 +33,7 @@ const QUICK_SUGGESTIONS = [
     image: '/images/suggestion-food.png',
     fallbackImage: '/images/suggestion-food.svg',
     alt: 'طبق ورق عنب لذيذ',
+    targetPath: `/coordinator?occasion=${encodeURIComponent('ضيافة')}&q=${encodeURIComponent('ورق عنب')}`,
   },
 ];
 
@@ -413,9 +416,9 @@ export function HomePage() {
               key={item.ariaLabel}
               type="button"
               className="nataj-suggestion-card"
-              disabled
-              title="ستتوفر الاقتراحات الذكية لاحقًا"
+              title="ابدأ التنسيق الذكي الآن"
               aria-label={item.ariaLabel}
+              onClick={() => navigate(item.targetPath)}
             >
               <span className="nataj-card-arrow" aria-hidden="true">
                 <NatajChevronIcon size={18} />
@@ -446,9 +449,9 @@ export function HomePage() {
         <button
           type="button"
           className="nataj-coordinator-banner"
-          disabled
-          title="سيتوفر المنسق الذكي لاحقًا"
+          title="ابدأ تنسيق مناسبتك مع المنسّق الذكي"
           aria-label="نسق مناسبتك"
+          onClick={() => navigate('/coordinator')}
         >
           <NatajBotanicalLeaf />
           <NatajBotanicalLeaf flipped />
