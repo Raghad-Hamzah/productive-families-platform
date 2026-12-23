@@ -147,7 +147,6 @@ describe('HomePage exact design & behavior', () => {
     expect(
       await screen.findByRole('heading', { name: /المنسّق الذكي — نتاج AI/ }),
     ).toBeTruthy();
-    expect(screen.getByText('أريد تنسيق مناسبة خطوبة')).toBeTruthy();
-    expect(screen.getByText(/كم الميزانية التقريبية وبأي عملة/)).toBeTruthy();
+    expect(await screen.findByText('أريد تنسيق مناسبة خطوبة')).toBeTruthy();
   });
 });

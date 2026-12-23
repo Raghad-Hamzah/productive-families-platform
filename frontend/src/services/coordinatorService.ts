@@ -1,5 +1,7 @@
 import { ApiClientError, apiClient } from '../api/apiClient';
 import type {
+  CoordinatorChatPayload,
+  CoordinatorChatResponse,
   CoordinatorPlanPayload,
   CoordinatorPlanResponse,
   CoordinatorSwapPayload,
@@ -22,6 +24,19 @@ function normalizeCoordinatorError(error: unknown): never {
     );
   }
   throw error;
+}
+
+export async function chatCoordinator(
+  payload: CoordinatorChatPayload,
+): Promise<CoordinatorChatResponse> {
+  try {
+    return await apiClient<CoordinatorChatResponse>('/api/v1/coordinator/chat', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    normalizeCoordinatorError(error);
+  }
 }
 
 export async function planCoordinatorBundle(

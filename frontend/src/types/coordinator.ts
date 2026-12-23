@@ -75,3 +75,41 @@ export type CoordinatorSwapResponse = {
   alternatives: CoordinatorSwapAlternative[];
   source: string;
 };
+
+export type CoordinatorChatHistoryItem = {
+  role: 'user' | 'assistant';
+  content: string;
+};
+
+export type CoordinatorChatContext = {
+  occasion?: string | null;
+  budget?: string | null;
+  currency?: Currency | null;
+  preferences?: string[];
+  governorate_id?: number | null;
+  district_id?: number | null;
+  governorate_name?: string | null;
+  district_name?: string | null;
+  wants_reset_occasion?: boolean;
+};
+
+export type CoordinatorChatPayload = {
+  message: string;
+  history?: CoordinatorChatHistoryItem[];
+  context?: CoordinatorChatContext;
+  currency?: Currency;
+  governorate_id?: number;
+  district_id?: number;
+  clear_location?: boolean;
+  excluded_product_ids?: number[];
+};
+
+export type CoordinatorChatAction = 'chat' | 'plan';
+
+export type CoordinatorChatResponse = {
+  action: CoordinatorChatAction;
+  reply: string;
+  extracted_context?: CoordinatorChatContext | null;
+  plan: CoordinatorPlanResponse | null;
+  source: string;
+};
