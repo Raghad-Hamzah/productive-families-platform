@@ -11,6 +11,8 @@ class CoordinatorSession(models.Model):
     subscription = models.ForeignKey(
         "subscriptions.CustomerSubscription",
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="coordinator_sessions",
     )
     title = models.CharField(

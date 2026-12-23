@@ -1,13 +1,23 @@
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import MagicMock, patch
 
+import requests
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
 
 from accounts.models import User
+from accounts.tokens import issue_tokens_for_user
+from catalog.models import Category, Product
 from coordinator.models import CoordinatorMessage, CoordinatorSession
+from interactions.models import ProductLike, StoreFollow
 from locations.models import District, Governorate
+from promotions.models import Offer
+from stores.models import Store, VerificationDocument
 from subscriptions.models import (
     CustomerSubscription,
     SubscriptionPackage,
@@ -58,6 +68,16 @@ class CoordinatorModelTests(TestCase):
             price_paid=Decimal("50.00"),
             currency="SAR",
         )
+
+    def test_session_allows_null_subscription_for_phase1(self):
+        session = CoordinatorSession.objects.create(
+            user=self.user,
+            subscription=None,
+            title="Free Phase 1 Session",
+            context={"occasion": "خطوبة", "currency": "YER"},
+        )
+        session.full_clean()
+        self.assertIsNone(session.subscription)
 
     def test_session_requires_subscription_belonging_to_same_user(self):
         subscription = self.create_active_subscription()
@@ -137,3 +157,435 @@ class CoordinatorModelTests(TestCase):
         )
 
         message.full_clean()
+
+
+class CoordinatorPhase1APITests(APITestCase):
+    def setUp(self):
+        self.gov_ibb = Governorate.objects.create(name="إب", is_active=True)
+        self.gov_sanaa = Governorate.objects.create(name="صنعاء", is_active=True)
+        self.dist_zihar = District.objects.create(
+            governorate=self.gov_ibb,
+            name="الظهار",
+            is_active=True,
+        )
+        self.dist_jiblah = District.objects.create(
+            governorate=self.gov_ibb,
+            name="جبلة",
+            is_active=True,
+        )
+        self.dist_sabeen = District.objects.create(
+            governorate=self.gov_sanaa,
+            name="السبعين",
+            is_active=True,
+        )
+
+        self.owner_1 = User.objects.create_user(
+            email="coord-owner1@example.com",
+            full_name="Owner One",
+            district=self.dist_zihar,
+            password="StrongPassword123!",
+        )
+        self.owner_2 = User.objects.create_user(
+            email="coord-owner2@example.com",
+            full_name="Owner Two",
+            district=self.dist_sabeen,
+            password="StrongPassword123!",
+        )
+        self.customer = User.objects.create_user(
+            email="coord-customer@example.com",
+            full_name="Customer",
+            district=self.dist_zihar,
+            password="StrongPassword123!",
+        )
+
+        self.store_local = Store.objects.create(
+            owner=self.owner_1,
+            name="أسر الظهار للضيافة",
+            district=self.dist_zihar,
+            status=Store.Status.APPROVED,
+            is_active=True,
+        )
+        self.store_other_gov = Store.objects.create(
+            owner=self.owner_2,
+            name="أسر السبعين للهدايا",
+            district=self.dist_sabeen,
+            status=Store.Status.APPROVED,
+            is_active=True,
+        )
+        self.store_pending = Store.objects.create(
+            owner=self.owner_2,
+            name="متجر معلق",
+            district=self.dist_zihar,
+            status=Store.Status.PENDING,
+            is_active=True,
+        )
+
+        VerificationDocument.objects.create(
+            store=self.store_local,
+            document_type=VerificationDocument.DocumentType.TEXT_NOTE,
+            note="موثق",
+            status=VerificationDocument.Status.APPROVED,
+        )
+
+        self.cat_sweets = Category.objects.create(
+            name="حلويات وضيافة",
+            is_active=True,
+        )
+        self.cat_gifts = Category.objects.create(
+            name="هدايا وتغليف",
+            is_active=True,
+        )
+
+        now = timezone.now()
+        self.prod_sweets_yer = Product.objects.create(
+            store=self.store_local,
+            category=self.cat_sweets,
+            name="بسبوسة بالقشطة",
+            price=Decimal("18000.00"),
+            currency=Product.Currency.YER,
+            quantity=10,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        Offer.objects.create(
+            product=self.prod_sweets_yer,
+            title="عرض الخطوبة",
+            original_price=Decimal("18000.00"),
+            discount_price=Decimal("15000.00"),
+            currency=Offer.Currency.YER,
+            quantity_limit=5,
+            remaining_quantity=3,
+            starts_at=now - timedelta(hours=1),
+            ends_at=now + timedelta(days=2),
+            status=Offer.Status.ACTIVE,
+        )
+
+        self.prod_gift_yer = Product.objects.create(
+            store=self.store_other_gov,
+            category=self.cat_gifts,
+            name="صندوق هدية مطرز",
+            price=Decimal("14000.00"),
+            currency=Product.Currency.YER,
+            quantity=5,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        self.prod_alt_sweets_yer = Product.objects.create(
+            store=self.store_local,
+            category=self.cat_sweets,
+            name="معمول بالتمر",
+            price=Decimal("12000.00"),
+            currency=Product.Currency.YER,
+            quantity=8,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        self.prod_sar_only = Product.objects.create(
+            store=self.store_local,
+            category=self.cat_sweets,
+            name="كيك سعودي",
+            price=Decimal("120.00"),
+            currency=Product.Currency.SAR,
+            quantity=5,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        self.prod_zero_qty = Product.objects.create(
+            store=self.store_local,
+            category=self.cat_sweets,
+            name="منتج منتهي الكمية",
+            price=Decimal("9000.00"),
+            currency=Product.Currency.YER,
+            quantity=0,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        self.prod_pending_store = Product.objects.create(
+            store=self.store_pending,
+            category=self.cat_sweets,
+            name="منتج متجر معلق",
+            price=Decimal("8000.00"),
+            currency=Product.Currency.YER,
+            quantity=5,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+
+        StoreFollow.objects.create(user=self.customer, store=self.store_local)
+        ProductLike.objects.create(
+            user=self.customer,
+            product=self.prod_sweets_yer,
+        )
+
+    def _auth(self, user):
+        tokens = issue_tokens_for_user(user)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"
+        )
+
+    def _mock_response(self, status_code, json_data):
+        resp = MagicMock()
+        resp.status_code = status_code
+        resp.json.return_value = json_data
+        return resp
+
+    @override_settings(AI_INTERNAL_TOKEN="demo-internal-secret")
+    @patch("coordinator.gateway.requests.post")
+    def test_plan_guest_and_logged_in_verifies_ids_offers_and_currencies(
+        self,
+        mock_post,
+    ):
+        mock_post.return_value = self._mock_response(
+            200,
+            {
+                "occasion": "خطوبة",
+                "summary": "تم تنسيق باقة خطوبة من أسر منتجة موثوقة.",
+                "selected_items": [
+                    {
+                        "slot_key": "sweets",
+                        "slot_label": "حلويات وضيافة",
+                        "product_id": self.prod_sweets_yer.id,
+                        "geo_priority": "same_district",
+                        "match_reason": "متجر قريب في نفس المديرية مع عرض خاص نشط",
+                        "score": 0.95,
+                    },
+                    {
+                        "slot_key": "gifts",
+                        "slot_label": "هدايا وتغليف",
+                        "product_id": self.prod_gift_yer.id,
+                        "geo_priority": "other",
+                        "match_reason": "هدية مناسبة للميزانية",
+                        "score": 0.85,
+                    },
+                    {
+                        "slot_key": "fake",
+                        "slot_label": "وهمي",
+                        "product_id": 999999,
+                        "geo_priority": "other",
+                        "match_reason": "هلوسة يجب تجاهلها",
+                        "score": 0.5,
+                    },
+                    {
+                        "slot_key": "wrong_currency",
+                        "slot_label": "عملة مخالفة",
+                        "product_id": self.prod_sar_only.id,
+                        "geo_priority": "same_district",
+                        "match_reason": "عملة مخالفة يجب تجاهلها",
+                        "score": 0.5,
+                    },
+                ],
+                "unfilled_slots": [],
+                "planning_mode": "constraint-solver-fallback",
+                "source": "coordinator-service",
+            },
+        )
+
+        # Guest call (AllowAny, no authentication)
+        plan_url = reverse("coordinator-plan")
+        guest_res = self.client.post(
+            plan_url,
+            {
+                "occasion": "خطوبة",
+                "budget": "50000",
+                "currency": "YER",
+                "governorate_id": self.gov_ibb.id,
+                "district_id": self.dist_zihar.id,
+                "excluded_product_ids": [self.prod_alt_sweets_yer.id],
+            },
+            format="json",
+        )
+        self.assertEqual(guest_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(guest_res.data["currency"], "YER")
+        self.assertEqual(guest_res.data["total_price"], "29000.00")
+        self.assertEqual(guest_res.data["total_original_price"], "32000.00")
+        self.assertEqual(guest_res.data["total_savings"], "3000.00")
+        self.assertEqual(guest_res.data["remaining_budget"], "21000.00")
+        self.assertTrue(guest_res.data["within_budget"])
+        self.assertEqual(guest_res.data["stores_count"], 2)
+        self.assertEqual(guest_res.data["same_district_count"], 1)
+        self.assertEqual(len(guest_res.data["items"]), 2)
+        self.assertEqual(
+            guest_res.data["items"][0]["product"]["id"],
+            self.prod_sweets_yer.id,
+        )
+        self.assertTrue(guest_res.data["items"][0]["has_active_offer"])
+        self.assertEqual(
+            guest_res.data["items"][0]["effective_price"],
+            "15000.00",
+        )
+
+        # Verify sent payload structure, internal header, and excluded products
+        mock_post.assert_called_once()
+        sent_kwargs = mock_post.call_args.kwargs
+        self.assertEqual(
+            sent_kwargs["headers"],
+            {"X-Internal-Service-Key": "demo-internal-secret"},
+        )
+        sent_json = sent_kwargs["json"]
+        sent_ids = {c["product_id"] for c in sent_json["candidates"]}
+        self.assertIn(self.prod_sweets_yer.id, sent_ids)
+        self.assertIn(self.prod_gift_yer.id, sent_ids)
+        self.assertNotIn(self.prod_alt_sweets_yer.id, sent_ids)
+        self.assertNotIn(self.prod_sar_only.id, sent_ids)
+        self.assertNotIn(self.prod_zero_qty.id, sent_ids)
+        self.assertNotIn(self.prod_pending_store.id, sent_ids)
+
+        # Authenticated user defaults to user.district and stores optional free session
+        self._auth(self.customer)
+        user_res = self.client.post(
+            plan_url,
+            {
+                "message": "تنسيق خطوبة مميز",
+                "budget": "50000",
+                "currency": "YER",
+            },
+            format="json",
+        )
+        self.assertEqual(user_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            CoordinatorSession.objects.filter(
+                user=self.customer,
+                subscription__isnull=True,
+            ).exists()
+        )
+        self.assertEqual(
+            CoordinatorMessage.objects.filter(
+                session__user=self.customer
+            ).count(),
+            2,
+        )
+
+    @patch("coordinator.gateway.requests.post")
+    def test_swap_excludes_target_product_and_verifies_alternatives(
+        self,
+        mock_post,
+    ):
+        mock_post.return_value = self._mock_response(
+            200,
+            {
+                "slot_key": "sweets",
+                "alternatives": [
+                    {
+                        "product_id": self.prod_alt_sweets_yer.id,
+                        "geo_priority": "same_district",
+                        "match_reason": "بديل متاح ضمن الميزانية",
+                        "score": 0.9,
+                    },
+                    {
+                        "product_id": self.prod_sweets_yer.id,
+                        "geo_priority": "same_district",
+                        "match_reason": "المنتج المستبدل لا يجب أن يمر",
+                        "score": 0.8,
+                    },
+                ],
+                "source": "coordinator-service",
+            },
+        )
+
+        res = self.client.post(
+            reverse("coordinator-swap"),
+            {
+                "target_product_id": self.prod_sweets_yer.id,
+                "remaining_budget": "15000",
+                "currency": "YER",
+                "governorate_id": self.gov_ibb.id,
+                "district_id": self.dist_zihar.id,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data["alternatives"]), 1)
+        self.assertEqual(
+            res.data["alternatives"][0]["product"]["id"],
+            self.prod_alt_sweets_yer.id,
+        )
+        sent_json = mock_post.call_args.kwargs["json"]
+        self.assertEqual(sent_json["slot_key"], "general")
+        self.assertIn(self.prod_sweets_yer.id, sent_json["excluded_product_ids"])
+        self.assertEqual(sent_json["category_id"], self.cat_sweets.id)
+
+    def test_plan_input_validation_errors(self):
+        plan_url = reverse("coordinator-plan")
+
+        # Missing both occasion and message
+        missing_text = self.client.post(
+            plan_url,
+            {"budget": "100", "currency": "SAR"},
+            format="json",
+        )
+        self.assertEqual(missing_text.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Budget <= 0
+        bad_budget = self.client.post(
+            plan_url,
+            {"occasion": "هدية", "budget": "0", "currency": "SAR"},
+            format="json",
+        )
+        self.assertEqual(bad_budget.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # District does not belong to governorate
+        bad_geo = self.client.post(
+            plan_url,
+            {
+                "occasion": "هدية",
+                "budget": "100",
+                "currency": "SAR",
+                "governorate_id": self.gov_ibb.id,
+                "district_id": self.dist_sabeen.id,
+            },
+            format="json",
+        )
+        self.assertEqual(bad_geo.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @override_settings(AI_INTERNAL_TOKEN="top-secret-key-do-not-leak")
+    @patch("coordinator.gateway.requests.post")
+    def test_coordinator_outage_and_timeout_return_503_and_504_safely(
+        self,
+        mock_post,
+    ):
+        plan_url = reverse("coordinator-plan")
+        payload = {
+            "occasion": "تخرج",
+            "budget": "20000",
+            "currency": "YER",
+        }
+
+        mock_post.side_effect = requests.ConnectionError("connection refused")
+        down_res = self.client.post(plan_url, payload, format="json")
+        self.assertEqual(
+            down_res.status_code,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+        self.assertEqual(down_res.data["code"], "service_unavailable")
+        self.assertNotIn("top-secret-key-do-not-leak", str(down_res.data))
+
+        mock_post.side_effect = requests.Timeout("read timed out")
+        timeout_res = self.client.post(plan_url, payload, format="json")
+        self.assertEqual(
+            timeout_res.status_code,
+            status.HTTP_504_GATEWAY_TIMEOUT,
+        )
+        self.assertEqual(timeout_res.data["code"], "timeout")
+
+    @patch("coordinator.gateway.requests.get")
+    def test_coordinator_health_and_store_social_counts(self, mock_get):
+        mock_get.return_value = self._mock_response(
+            200,
+            {
+                "healthy": True,
+                "service": "coordinator-service",
+                "engine": "hybrid-constraint-orchestrator-v1",
+                "llm_ready": False,
+                "agent_ready": True,
+            },
+        )
+        health_res = self.client.get(reverse("coordinator-health"))
+        self.assertEqual(health_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(health_res.data["healthy"])
+
+        store_res = self.client.get(
+            reverse("store-detail", kwargs={"store_id": self.store_local.id})
+        )
+        self.assertEqual(store_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(store_res.data["followers_count"], 1)
+        self.assertEqual(store_res.data["likes_count"], 1)

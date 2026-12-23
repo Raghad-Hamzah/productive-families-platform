@@ -17,7 +17,11 @@ from rest_framework.views import APIView
 
 from audit.services import record_audit_log
 from config.exceptions import ConflictError
-from interactions.models import ProductReport, StoreFollow
+from interactions.models import (
+    ProductLike,
+    ProductReport,
+    StoreFollow,
+)
 from security.permissions import has_admin_permission_with_2fa
 
 from .analytics import can_view_store_analytics, compute_store_analytics_metrics
@@ -58,9 +62,30 @@ STORE_MODERATION_EMPLOYEE_PERMISSIONS = {
 
 def _prefetched_stores_queryset(queryset=None):
     base = queryset if queryset is not None else Store.objects.all()
-    return base.select_related("owner", "district__governorate").prefetch_related(
-        "verification_documents",
-        "payment_accounts",
+    followers_subquery = (
+        StoreFollow.objects.filter(store_id=OuterRef("pk"))
+        .order_by()
+        .values("store_id")
+        .annotate(total=Count("id"))
+        .values("total")[:1]
+    )
+    likes_subquery = (
+        ProductLike.objects.filter(product__store_id=OuterRef("pk"))
+        .order_by()
+        .values("product__store_id")
+        .annotate(total=Count("id"))
+        .values("total")[:1]
+    )
+    return (
+        base.select_related("owner", "district__governorate")
+        .prefetch_related(
+            "verification_documents",
+            "payment_accounts",
+        )
+        .annotate(
+            _followers_count=Coalesce(Subquery(followers_subquery), 0),
+            _likes_count=Coalesce(Subquery(likes_subquery), 0),
+        )
     )
 
 
