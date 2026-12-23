@@ -206,6 +206,22 @@ def parse_positive_decimal(value):
     return _quantize(parsed)
 
 
+def parse_positive_int_list(raw_values):
+    if not isinstance(raw_values, (list, tuple, set)):
+        return []
+    parsed_ids = []
+    for item in raw_values:
+        if isinstance(item, bool):
+            continue
+        try:
+            parsed = int(item)
+        except (TypeError, ValueError):
+            continue
+        if parsed > 0:
+            parsed_ids.append(parsed)
+    return list(dict.fromkeys(parsed_ids))
+
+
 def enrich_extracted_context(raw_extracted):
     """Normalize AI extracted_context and resolve governorate_id/district_id."""
     data = raw_extracted if isinstance(raw_extracted, dict) else {}
@@ -238,6 +254,26 @@ def enrich_extracted_context(raw_extracted):
         if occasion_raw is not None
         else None
     )
+    raw_single_store = data.get("single_store_preferred")
+    if isinstance(raw_single_store, bool):
+        single_store_value = raw_single_store
+    elif isinstance(raw_single_store, str):
+        lowered = raw_single_store.strip().lower()
+        if lowered in {"true", "1", "yes"}:
+            single_store_value = True
+        elif lowered in {"false", "0", "no"}:
+            single_store_value = False
+        else:
+            single_store_value = None
+    else:
+        single_store_value = None
+
+    raw_price_mode = data.get("price_mode")
+    price_mode_value = (
+        raw_price_mode
+        if raw_price_mode in {"balanced", "cheaper", "premium"}
+        else None
+    )
 
     return {
         "occasion": occasion_value,
@@ -249,6 +285,12 @@ def enrich_extracted_context(raw_extracted):
         "governorate_id": gov_id,
         "district_id": dist_id,
         "wants_reset_occasion": bool(data.get("wants_reset_occasion", False)),
+        "locked_product_ids": parse_positive_int_list(data.get("locked_product_ids")),
+        "excluded_product_ids": parse_positive_int_list(
+            data.get("excluded_product_ids")
+        ),
+        "single_store_preferred": single_store_value,
+        "price_mode": price_mode_value,
     }
 
 

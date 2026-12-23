@@ -1107,6 +1107,12 @@ class CoordinatorPhase1APITests(APITestCase):
         # Owner retrieves session details with live rebuilt product data
         detail_res = self.client.get(detail_url)
         self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            detail_res.data["suggested_replies"],
+            ["بدّل الحلويات", "أقل تكلفة"],
+        )
+        self.assertEqual(detail_res.data["locked_product_ids"], [])
+        self.assertEqual(detail_res.data["excluded_product_ids"], [])
         self.assertEqual(len(detail_res.data["messages"]), 4)
         last_msg = detail_res.data["messages"][-1]
         self.assertEqual(
@@ -1126,4 +1132,153 @@ class CoordinatorPhase1APITests(APITestCase):
         self.assertEqual(
             CoordinatorMessage.objects.filter(session_id=session_id).count(),
             0,
+        )
+
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_extracted_context_refinement_top_level_locked_and_session_detail_fields(
+        self,
+        mock_post,
+    ):
+        mock_post.side_effect = [
+            self._mock_response(
+                200,
+                {
+                    "action": "plan",
+                    "reply": "تم تعديل الباقة حسب طلبك.",
+                    "extracted_context": {
+                        "occasion": "خطوبة",
+                        "budget": "50000.00",
+                        "currency": "YER",
+                        "preferences": [],
+                        "governorate_name": None,
+                        "district_name": None,
+                        "wants_reset_occasion": False,
+                        "locked_product_ids": [self.prod_gift_yer.id],
+                        "excluded_product_ids": [self.prod_alt_sweets_yer.id],
+                        "single_store_preferred": True,
+                        "price_mode": "premium",
+                    },
+                    "suggested_replies": ["أرخص قليلاً", "اعتماد الباقة"],
+                    # Intentionally provide a stale plan so Django must re-call /plan
+                    # because refinement fields changed in extracted_context.
+                    "plan": {
+                        "occasion": "خطوبة",
+                        "summary": "خطة أولية",
+                        "selected_items": [
+                            {
+                                "slot_key": "sweets",
+                                "slot_label": "حلويات وضيافة",
+                                "product_id": self.prod_alt_sweets_yer.id,
+                                "geo_priority": "same_district",
+                                "match_reason": "خطة قديمة",
+                                "score": 0.70,
+                            }
+                        ],
+                        "unfilled_slots": [],
+                        "source": "coordinator-service",
+                    },
+                    "source": "gemini",
+                },
+            ),
+            self._mock_response(
+                200,
+                {
+                    "occasion": "خطوبة",
+                    "summary": "باقة معدلة ومثبتة من متجر واحد.",
+                    "selected_items": [
+                        {
+                            "slot_key": "sweets",
+                            "slot_label": "حلويات وضيافة",
+                            "product_id": self.prod_sweets_yer.id,
+                            "geo_priority": "same_district",
+                            "match_reason": "مثبت ضمن الباقة",
+                            "score": 0.96,
+                        },
+                        {
+                            "slot_key": "gifts",
+                            "slot_label": "هدايا",
+                            "product_id": self.prod_gift_yer.id,
+                            "geo_priority": "same_district",
+                            "match_reason": "مثبت بالمحادثة",
+                            "score": 0.94,
+                        },
+                    ],
+                    "unfilled_slots": [],
+                    "source": "coordinator-service",
+                },
+            ),
+        ]
+
+        self._auth(self.customer)
+        res = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "message": "ثبتي الهدية واستبعدي البديل وخليها من متجر واحد وبجودة عالية",
+                "locked_product_ids": [self.prod_sweets_yer.id],
+                "context": {
+                    "occasion": "خطوبة",
+                    "budget": "50000.00",
+                    "currency": "YER",
+                    "locked_product_ids": [self.prod_sweets_yer.id],
+                },
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(mock_post.call_count, 2)
+
+        ext_ctx = res.data["extracted_context"]
+        self.assertEqual(ext_ctx["locked_product_ids"], [self.prod_gift_yer.id])
+        self.assertEqual(
+            ext_ctx["excluded_product_ids"], [self.prod_alt_sweets_yer.id]
+        )
+        self.assertIs(ext_ctx["single_store_preferred"], True)
+        self.assertEqual(ext_ctx["price_mode"], "premium")
+
+        plan_payload = mock_post.call_args_list[1].kwargs["json"]
+        self.assertEqual(
+            plan_payload["excluded_product_ids"],
+            [self.prod_alt_sweets_yer.id],
+        )
+        self.assertEqual(
+            plan_payload["locked_product_ids"],
+            [self.prod_sweets_yer.id, self.prod_gift_yer.id],
+        )
+        self.assertIs(plan_payload["single_store_preferred"], True)
+        self.assertEqual(plan_payload["price_mode"], "premium")
+        plan_candidate_ids = [c["product_id"] for c in plan_payload["candidates"]]
+        self.assertIn(self.prod_sweets_yer.id, plan_candidate_ids)
+        self.assertNotIn(self.prod_alt_sweets_yer.id, plan_candidate_ids)
+
+        session_id = res.data["session_id"]
+        session = CoordinatorSession.objects.get(pk=session_id)
+        self.assertEqual(
+            session.context["locked_product_ids"],
+            [self.prod_sweets_yer.id, self.prod_gift_yer.id],
+        )
+        self.assertEqual(
+            session.context["excluded_product_ids"],
+            [self.prod_alt_sweets_yer.id],
+        )
+        self.assertIs(session.context["single_store_preferred"], True)
+        self.assertEqual(session.context["price_mode"], "premium")
+
+        detail_res = self.client.get(
+            reverse(
+                "coordinator-session-detail",
+                kwargs={"session_id": session_id},
+            )
+        )
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            detail_res.data["suggested_replies"],
+            ["أرخص قليلاً", "اعتماد الباقة"],
+        )
+        self.assertEqual(
+            detail_res.data["locked_product_ids"],
+            [self.prod_sweets_yer.id, self.prod_gift_yer.id],
+        )
+        self.assertEqual(
+            detail_res.data["excluded_product_ids"],
+            [self.prod_alt_sweets_yer.id],
         )

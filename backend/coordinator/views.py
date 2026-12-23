@@ -32,6 +32,7 @@ from .services import (
     get_candidate_products,
     infer_currency_from_message,
     parse_positive_decimal,
+    parse_positive_int_list,
     persist_chat_turn,
     rebuild_session_messages,
     resolve_location_from_names,
@@ -206,14 +207,14 @@ class CoordinatorChatView(APIView):
         resolved_gov_id = data["resolved_governorate_id"]
         resolved_dist_id = data["resolved_district_id"]
         target_location = data["target_location"]
-        locked_product_ids = ctx.get("locked_product_ids") or []
+        req_locked_ids = list(dict.fromkeys(ctx.get("locked_product_ids") or []))
         current_plan_items = ctx.get("current_plan_items") or []
-        single_store_preferred = bool(ctx.get("single_store_preferred", False))
-        price_mode = ctx.get("price_mode") or "balanced"
-        locked_set = set(locked_product_ids)
-        excluded_ids = [
+        req_single_store = bool(ctx.get("single_store_preferred", False))
+        req_price_mode = ctx.get("price_mode") or "balanced"
+        locked_set = set(req_locked_ids)
+        req_excluded_ids = [
             pid
-            for pid in (ctx.get("excluded_product_ids") or [])
+            for pid in dict.fromkeys(ctx.get("excluded_product_ids") or [])
             if pid not in locked_set
         ]
 
@@ -229,7 +230,7 @@ class CoordinatorChatView(APIView):
                 currency=known_currency,
                 governorate_id=resolved_gov_id,
                 district_id=resolved_dist_id,
-                excluded_product_ids=excluded_ids,
+                excluded_product_ids=req_excluded_ids,
             )
 
         ctx_budget = parse_positive_decimal(ctx.get("budget"))
@@ -239,11 +240,11 @@ class CoordinatorChatView(APIView):
             "currency": ctx.get("currency"),
             "target_location": target_location,
             "preferences": ctx.get("preferences") or [],
-            "excluded_product_ids": excluded_ids,
-            "locked_product_ids": locked_product_ids,
+            "excluded_product_ids": req_excluded_ids,
+            "locked_product_ids": req_locked_ids,
             "current_plan_items": current_plan_items,
-            "single_store_preferred": single_store_preferred,
-            "price_mode": price_mode,
+            "single_store_preferred": req_single_store,
+            "price_mode": req_price_mode,
         }
 
         ai_response = request_coordinator_chat(
@@ -306,6 +307,32 @@ class CoordinatorChatView(APIView):
             or []
         )
 
+        ext_locked_ids = extracted_context.get("locked_product_ids") or []
+        ext_excluded_ids = extracted_context.get("excluded_product_ids") or []
+        ext_excluded_set = set(ext_excluded_ids)
+        merged_locked_ids = list(
+            dict.fromkeys(
+                [
+                    *(pid for pid in req_locked_ids if pid not in ext_excluded_set),
+                    *ext_locked_ids,
+                ]
+            )
+        )
+        merged_locked_set = set(merged_locked_ids)
+        merged_excluded_ids = [
+            pid
+            for pid in dict.fromkeys([*req_excluded_ids, *ext_excluded_ids])
+            if pid not in merged_locked_set
+        ]
+        ext_single_store = extracted_context.get("single_store_preferred")
+        merged_single_store = (
+            ext_single_store if ext_single_store is not None else req_single_store
+        )
+        ext_price_mode = extracted_context.get("price_mode")
+        merged_price_mode = (
+            ext_price_mode if ext_price_mode is not None else req_price_mode
+        )
+
         verified_plan = None
         if action == "plan":
             if plan_currency in {"SAR", "YER"} and plan_budget is not None:
@@ -315,13 +342,17 @@ class CoordinatorChatView(APIView):
                     or plan_currency != known_currency
                     or (plan_gov_id, plan_dist_id)
                     != (resolved_gov_id, resolved_dist_id)
+                    or set(merged_excluded_ids) != set(req_excluded_ids)
+                    or set(merged_locked_ids) != set(req_locked_ids)
+                    or merged_single_store != req_single_store
+                    or merged_price_mode != req_price_mode
                 )
                 if needs_plan_call:
                     candidates_payload, candidate_map = get_candidate_products(
                         currency=plan_currency,
                         governorate_id=plan_gov_id,
                         district_id=plan_dist_id,
-                        excluded_product_ids=excluded_ids,
+                        excluded_product_ids=merged_excluded_ids,
                     )
                     raw_plan = request_coordinator_plan(
                         {
@@ -331,10 +362,11 @@ class CoordinatorChatView(APIView):
                             "currency": plan_currency,
                             "target_location": plan_target_location,
                             "preferences": plan_preferences,
-                            "locked_product_ids": locked_product_ids,
+                            "excluded_product_ids": merged_excluded_ids,
+                            "locked_product_ids": merged_locked_ids,
                             "current_plan_items": current_plan_items,
-                            "single_store_preferred": single_store_preferred,
-                            "price_mode": price_mode,
+                            "single_store_preferred": merged_single_store,
+                            "price_mode": merged_price_mode,
                             "active_categories": active_categories,
                             "candidates": candidates_payload,
                         }
@@ -349,7 +381,7 @@ class CoordinatorChatView(APIView):
                     currency=plan_currency,
                     request=request,
                     occasion=plan_occasion,
-                    locked_product_ids=locked_product_ids,
+                    locked_product_ids=merged_locked_ids,
                     current_plan_items=current_plan_items,
                 )
                 if not reply:
@@ -386,11 +418,11 @@ class CoordinatorChatView(APIView):
                 else extracted_context.get("district_name")
             ),
             "preferences": plan_preferences,
-            "excluded_product_ids": excluded_ids,
-            "locked_product_ids": locked_product_ids,
+            "excluded_product_ids": merged_excluded_ids,
+            "locked_product_ids": merged_locked_ids,
             "current_plan_items": next_plan_items,
-            "single_store_preferred": single_store_preferred,
-            "price_mode": price_mode,
+            "single_store_preferred": merged_single_store,
+            "price_mode": merged_price_mode,
         }
 
         persisted_session_id = persist_chat_turn(
@@ -455,10 +487,31 @@ class CoordinatorSessionDetailDeleteView(APIView):
     def get(self, request, session_id):
         session = self._get_owned_session_or_403(request, session_id)
         messages = rebuild_session_messages(session, request)
+        latest_suggested_replies = []
+        for msg in reversed(messages):
+            if msg.get("sender_type") == "assistant":
+                meta = msg.get("metadata")
+                if isinstance(meta, dict) and isinstance(
+                    meta.get("suggested_replies"), list
+                ):
+                    latest_suggested_replies = [
+                        str(item).strip()
+                        for item in meta["suggested_replies"]
+                        if str(item).strip()
+                    ]
+                break
+        session_ctx = session.context if isinstance(session.context, dict) else {}
         payload = {
             "id": session.id,
             "title": session.title,
             "context": session.context,
+            "suggested_replies": latest_suggested_replies,
+            "locked_product_ids": parse_positive_int_list(
+                session_ctx.get("locked_product_ids")
+            ),
+            "excluded_product_ids": parse_positive_int_list(
+                session_ctx.get("excluded_product_ids")
+            ),
             "messages": messages,
             "created_at": session.created_at,
             "updated_at": session.updated_at,
