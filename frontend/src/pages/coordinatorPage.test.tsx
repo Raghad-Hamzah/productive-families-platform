@@ -324,7 +324,188 @@ describe('CoordinatorPage & campaign 409 regression', () => {
       expect(body.clear_location).toBe(true);
       expect(body.governorate_id).toBeUndefined();
       expect(body.district_id).toBeUndefined();
+      expect(body.context.currency).toBeNull();
     });
+  });
+
+  it('يدعم session_id والتثبيت والاستبعاد وحفظ الباقة والاقتراحات الذكية وتنسيقاتي السابقة', async () => {
+    tokenStorage.setAccess('user-token');
+    let chatCallIdx = 0;
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+
+        if (url.endsWith('/api/v1/auth/me')) {
+          return Promise.resolve(
+            jsonResponse({
+              id: 3,
+              email: 'buyer@example.com',
+              full_name: 'أمل',
+              district_id: 10,
+              is_superuser: false,
+              admin_permissions: [],
+              owned_store_ids: [],
+              employee_stores: [],
+              admin_two_factor_verified: false,
+            }),
+          );
+        }
+
+        if (url.endsWith('/api/v1/governorates')) {
+          return Promise.resolve(jsonResponse([]));
+        }
+
+        if (url.endsWith('/api/v1/favorites') && method === 'GET') {
+          return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+        }
+
+        if (url.includes('/api/v1/favorites') && method === 'POST') {
+          return Promise.resolve(jsonResponse({ is_favorited: true }));
+        }
+
+        if (url.endsWith('/api/v1/coordinator/chat') && method === 'POST') {
+          chatCallIdx += 1;
+          return Promise.resolve(
+            jsonResponse({
+              session_id: 42,
+              action: 'plan',
+              reply:
+                chatCallIdx === 1
+                  ? 'جهّزت لك باقة خطوبة متكاملة!'
+                  : 'تم تعديل الباقة حسب طلبك!',
+              extracted_context: {
+                occasion: 'خطوبة',
+                budget: '25000',
+                currency: 'YER',
+              },
+              plan: SAMPLE_PLAN_RESPONSE,
+              suggested_replies: ['جمّعها من متجر واحد', 'قلّل التكلفة'],
+              source: 'gemini',
+            }),
+          );
+        }
+
+        if (url.endsWith('/api/v1/coordinator/sessions') && method === 'GET') {
+          return Promise.resolve(
+            jsonResponse([
+              {
+                id: 42,
+                title: 'باقة خطوبة محفوظة',
+                occasion: 'خطوبة',
+                budget: '25000',
+                currency: 'YER',
+                created_at: '2026-12-23T10:00:00Z',
+                updated_at: '2026-12-23T10:10:00Z',
+              },
+            ]),
+          );
+        }
+
+        if (url.endsWith('/api/v1/coordinator/sessions/42') && method === 'GET') {
+          return Promise.resolve(
+            jsonResponse({
+              id: 42,
+              title: 'باقة خطوبة محفوظة',
+              occasion: 'خطوبة',
+              budget: '25000',
+              currency: 'YER',
+              messages: [
+                { role: 'user', content: 'أريد باقة خطوبة' },
+                {
+                  role: 'assistant',
+                  content: 'هذه باقتك المحفوظة!',
+                  plan: SAMPLE_PLAN_RESPONSE,
+                },
+              ],
+              suggested_replies: ['قلّل التكلفة'],
+              created_at: '2026-12-23T10:00:00Z',
+              updated_at: '2026-12-23T10:10:00Z',
+            }),
+          );
+        }
+
+        if (
+          url.endsWith('/api/v1/coordinator/sessions/42') &&
+          method === 'DELETE'
+        ) {
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+
+        return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+      });
+
+    renderApp('/coordinator');
+
+    // إرسال أول رسالة واستلام session_id=42 + suggested_replies + بطاقة الباقة
+    const chatInput = screen.getByLabelText('رسالتك إلى المنسّق الذكي');
+    fireEvent.change(chatInput, { target: { value: 'خطوبة بـ 25000 يمني' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+
+    expect(await screen.findByText('جهّزت لك باقة خطوبة متكاملة!')).toBeTruthy();
+    expect(screen.getByText('حلويات الضيافة')).toBeTruthy();
+    expect(screen.getByText('عرض خاص نشط في نفس مديريتك')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /جمّعها من متجر واحد/ }),
+    ).toBeTruthy();
+
+    // تثبيت المنتج 🔒 ثم الضغط على اقتراح ذكي ← يرسل session_id + locked_product_ids + current_plan_items
+    fireEvent.click(
+      screen.getByRole('button', { name: 'تثبيت صينية بقلاوة فاخرة' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /جمّعها من متجر واحد/ }),
+    );
+
+    await waitFor(() => {
+      const chatCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>
+        String(reqUrl).endsWith('/api/v1/coordinator/chat'),
+      );
+      expect(chatCalls.length).toBe(2);
+      const secondBody = JSON.parse(String(chatCalls[1][1]?.body));
+      expect(secondBody.session_id).toBe(42);
+      expect(secondBody.context.locked_product_ids).toEqual([101]);
+      expect(secondBody.context.current_plan_items).toEqual([
+        expect.objectContaining({
+          slot_key: 'sweets',
+          product_id: 101,
+        }),
+      ]);
+    });
+
+    // استبعاد المنتج ❌ ← يرسل excluded_product_ids تلقائيًا
+    const excludeButtons = screen.getAllByRole('button', {
+      name: 'استبعاد صينية بقلاوة فاخرة',
+    });
+    fireEvent.click(excludeButtons[excludeButtons.length - 1]);
+
+    await waitFor(() => {
+      const chatCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>
+        String(reqUrl).endsWith('/api/v1/coordinator/chat'),
+      );
+      expect(chatCalls.length).toBe(3);
+      const thirdBody = JSON.parse(String(chatCalls[2][1]?.body));
+      expect(thirdBody.context.excluded_product_ids).toEqual([101]);
+    });
+
+    // حفظ الباقة في المفضلة بضغطة واحدة
+    const saveButtons = screen.getAllByRole('button', {
+      name: /حفظ الباقة في المفضلة/,
+    });
+    fireEvent.click(saveButtons[0]);
+    expect(
+      await screen.findByText('تم حفظ الباقة في المفضلة'),
+    ).toBeTruthy();
+
+    // فتح «تنسيقاتي السابقة» وفتح الجلسة المحفوظة
+    fireEvent.click(
+      await screen.findByRole('button', { name: /تنسيقاتي السابقة/ }),
+    );
+    expect(await screen.findByText('باقة خطوبة محفوظة')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'فتح' }));
+    expect(await screen.findByText('هذه باقتك المحفوظة!')).toBeTruthy();
   });
 
   it('لا يعيد إرسال POST إضافة للحملة عند تعديل منتج مشارك فيها أصلًا (منع 409)', async () => {

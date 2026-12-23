@@ -81,6 +81,15 @@ export type CoordinatorChatHistoryItem = {
   content: string;
 };
 
+export type CoordinatorCurrentPlanItem = {
+  slot_key: string;
+  slot_label: string;
+  product_id: number;
+  product_name?: string;
+  store_id?: number;
+  effective_price?: string;
+};
+
 export type CoordinatorChatContext = {
   occasion?: string | null;
   budget?: string | null;
@@ -90,26 +99,67 @@ export type CoordinatorChatContext = {
   district_id?: number | null;
   governorate_name?: string | null;
   district_name?: string | null;
+  clear_location?: boolean;
   wants_reset_occasion?: boolean;
+  locked_product_ids?: number[];
+  excluded_product_ids?: number[];
+  current_plan_items?: CoordinatorCurrentPlanItem[];
 };
 
 export type CoordinatorChatPayload = {
+  session_id?: number | string | null;
   message: string;
   history?: CoordinatorChatHistoryItem[];
   context?: CoordinatorChatContext;
-  currency?: Currency;
+  currency?: Currency | null;
   governorate_id?: number;
   district_id?: number;
   clear_location?: boolean;
+  locked_product_ids?: number[];
   excluded_product_ids?: number[];
 };
 
 export type CoordinatorChatAction = 'chat' | 'plan';
 
 export type CoordinatorChatResponse = {
+  session_id?: number | string | null;
   action: CoordinatorChatAction;
   reply: string;
   extracted_context?: CoordinatorChatContext | null;
   plan: CoordinatorPlanResponse | null;
+  suggested_replies?: string[];
   source: string;
+};
+
+export type CoordinatorSessionMessage = {
+  id?: number | string;
+  role: 'user' | 'assistant';
+  content: string;
+  plan?: CoordinatorPlanResponse | null;
+  suggested_replies?: string[];
+  created_at?: string;
+};
+
+export type CoordinatorSessionSummary = {
+  id: number;
+  title?: string | null;
+  occasion?: string | null;
+  budget?: string | null;
+  currency?: Currency | null;
+  status?: string;
+  messages_count?: number;
+  items_count?: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CoordinatorSessionDetail = CoordinatorSessionSummary & {
+  context?: CoordinatorChatContext | null;
+  messages?: CoordinatorSessionMessage[];
+  history?: CoordinatorChatHistoryItem[];
+  latest_plan?: CoordinatorPlanResponse | null;
+  plan?: CoordinatorPlanResponse | null;
+  suggested_replies?: string[];
+  locked_product_ids?: number[];
+  excluded_product_ids?: number[];
 };

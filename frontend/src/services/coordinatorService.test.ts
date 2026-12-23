@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../api/apiClient';
 import {
   chatCoordinator,
+  deleteCoordinatorSession,
+  getCoordinatorSession,
+  listCoordinatorSessions,
   planCoordinatorBundle,
   swapCoordinatorItem,
 } from './coordinatorService';
@@ -158,6 +161,51 @@ describe('coordinatorService', () => {
         status: 503,
         message: expect.stringContaining('خدمة المنسّق الذكي غير متاحة مؤقتًا'),
       }) as ApiClientError,
+    );
+  });
+
+  it('يدعم إدارة الجلسات المحفوظة (list / get / delete) عبر /api/v1/coordinator/sessions', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({
+          count: 1,
+          results: [
+            {
+              id: 7,
+              title: 'تنسيق خطوبة',
+              occasion: 'خطوبة',
+              budget: '30000',
+              currency: 'YER',
+              created_at: '2026-12-23T10:00:00Z',
+              updated_at: '2026-12-23T10:05:00Z',
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          id: 7,
+          title: 'تنسيق خطوبة',
+          occasion: 'خطوبة',
+          messages: [],
+          created_at: '2026-12-23T10:00:00Z',
+          updated_at: '2026-12-23T10:05:00Z',
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    const list = await listCoordinatorSessions();
+    expect(list).toHaveLength(1);
+    expect(list[0].id).toBe(7);
+
+    const detail = await getCoordinatorSession(7);
+    expect(detail.title).toBe('تنسيق خطوبة');
+
+    await deleteCoordinatorSession(7);
+    expect(fetchSpy.mock.calls[2][1]?.method).toBe('DELETE');
+    expect(String(fetchSpy.mock.calls[2][0])).toContain(
+      '/api/v1/coordinator/sessions/7',
     );
   });
 });

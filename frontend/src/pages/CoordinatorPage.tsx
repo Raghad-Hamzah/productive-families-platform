@@ -1,5 +1,5 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { useFavorites } from '../app/useFavorites';
@@ -10,12 +10,16 @@ import {
   PinIcon,
   StoreIcon,
   TagIcon,
+  TrashIcon,
   VerifiedBadgeIcon,
 } from '../components/AppIcons';
 import { LocationFields } from '../components/LocationFields';
 import { formatCurrencyArabic } from '../services/catalogService';
 import {
   chatCoordinator,
+  deleteCoordinatorSession,
+  getCoordinatorSession,
+  listCoordinatorSessions,
   swapCoordinatorItem,
 } from '../services/coordinatorService';
 import {
@@ -27,8 +31,10 @@ import type {
   CoordinatorChatContext,
   CoordinatorChatHistoryItem,
   CoordinatorChatPayload,
+  CoordinatorCurrentPlanItem,
   CoordinatorPlanItem,
   CoordinatorPlanResponse,
+  CoordinatorSessionDetail,
   CoordinatorSwapAlternative,
   GeoPriority,
 } from '../types/coordinator';
@@ -67,7 +73,7 @@ type CoordinatorLocationState = {
 type LocalChatContext = {
   occasion: string;
   budget: string;
-  currency: Currency;
+  currency: Currency | null;
   preferences: string[];
   governorateId: number;
   districtId: number;
@@ -117,6 +123,24 @@ function getNowHHMM(): string {
   return `${hh}:${mm}`;
 }
 
+function formatIsoTime(iso?: string): string {
+  if (!iso) return getNowHHMM();
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return getNowHHMM();
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function formatSessionDate(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return date.toLocaleDateString('ar-YE', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 let nextMessageSeq = 1;
 function createMessageId(prefix: string): string {
   nextMessageSeq += 1;
@@ -135,6 +159,19 @@ function formatNumericAmount(raw: string): string {
 
 function formatShortCurrency(currency: Currency): string {
   return currency === 'SAR' ? 'ر.س' : 'ر.ي';
+}
+
+function mapPlanToCurrentItems(
+  plan: CoordinatorPlanResponse,
+): CoordinatorCurrentPlanItem[] {
+  return plan.items.map((item) => ({
+    slot_key: item.slot_key,
+    slot_label: item.slot_label,
+    product_id: item.product.id,
+    product_name: item.product.name,
+    store_id: item.product.store_id,
+    effective_price: item.effective_price,
+  }));
 }
 
 function recalculatePlanAfterSwap(
@@ -215,6 +252,73 @@ function serializeHistory(messages: ChatMessage[]): CoordinatorChatHistoryItem[]
     }
   }
   return history.slice(-MAX_HISTORY_MESSAGES);
+}
+
+function hydrateSessionMessages(session: CoordinatorSessionDetail): ChatMessage[] {
+  const restored: ChatMessage[] = [];
+  let hasPlanMessage = false;
+
+  if (Array.isArray(session.messages) && session.messages.length > 0) {
+    for (const entry of session.messages) {
+      const time = formatIsoTime(entry.created_at);
+      if (entry.role === 'user') {
+        restored.push({
+          id: createMessageId('restored-user'),
+          kind: 'user',
+          text: entry.content,
+          time,
+        });
+      } else if (entry.plan) {
+        hasPlanMessage = true;
+        restored.push({
+          id: createMessageId('restored-plan'),
+          kind: 'assistant_plan',
+          reply: entry.content || undefined,
+          plan: entry.plan,
+          time,
+        });
+      } else {
+        restored.push({
+          id: createMessageId('restored-assistant'),
+          kind: 'assistant_text',
+          text: entry.content,
+          time,
+        });
+      }
+    }
+  } else if (Array.isArray(session.history) && session.history.length > 0) {
+    const time = formatIsoTime(session.updated_at);
+    for (const entry of session.history) {
+      restored.push(
+        entry.role === 'user'
+          ? {
+              id: createMessageId('restored-user'),
+              kind: 'user',
+              text: entry.content,
+              time,
+            }
+          : {
+              id: createMessageId('restored-assistant'),
+              kind: 'assistant_text',
+              text: entry.content,
+              time,
+            },
+      );
+    }
+  }
+
+  const standalonePlan = session.latest_plan ?? session.plan ?? null;
+  if (standalonePlan && !hasPlanMessage) {
+    restored.push({
+      id: createMessageId('restored-plan'),
+      kind: 'assistant_plan',
+      reply: standalonePlan.summary || undefined,
+      plan: standalonePlan,
+      time: formatIsoTime(session.updated_at),
+    });
+  }
+
+  return restored;
 }
 
 function NatajRobotMascot({ compact = false }: { compact?: boolean }) {
@@ -342,8 +446,9 @@ function SaudiFlagIcon() {
 }
 
 export function CoordinatorPage() {
-  const { profile } = useAuth();
+  const { profile, isAuthenticated } = useAuth();
   const { isFavorited, toggleFavorite } = useFavorites();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const routeState = (location.state as CoordinatorLocationState) ?? null;
@@ -356,10 +461,11 @@ export function CoordinatorPage() {
     routeState?.message ??
     '';
 
+  const [sessionId, setSessionId] = useState<number | string | null>(null);
   const [context, setContext] = useState<LocalChatContext>(() => ({
     occasion: initialOccasion.trim(),
     budget: '',
-    currency: 'YER',
+    currency: null,
     preferences: [],
     governorateId: 0,
     districtId: 0,
@@ -368,9 +474,18 @@ export function CoordinatorPage() {
   }));
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [suggestedReplies, setSuggestedReplies] = useState<string[]>([]);
+  const [lockedProductIds, setLockedProductIds] = useState<number[]>([]);
+  const [excludedProductIds, setExcludedProductIds] = useState<number[]>([]);
+  const [savedBundleMsgIds, setSavedBundleMsgIds] = useState<
+    Record<string, boolean>
+  >({});
+
   const [inputText, setInputText] = useState('');
   const [isLocationOpen, setIsLocationOpen] = useState(false);
   const [locationClearedByUser, setLocationClearedByUser] = useState(false);
+  const [isSessionsOpen, setIsSessionsOpen] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
 
   const [swapState, setSwapState] = useState<{
     messageId: string;
@@ -403,6 +518,13 @@ export function CoordinatorPage() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const sessionsQuery = useQuery({
+    queryKey: ['coordinator', 'sessions'],
+    queryFn: listCoordinatorSessions,
+    enabled: isAuthenticated && isSessionsOpen,
+    retry: false,
+  });
+
   const chatMutation = useMutation({
     mutationFn: chatCoordinator,
   });
@@ -411,9 +533,40 @@ export function CoordinatorPage() {
     mutationFn: swapCoordinatorItem,
   });
 
+  const openSessionMutation = useMutation({
+    mutationFn: getCoordinatorSession,
+  });
+
+  const deleteSessionMutation = useMutation({
+    mutationFn: deleteCoordinatorSession,
+    onSuccess: (_res, deletedId) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['coordinator', 'sessions'],
+      });
+      if (sessionId !== null && String(sessionId) === String(deletedId)) {
+        setSessionId(null);
+      }
+    },
+    onError: (err) => {
+      setSessionsError(
+        extractSubmissionError(err, 'تعذر حذف التنسيق السابق حاليًا.').message,
+      );
+    },
+  });
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages.length]);
+
+  const latestPlan = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const msg = messages[i];
+      if (msg.kind === 'assistant_plan') {
+        return msg.plan;
+      }
+    }
+    return null;
+  }, [messages]);
 
   const selectedGovName =
     context.governorateName ||
@@ -495,6 +648,7 @@ export function CoordinatorPage() {
   async function executeChatRequest(payload: CoordinatorChatPayload) {
     const loadingId = createMessageId('loading');
     const startTime = getNowHHMM();
+    setSuggestedReplies([]);
     setMessages((prev) => [
       ...prev,
       {
@@ -507,7 +661,27 @@ export function CoordinatorPage() {
 
     try {
       const response = await chatMutation.mutateAsync(payload);
+
+      if (response.session_id !== undefined && response.session_id !== null) {
+        setSessionId(response.session_id);
+        if (isAuthenticated) {
+          void queryClient.invalidateQueries({
+            queryKey: ['coordinator', 'sessions'],
+          });
+        }
+      }
+
       applyExtractedContext(response.extracted_context);
+
+      if (Array.isArray(response.suggested_replies)) {
+        setSuggestedReplies(
+          response.suggested_replies.filter(
+            (item) => typeof item === 'string' && item.trim().length > 0,
+          ),
+        );
+      } else {
+        setSuggestedReplies([]);
+      }
 
       const replyText =
         typeof response.reply === 'string' && response.reply.trim()
@@ -565,7 +739,13 @@ export function CoordinatorPage() {
     }
   }
 
-  async function handleSendMessage(rawMessage: string) {
+  async function handleSendMessage(
+    rawMessage: string,
+    overrides?: {
+      lockedIds?: number[];
+      excludedIds?: number[];
+    },
+  ) {
     const trimmed = rawMessage.trim();
     if (!trimmed || chatMutation.isPending) {
       return;
@@ -573,6 +753,10 @@ export function CoordinatorPage() {
 
     setInputText('');
     setSwapState(null);
+
+    const activeLockedIds = overrides?.lockedIds ?? lockedProductIds;
+    const activeExcludedIds = overrides?.excludedIds ?? excludedProductIds;
+    const currentPlanItems = latestPlan ? mapPlanToCurrentItems(latestPlan) : [];
 
     const historySnapshot = serializeHistory(messages);
     const userMsgId = createMessageId('user');
@@ -600,13 +784,30 @@ export function CoordinatorPage() {
       ...(!locationClearedByUser && selectedDistName
         ? { district_name: selectedDistName }
         : {}),
+      ...(locationClearedByUser ? { clear_location: true } : {}),
+      ...(activeLockedIds.length > 0
+        ? { locked_product_ids: activeLockedIds }
+        : {}),
+      ...(activeExcludedIds.length > 0
+        ? { excluded_product_ids: activeExcludedIds }
+        : {}),
+      ...(currentPlanItems.length > 0
+        ? { current_plan_items: currentPlanItems }
+        : {}),
     };
 
     const payload: CoordinatorChatPayload = {
+      ...(sessionId !== null ? { session_id: sessionId } : {}),
       message: trimmed,
       history: historySnapshot,
       context: contextPayload,
-      currency: context.currency,
+      ...(context.currency ? { currency: context.currency } : {}),
+      ...(activeLockedIds.length > 0
+        ? { locked_product_ids: activeLockedIds }
+        : {}),
+      ...(activeExcludedIds.length > 0
+        ? { excluded_product_ids: activeExcludedIds }
+        : {}),
       ...(locationClearedByUser
         ? { clear_location: true }
         : {
@@ -639,14 +840,19 @@ export function CoordinatorPage() {
   }
 
   function handleResetConversation() {
+    setSessionId(null);
     setSwapState(null);
     setInputText('');
     setIsLocationOpen(false);
     setLocationClearedByUser(false);
+    setSuggestedReplies([]);
+    setLockedProductIds([]);
+    setExcludedProductIds([]);
+    setSavedBundleMsgIds({});
     setContext({
       occasion: '',
       budget: '',
-      currency: 'YER',
+      currency: null,
       preferences: [],
       governorateId: 0,
       districtId: 0,
@@ -654,6 +860,91 @@ export function CoordinatorPage() {
       districtName: '',
     });
     setMessages([]);
+  }
+
+  function handleToggleLockProduct(productId: number) {
+    setLockedProductIds((prev) =>
+      prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId],
+    );
+  }
+
+  function handleExcludeProduct(item: CoordinatorPlanItem) {
+    const productId = item.product.id;
+    const nextLocked = lockedProductIds.filter((id) => id !== productId);
+    const nextExcluded = excludedProductIds.includes(productId)
+      ? excludedProductIds
+      : [...excludedProductIds, productId];
+
+    setLockedProductIds(nextLocked);
+    setExcludedProductIds(nextExcluded);
+
+    void handleSendMessage(
+      `بدّل هذا الصنف (${item.product.name}) وأعد التنسيق بدونه`,
+      {
+        lockedIds: nextLocked,
+        excludedIds: nextExcluded,
+      },
+    );
+  }
+
+  async function handleSaveBundleToFavorites(
+    messageId: string,
+    plan: CoordinatorPlanResponse,
+  ) {
+    for (const item of plan.items) {
+      if (!isFavorited(item.product.id)) {
+        await toggleFavorite(item.product);
+      }
+    }
+    setSavedBundleMsgIds((prev) => ({ ...prev, [messageId]: true }));
+  }
+
+  async function handleOpenSavedSession(targetId: number) {
+    setSessionsError(null);
+    try {
+      const detail = await openSessionMutation.mutateAsync(targetId);
+      setSessionId(detail.id);
+      setSwapState(null);
+      setLocationClearedByUser(Boolean(detail.context?.clear_location));
+
+      const ctx = detail.context;
+      setContext({
+        occasion: ctx?.occasion ?? detail.occasion ?? '',
+        budget:
+          ctx?.budget !== undefined && ctx?.budget !== null
+            ? String(ctx.budget)
+            : detail.budget
+              ? String(detail.budget)
+              : '',
+        currency:
+          ctx?.currency === 'SAR' || ctx?.currency === 'YER'
+            ? ctx.currency
+            : detail.currency === 'SAR' || detail.currency === 'YER'
+              ? detail.currency
+              : null,
+        preferences: Array.isArray(ctx?.preferences) ? ctx.preferences : [],
+        governorateId: ctx?.governorate_id ?? 0,
+        districtId: ctx?.district_id ?? 0,
+        governorateName: ctx?.governorate_name ?? '',
+        districtName: ctx?.district_name ?? '',
+      });
+
+      setLockedProductIds(
+        detail.locked_product_ids ?? ctx?.locked_product_ids ?? [],
+      );
+      setExcludedProductIds(
+        detail.excluded_product_ids ?? ctx?.excluded_product_ids ?? [],
+      );
+      setSuggestedReplies(detail.suggested_replies ?? []);
+      setMessages(hydrateSessionMessages(detail));
+      setIsSessionsOpen(false);
+    } catch (err) {
+      setSessionsError(
+        extractSubmissionError(err, 'تعذر فتح التنسيق السابق حاليًا.').message,
+      );
+    }
   }
 
   async function handleRequestSwap(
@@ -686,7 +977,12 @@ export function CoordinatorPage() {
           ? { governorate_id: effectiveGovernorateId }
           : {}),
         ...(effectiveDistrictId > 0 ? { district_id: effectiveDistrictId } : {}),
-        excluded_product_ids: plan.items.map((entry) => entry.product.id),
+        excluded_product_ids: Array.from(
+          new Set([
+            ...excludedProductIds,
+            ...plan.items.map((entry) => entry.product.id),
+          ]),
+        ),
       });
 
       setSwapState({
@@ -741,6 +1037,18 @@ export function CoordinatorPage() {
     setSwapState(null);
   }
 
+  function handleCycleCurrency() {
+    setContext((prev) => ({
+      ...prev,
+      currency:
+        prev.currency === null
+          ? 'YER'
+          : prev.currency === 'YER'
+            ? 'SAR'
+            : null,
+    }));
+  }
+
   const activeSwapPlan = swapState
     ? messages.find(
         (m): m is Extract<ChatMessage, { kind: 'assistant_plan' }> =>
@@ -750,7 +1058,7 @@ export function CoordinatorPage() {
 
   const swapCurrencyLabel = activeSwapPlan
     ? formatCurrencyArabic(activeSwapPlan.currency)
-    : formatCurrencyArabic(context.currency);
+    : formatCurrencyArabic(context.currency ?? 'YER');
 
   const locationSummary = locationClearedByUser
     ? ''
@@ -767,6 +1075,22 @@ export function CoordinatorPage() {
       >
         <BannerLeaves side="right" />
         <BannerLeaves side="left" />
+
+        {isAuthenticated ? (
+          <div className="nataj-coord-sessions-trigger-wrap">
+            <button
+              type="button"
+              className="nataj-coord-sessions-btn"
+              onClick={() => {
+                setSessionsError(null);
+                setIsSessionsOpen(true);
+              }}
+            >
+              <span aria-hidden="true">🗂️</span>
+              <span>تنسيقاتي السابقة</span>
+            </button>
+          </div>
+        ) : null}
 
         <div className="nataj-coord-hero-inner">
           <div className="nataj-coord-hero-content">
@@ -927,6 +1251,10 @@ export function CoordinatorPage() {
             const { plan, reply } = msg;
             const shortCur = formatShortCurrency(plan.currency);
             const totalSavingsNum = Number(plan.total_savings) || 0;
+            const allInFavorites =
+              plan.items.length > 0 &&
+              plan.items.every((entry) => isFavorited(entry.product.id));
+            const bundleSaved = Boolean(savedBundleMsgIds[msg.id] || allInFavorites);
 
             return (
               <div
@@ -999,6 +1327,9 @@ export function CoordinatorPage() {
                           GEO_PRIORITY_META[item.geo_priority] ??
                           GEO_PRIORITY_META.other;
                         const fav = isFavorited(item.product.id);
+                        const isLocked = lockedProductIds.includes(
+                          item.product.id,
+                        );
                         const storeLink = item.product.store_username
                           ? `/stores/@${item.product.store_username.replace(/^@/, '')}`
                           : `/stores/${item.product.store_id}`;
@@ -1010,8 +1341,20 @@ export function CoordinatorPage() {
                         return (
                           <article
                             key={`${item.slot_key}-${item.product.id}`}
-                            className="nataj-coord-item-card"
+                            className={`nataj-coord-item-card${isLocked ? ' is-locked' : ''}`}
                           >
+                            {/* Slot label header bar above product */}
+                            <div className="nataj-coord-card-slot-bar">
+                              <span className="nataj-coord-slot-pill">
+                                {item.slot_label}
+                              </span>
+                              {isLocked ? (
+                                <span className="nataj-coord-locked-tag">
+                                  🔒 مثبّت
+                                </span>
+                              ) : null}
+                            </div>
+
                             <div className="nataj-coord-item-media">
                               <Link
                                 to={`/products/${item.product.id}`}
@@ -1054,6 +1397,12 @@ export function CoordinatorPage() {
                                   {item.product.name}
                                 </Link>
                               </h3>
+
+                              {item.match_reason ? (
+                                <p className="nataj-coord-match-reason">
+                                  {item.match_reason}
+                                </p>
+                              ) : null}
 
                               <div className="nataj-coord-price-box">
                                 <strong className="nataj-coord-effective-price">
@@ -1130,6 +1479,32 @@ export function CoordinatorPage() {
                                   <span aria-hidden="true">👁</span>
                                   <span>عرض المنتج</span>
                                 </Link>
+                                <button
+                                  type="button"
+                                  className={`nataj-coord-card-btn${isLocked ? ' is-locked-active' : ''}`}
+                                  aria-pressed={isLocked}
+                                  aria-label={
+                                    isLocked
+                                      ? `إلغاء تثبيت ${item.product.name}`
+                                      : `تثبيت ${item.product.name}`
+                                  }
+                                  onClick={() =>
+                                    handleToggleLockProduct(item.product.id)
+                                  }
+                                >
+                                  <span aria-hidden="true">🔒</span>
+                                  <span>{isLocked ? 'مثبّت' : 'تثبيت'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="nataj-coord-card-btn is-exclude-btn"
+                                  disabled={chatMutation.isPending}
+                                  aria-label={`استبعاد ${item.product.name}`}
+                                  onClick={() => handleExcludeProduct(item)}
+                                >
+                                  <span aria-hidden="true">❌</span>
+                                  <span>استبعاد</span>
+                                </button>
                               </div>
                             </div>
                           </article>
@@ -1152,6 +1527,23 @@ export function CoordinatorPage() {
                   ) : null}
 
                   <div className="nataj-coord-order-footer">
+                    {plan.items.length > 0 ? (
+                      <button
+                        type="button"
+                        className={`nataj-coord-save-fav-btn${bundleSaved ? ' is-saved' : ''}`}
+                        onClick={() =>
+                          void handleSaveBundleToFavorites(msg.id, plan)
+                        }
+                      >
+                        <HeartIcon size={16} filled={bundleSaved} />
+                        <span>
+                          {bundleSaved
+                            ? 'تم حفظ الباقة في المفضلة'
+                            : 'حفظ الباقة في المفضلة'}
+                        </span>
+                      </button>
+                    ) : null}
+
                     <button
                       type="button"
                       disabled
@@ -1179,6 +1571,27 @@ export function CoordinatorPage() {
 
       {/* Bottom Single-Row Chat Composer matching Mockup */}
       <footer className="nataj-coord-composer-dock">
+        {suggestedReplies.length > 0 ? (
+          <div
+            className="nataj-coord-suggested-replies"
+            role="group"
+            aria-label="اقتراحات المنسّق الذكية"
+          >
+            {suggestedReplies.map((reply) => (
+              <button
+                key={reply}
+                type="button"
+                className="nataj-suggested-reply-pill"
+                disabled={chatMutation.isPending}
+                onClick={() => void handleSendMessage(reply)}
+              >
+                <span aria-hidden="true">✨</span>
+                <span>{reply}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {isLocationOpen ? (
           <div
             className="nataj-chat-location-popover"
@@ -1280,21 +1693,24 @@ export function CoordinatorPage() {
 
           <button
             type="button"
-            className="nataj-composer-pill-btn"
+            className={`nataj-composer-pill-btn${context.currency ? ' is-active' : ''}`}
             aria-label="تبديل العملة السريعة"
-            title="اضغط لتبديل العملة بين الريال اليمني والسعودي"
-            onClick={() =>
-              setContext((prev) => ({
-                ...prev,
-                currency: prev.currency === 'YER' ? 'SAR' : 'YER',
-              }))
-            }
+            title="اضغط لتحديد العملة (تلقائي / ريال يمني / ريال سعودي)"
+            onClick={handleCycleCurrency}
           >
-            {context.currency === 'YER' ? <YemenFlagIcon /> : <SaudiFlagIcon />}
+            {context.currency === 'YER' ? (
+              <YemenFlagIcon />
+            ) : context.currency === 'SAR' ? (
+              <SaudiFlagIcon />
+            ) : (
+              <span aria-hidden="true">💱</span>
+            )}
             <span>
               {context.currency === 'YER'
                 ? 'ريال يمني (ر.ي)'
-                : 'ريال سعودي (ر.س)'}
+                : context.currency === 'SAR'
+                  ? 'ريال سعودي (ر.س)'
+                  : 'العملة (تلقائي)'}
             </span>
           </button>
 
@@ -1328,6 +1744,110 @@ export function CoordinatorPage() {
         </form>
       </footer>
 
+      {/* Saved Sessions Modal («تنسيقاتي السابقة») */}
+      {isSessionsOpen ? (
+        <div
+          className="nataj-modal-overlay"
+          role="presentation"
+          onClick={() => setIsSessionsOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="coord-sessions-heading"
+            className="nataj-inline-modal nataj-coord-sessions-modal"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="nataj-inline-modal-header">
+              <h2 id="coord-sessions-heading">تنسيقاتي السابقة</h2>
+              <button
+                type="button"
+                className="nataj-inline-modal-close"
+                aria-label="إغلاق تنسيقاتي السابقة"
+                onClick={() => setIsSessionsOpen(false)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            {sessionsError ? (
+              <div className="nataj-coord-error-box" role="alert">
+                <span>{sessionsError}</span>
+              </div>
+            ) : null}
+
+            {sessionsQuery.isPending ? (
+              <p className="nataj-coord-swap-status">
+                جارٍ تحميل تنسيقاتك السابقة...
+              </p>
+            ) : sessionsQuery.isError ? (
+              <div className="nataj-coord-error-box" role="alert">
+                <span>تعذر تحميل قائمة التنسيقات السابقة حاليًا.</span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void sessionsQuery.refetch()}
+                >
+                  إعادة المحاولة
+                </button>
+              </div>
+            ) : (sessionsQuery.data?.length ?? 0) === 0 ? (
+              <p className="nataj-coord-swap-status">
+                لا توجد تنسيقات محفوظة بعد. ابدأ محادثة جديدة وسيتم حفظها هنا
+                تلقائيًا.
+              </p>
+            ) : (
+              <div className="nataj-coord-sessions-list">
+                {(sessionsQuery.data ?? []).map((sess) => {
+                  const isCurrent =
+                    sessionId !== null && String(sessionId) === String(sess.id);
+                  return (
+                    <article
+                      key={sess.id}
+                      className={`nataj-coord-session-row${isCurrent ? ' is-current' : ''}`}
+                    >
+                      <div className="nataj-coord-session-info">
+                        <strong>
+                          {sess.title || sess.occasion || `تنسيق #${sess.id}`}
+                        </strong>
+                        <span className="nataj-coord-session-meta">
+                          {sess.budget
+                            ? `${formatNumericAmount(sess.budget)} ${sess.currency ? formatShortCurrency(sess.currency) : ''}`
+                            : 'محادثة جارية'}
+                          {sess.updated_at
+                            ? ` • ${formatSessionDate(sess.updated_at)}`
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="nataj-coord-session-actions">
+                        <button
+                          type="button"
+                          className="nataj-olive-pill"
+                          disabled={openSessionMutation.isPending}
+                          onClick={() => void handleOpenSavedSession(sess.id)}
+                        >
+                          فتح
+                        </button>
+                        <button
+                          type="button"
+                          className="nataj-session-delete-btn"
+                          aria-label={`حذف ${sess.title || sess.occasion || `تنسيق ${sess.id}`}`}
+                          disabled={deleteSessionMutation.isPending}
+                          onClick={() => deleteSessionMutation.mutate(sess.id)}
+                        >
+                          <TrashIcon size={16} />
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Swap Modal */}
       {swapState ? (
         <div
           className="nataj-modal-overlay"
