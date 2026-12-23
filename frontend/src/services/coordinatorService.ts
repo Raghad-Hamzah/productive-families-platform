@@ -1,9 +1,12 @@
 import { ApiClientError, apiClient } from '../api/apiClient';
+import type { PaginatedResponse } from '../types/common';
 import type {
   CoordinatorChatPayload,
   CoordinatorChatResponse,
   CoordinatorPlanPayload,
   CoordinatorPlanResponse,
+  CoordinatorSessionDetail,
+  CoordinatorSessionSummary,
   CoordinatorSwapPayload,
   CoordinatorSwapResponse,
 } from '../types/coordinator';
@@ -59,6 +62,43 @@ export async function swapCoordinatorItem(
     return await apiClient<CoordinatorSwapResponse>('/api/v1/coordinator/swap', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    normalizeCoordinatorError(error);
+  }
+}
+
+export async function listCoordinatorSessions(): Promise<
+  CoordinatorSessionSummary[]
+> {
+  try {
+    const response = await apiClient<
+      CoordinatorSessionSummary[] | PaginatedResponse<CoordinatorSessionSummary>
+    >('/api/v1/coordinator/sessions');
+    return Array.isArray(response) ? response : response.results;
+  } catch (error) {
+    normalizeCoordinatorError(error);
+  }
+}
+
+export async function getCoordinatorSession(
+  sessionId: number | string,
+): Promise<CoordinatorSessionDetail> {
+  try {
+    return await apiClient<CoordinatorSessionDetail>(
+      `/api/v1/coordinator/sessions/${sessionId}`,
+    );
+  } catch (error) {
+    normalizeCoordinatorError(error);
+  }
+}
+
+export async function deleteCoordinatorSession(
+  sessionId: number | string,
+): Promise<void> {
+  try {
+    await apiClient<void>(`/api/v1/coordinator/sessions/${sessionId}`, {
+      method: 'DELETE',
     });
   } catch (error) {
     normalizeCoordinatorError(error);
