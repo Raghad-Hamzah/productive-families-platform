@@ -101,7 +101,7 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     localStorage.clear();
   });
 
-  it('ينسق باقة عبر /plan ويدعم استبدال عنصر عبر /swap مع إعادة حساب المتبقي من الميزانية', async () => {
+  it('يدير تدفق المحادثة الكامل (سؤال الميزانية ← استخلاص الأرقام والموقع ← فقاعة الباقة ← الاستبدال وتأكيده)', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((input, init) => {
@@ -109,7 +109,17 @@ describe('CoordinatorPage & campaign 409 regression', () => {
         const method = init?.method ?? 'GET';
 
         if (url.endsWith('/api/v1/governorates')) {
-          return Promise.resolve(jsonResponse([]));
+          return Promise.resolve(
+            jsonResponse([{ id: 1, name: 'إب', is_active: true }]),
+          );
+        }
+
+        if (url.endsWith('/api/v1/governorates/1/districts')) {
+          return Promise.resolve(
+            jsonResponse([
+              { id: 10, governorate_id: 1, name: 'الظهار', is_active: true },
+            ]),
+          );
         }
 
         if (url.endsWith('/api/v1/coordinator/plan') && method === 'POST') {
@@ -146,13 +156,28 @@ describe('CoordinatorPage & campaign 409 regression', () => {
 
     renderApp('/coordinator');
 
-    fireEvent.click(screen.getByRole('button', { name: 'خطوبة' }));
-    fireEvent.change(screen.getByLabelText('الميزانية *'), {
-      target: { value: '25000' },
+    const chatInput = screen.getByLabelText('رسالتك إلى المنسّق الذكي');
+
+    // 1) إرسال رسالة بدون ميزانية ← يرد المنسّق بسؤال توضيحي
+    fireEvent.change(chatInput, { target: { value: 'أريد تنسيق حفلة خطوبة' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+
+    expect(
+      await screen.findByText(/كم الميزانية التقريبية وبأي عملة/),
+    ).toBeTruthy();
+
+    // التأكد من عدم استدعاء /plan قبل توفر الميزانية
+    expect(
+      fetchSpy.mock.calls.some(([reqUrl]) =>
+        String(reqUrl).endsWith('/api/v1/coordinator/plan'),
+      ),
+    ).toBe(false);
+
+    // 2) إرسال الميزانية بالأرقام العربية والعملة والموقع ← دمج السياق واستدعاء /plan
+    fireEvent.change(chatInput, {
+      target: { value: '٢٥٠٠٠ ريال يمني في إب الظهار' },
     });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'نسّق مناسبتي الآن' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
     expect(
       await screen.findByText('تم تنسيق باقة خطوبة متكاملة من أسر منتجة قريبة.'),
@@ -165,7 +190,19 @@ describe('CoordinatorPage & campaign 409 regression', () => {
         .disabled,
     ).toBe(true);
 
-    // استبدال العنصر
+    const planCall = fetchSpy.mock.calls.find(([reqUrl]) =>
+      String(reqUrl).endsWith('/api/v1/coordinator/plan'),
+    );
+    expect(planCall).toBeTruthy();
+    expect(JSON.parse(String(planCall?.[1]?.body))).toMatchObject({
+      occasion: 'خطوبة',
+      budget: '25000',
+      currency: 'YER',
+      governorate_id: 1,
+      district_id: 10,
+    });
+
+    // 3) استبدال العنصر داخل فقاعة المحادثة وتأكيد الاستبدال
     fireEvent.click(screen.getByRole('button', { name: 'استبدال بديل' }));
     expect(await screen.findByText('علبة كعك خطوبة فاخر')).toBeTruthy();
 
@@ -186,10 +223,15 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     await waitFor(() => {
       expect(screen.getByText('علبة كعك خطوبة فاخر')).toBeTruthy();
       expect(screen.getByText('10,000 ريال يمني')).toBeTruthy();
+      expect(
+        screen.getByText(
+          /تم استبدال «صينية بقلاوة فاخرة» بالبديل «علبة كعك خطوبة فاخر»/,
+        ),
+      ).toBeTruthy();
     });
   });
 
-  it('يعرض رسالة خطأ واضحة وزر إعادة المحاولة عند 503 ويعرض خطأ التحقق عند 400', async () => {
+  it('يبدأ المحادثة تلقائيًا عند القدوم من بطاقات الرئيسية ويعرض فقاعة خطأ وإعادة المحاولة عند 503', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input);
       if (url.endsWith('/api/v1/governorates')) {
@@ -206,24 +248,16 @@ describe('CoordinatorPage & campaign 409 regression', () => {
       return Promise.resolve(jsonResponse({ count: 0, results: [] }));
     });
 
-    renderApp('/coordinator');
+    renderApp('/coordinator?occasion=%D8%AE%D8%B7%D9%88%D8%A8%D8%A9');
 
-    // إرسال بدون مناسبة أو ميزانية (تحقق محلي قبل الطلب)
-    fireEvent.click(
-      screen.getByRole('button', { name: 'نسّق مناسبتي الآن' }),
-    );
-    expect(
-      await screen.findByText('يرجى اختيار مناسبة أو كتابة وصف لمناسبتك.'),
-    ).toBeTruthy();
+    // يبدأ تلقائيًا برسالة العميل وسؤال المنسّق عن الميزانية
+    expect(screen.getByText('أريد تنسيق مناسبة خطوبة')).toBeTruthy();
+    expect(screen.getByText(/كم الميزانية التقريبية وبأي عملة/)).toBeTruthy();
 
-    // إرسال صحيح يواجه 503
-    fireEvent.click(screen.getByRole('button', { name: 'هدية' }));
-    fireEvent.change(screen.getByLabelText('الميزانية *'), {
-      target: { value: '12000' },
-    });
-    fireEvent.click(
-      screen.getByRole('button', { name: 'نسّق مناسبتي الآن' }),
-    );
+    // إرسال الميزانية يواجه 503 فيظهر رد الخطأ مع زر إعادة المحاولة
+    const chatInput = screen.getByLabelText('رسالتك إلى المنسّق الذكي');
+    fireEvent.change(chatInput, { target: { value: '12000 ريال يمني' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
     expect(
       await screen.findByText(/خدمة المنسّق الذكي غير متاحة مؤقتًا/),

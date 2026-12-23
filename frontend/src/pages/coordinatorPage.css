@@ -1,125 +1,356 @@
 .nataj-coordinator-container {
-  gap: 1.5rem;
+  gap: 1.15rem;
 }
 
 .nataj-coord-header {
   align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.nataj-coord-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.3rem;
 }
 
 .nataj-coord-heading-copy h1 {
-  margin: 0 0 0.35rem;
-  font-size: clamp(1.6rem, 2.8vw, 2.25rem);
+  margin: 0;
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
   font-weight: 800;
   color: #3e4f37;
+}
+
+.nataj-coord-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.72rem;
+  border-radius: 9999px;
+  background-color: #e6eee0;
+  border: 1px solid #c6d7bc;
+  color: #2f4b28;
+  font-size: 0.82rem;
+  font-weight: 700;
 }
 
 .nataj-coord-heading-copy p {
   margin: 0;
   color: #4b5046;
-  font-size: 1rem;
+  font-size: 0.96rem;
   line-height: 1.6;
 }
 
-.nataj-coord-input-card {
+.nataj-coord-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.nataj-coord-reset-btn {
+  padding: 0.5rem 1.05rem;
+  font-size: 0.9rem;
+}
+
+/* Chat Shell */
+.nataj-chat-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 62vh;
   background-color: #ffffff;
   border: 1px solid #dfd8ca;
-  border-radius: 22px;
-  padding: 1.5rem 1.75rem;
-  box-shadow: 0 6px 20px rgba(45, 53, 45, 0.06);
+  border-radius: 24px;
+  box-shadow: 0 8px 28px rgba(45, 53, 45, 0.06);
+  overflow: hidden;
 }
 
-.nataj-coord-form {
+.nataj-chat-messages {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 1.2rem;
+  gap: 1.1rem;
+  padding: 1.4rem 1.5rem 1.25rem;
+  background: linear-gradient(180deg, #fcfaf5 0%, #faf5ee 100%);
+  overflow-y: auto;
+  max-height: 68vh;
 }
 
-.nataj-coord-field {
+.nataj-chat-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  width: 100%;
+}
+
+.nataj-chat-row.is-user {
+  justify-content: flex-end;
+}
+
+.nataj-chat-row.is-assistant {
+  justify-content: flex-start;
+}
+
+.nataj-chat-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #465f48 0%, #2f4329 100%);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(47, 67, 41, 0.22);
+}
+
+.nataj-chat-bubble {
+  max-width: min(82%, 760px);
+  border-radius: 20px;
+  padding: 0.95rem 1.15rem;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.55rem;
 }
 
-.nataj-coord-label {
-  font-size: 0.98rem;
-  font-weight: 700;
+.nataj-chat-bubble.is-user {
+  background-color: #465f48;
+  color: #ffffff;
+  border-top-left-radius: 6px;
+  box-shadow: 0 4px 12px rgba(70, 95, 72, 0.18);
+}
+
+.nataj-chat-bubble.is-assistant {
+  background-color: #ffffff;
+  border: 1px solid #e2dacb;
   color: #1c1c18;
+  border-top-right-radius: 6px;
+  box-shadow: 0 3px 12px rgba(45, 53, 45, 0.05);
 }
 
-.nataj-coord-helper {
-  font-size: 0.86rem;
-  color: #62675d;
+.nataj-chat-bubble.is-confirmation {
+  background-color: #f2f7ee;
+  border-color: #c8dbc0;
 }
 
-.nataj-coord-chips {
+.nataj-chat-bubble.is-error {
+  background-color: #fdeeee;
+  border-color: #efb4b2;
+  color: #9e1c1c;
+}
+
+.nataj-chat-bubble.is-plan {
+  max-width: 100%;
+  width: 100%;
+  padding: 1.15rem 1.25rem;
+  gap: 1.1rem;
+}
+
+.nataj-chat-sender {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #465f48;
+}
+
+.nataj-chat-bubble.is-error .nataj-chat-sender {
+  color: #9e1c1c;
+}
+
+.nataj-chat-text {
+  margin: 0;
+  font-size: 0.97rem;
+  line-height: 1.65;
+}
+
+.nataj-chat-quick-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
 }
 
 .nataj-coord-chip {
-  padding: 0.52rem 1.15rem;
+  padding: 0.45rem 0.95rem;
   border-radius: 9999px;
-  border: 1px solid #d8d1c2;
+  border: 1px solid #d5cebe;
   background-color: #faf6ee;
   color: #3e4f37;
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-.nataj-coord-chip:hover {
+.nataj-coord-chip:hover:not(:disabled) {
   border-color: #465f48;
-  background-color: #eff3ea;
-}
-
-.nataj-coord-chip.is-selected {
   background-color: #465f48;
-  border-color: #465f48;
   color: #ffffff;
 }
 
-.nataj-coord-input,
-.nataj-coord-textarea {
-  width: 100%;
-  border-radius: 14px;
+.nataj-coord-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Loading Bubble */
+.nataj-chat-loading-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: #3e4f37;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.nataj-chat-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.nataj-chat-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #465f48;
+  animation: natajChatPulse 1.1s infinite ease-in-out;
+}
+
+.nataj-chat-dots span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.nataj-chat-dots span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes natajChatPulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.nataj-chat-retry-btn {
+  align-self: flex-start;
+}
+
+/* Bottom Chat Composer */
+.nataj-chat-composer-wrap {
+  position: relative;
+  border-top: 1px solid #e3dccf;
+  background-color: #ffffff;
+  padding: 0.85rem 1.25rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.nataj-chat-location-popover {
+  background-color: #faf6ee;
+  border: 1px solid #dcd4c3;
+  border-radius: 16px;
+  padding: 0.95rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: 0 6px 18px rgba(45, 53, 45, 0.08);
+}
+
+.nataj-chat-location-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #2f4329;
+  font-size: 0.94rem;
+}
+
+.nataj-chat-location-popover-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+}
+
+.nataj-chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.nataj-chat-composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nataj-chat-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.34rem 0.82rem;
+  border-radius: 9999px;
+  border: 1px solid #d7d0c0;
+  background-color: #faf6ee;
+  color: #3e4f37;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.nataj-chat-tool-pill:hover,
+.nataj-chat-tool-pill.is-active {
+  background-color: #e6eee0;
+  border-color: #465f48;
+  color: #2c4327;
+}
+
+.nataj-chat-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.nataj-chat-input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 9999px;
   border: 1px solid #d5cfc0;
   background-color: #fdfbf7;
-  padding: 0.72rem 1rem;
+  padding: 0.78rem 1.2rem;
   font-family: inherit;
-  font-size: 0.98rem;
+  font-size: 0.97rem;
   color: #1c1c18;
 }
 
-.nataj-coord-input:focus,
-.nataj-coord-textarea:focus {
+.nataj-chat-input:focus {
   outline: 2px solid #55674d;
   outline-offset: 1px;
+}
+
+.nataj-chat-send-btn {
+  padding: 0.78rem 1.65rem;
+  font-size: 0.98rem;
+  flex-shrink: 0;
 }
 
 .nataj-coord-row-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.nataj-coord-location-box {
-  background-color: #faf6ee;
-  border: 1px solid #e4ddd0;
-  border-radius: 16px;
-  padding: 1rem 1.15rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.nataj-coord-location-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.85rem;
 }
 
 .nataj-coord-error-box {
@@ -136,36 +367,20 @@
   font-weight: 600;
 }
 
-.nataj-coord-submit-row {
-  display: flex;
-  justify-content: flex-start;
-}
-
-.nataj-coord-submit-btn {
-  padding: 0.8rem 2rem;
-  font-size: 1.05rem;
-}
-
-/* Results Section */
-.nataj-coord-result-section {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
+/* Plan Card inside Assistant Bubble */
 .nataj-coord-summary-card {
   background: linear-gradient(135deg, #f3f6ee 0%, #faf5ea 100%);
   border: 1px solid #cfd9c6;
-  border-radius: 22px;
-  padding: 1.4rem 1.6rem;
+  border-radius: 18px;
+  padding: 1.15rem 1.25rem;
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: 0.95rem;
 }
 
 .nataj-coord-summary-head h2 {
-  margin: 0 0 0.35rem;
-  font-size: 1.35rem;
+  margin: 0 0 0.25rem;
+  font-size: 1.18rem;
   font-weight: 800;
   color: #2f4329;
 }
@@ -173,33 +388,34 @@
 .nataj-coord-summary-head p {
   margin: 0;
   color: #3f443b;
-  line-height: 1.65;
+  font-size: 0.94rem;
+  line-height: 1.6;
 }
 
 .nataj-coord-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.85rem;
+  gap: 0.7rem;
 }
 
 .nataj-coord-kpi {
   background-color: #ffffff;
   border: 1px solid #dfd8ca;
-  border-radius: 16px;
-  padding: 0.9rem 1rem;
+  border-radius: 14px;
+  padding: 0.75rem 0.85rem;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
 .nataj-coord-kpi span {
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: #5b6157;
 }
 
 .nataj-coord-kpi strong {
-  font-size: 1.08rem;
+  font-size: 0.98rem;
   font-weight: 800;
   color: #2f4329;
 }
@@ -214,23 +430,23 @@
 
 .nataj-coord-items-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+  gap: 1rem;
 }
 
 .nataj-coord-item-card {
   background-color: #ffffff;
   border: 1px solid #dfd8ca;
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 4px 12px rgba(45, 53, 45, 0.06);
+  box-shadow: 0 3px 10px rgba(45, 53, 45, 0.05);
 }
 
 .nataj-coord-item-media {
   position: relative;
-  height: 210px;
+  height: 190px;
   background-color: #f7f2ea;
   overflow: hidden;
 }
@@ -244,37 +460,37 @@
 
 .nataj-coord-slot-badge {
   position: absolute;
-  bottom: 0.65rem;
-  right: 0.65rem;
-  padding: 0.28rem 0.8rem;
+  bottom: 0.6rem;
+  right: 0.6rem;
+  padding: 0.24rem 0.72rem;
   border-radius: 9999px;
   background-color: rgba(47, 67, 41, 0.92);
   color: #ffffff;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
 .nataj-coord-item-body {
-  padding: 1rem 1.15rem 1.15rem;
+  padding: 0.9rem 1rem 1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.45rem;
   flex: 1;
 }
 
 .nataj-coord-badges-line {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 
 .nataj-coord-geo-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.28rem;
-  padding: 0.2rem 0.65rem;
+  gap: 0.25rem;
+  padding: 0.18rem 0.6rem;
   border-radius: 9999px;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
 }
 
@@ -295,7 +511,7 @@
 
 .nataj-coord-item-title {
   margin: 0;
-  font-size: 1.08rem;
+  font-size: 1.02rem;
   font-weight: 800;
 }
 
@@ -314,7 +530,7 @@
   align-items: center;
   gap: 0.35rem;
   color: #444840;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 600;
   text-decoration: none;
 }
@@ -325,21 +541,21 @@
 
 .nataj-coord-match-reason {
   margin: 0;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   color: #5b6157;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .nataj-coord-price-box {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
 }
 
 .nataj-coord-effective-price {
-  font-size: 1.15rem;
+  font-size: 1.08rem;
   font-weight: 800;
   color: #3e4f37;
 }
@@ -348,69 +564,70 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.15rem 0.55rem;
+  padding: 0.14rem 0.5rem;
   border-radius: 9999px;
   background-color: #fef3c7;
   color: #92400e;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
 }
 
 .nataj-coord-item-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.55rem;
+  gap: 0.5rem;
   margin-top: auto;
-  padding-top: 0.5rem;
+  padding-top: 0.45rem;
 }
 
 .nataj-coord-unfilled-box {
   background-color: #fdf6e9;
   border: 1px solid #e7d1a7;
-  border-radius: 16px;
-  padding: 1rem 1.25rem;
+  border-radius: 14px;
+  padding: 0.85rem 1.05rem;
   color: #6b4715;
-  line-height: 1.6;
+  font-size: 0.92rem;
+  line-height: 1.55;
 }
 
 .nataj-coord-unfilled-box ul {
-  margin: 0.5rem 0;
-  padding-inline-start: 1.25rem;
+  margin: 0.4rem 0;
+  padding-inline-start: 1.2rem;
 }
 
 .nataj-coord-unfilled-box p {
-  margin: 0.35rem 0 0;
-  font-size: 0.9rem;
+  margin: 0.3rem 0 0;
+  font-size: 0.88rem;
 }
 
 .nataj-coord-order-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.9rem;
-  padding: 1rem 1.25rem;
-  background-color: #ffffff;
+  gap: 0.85rem;
+  padding: 0.8rem 1rem;
+  background-color: #faf7f0;
   border: 1px solid #dfd8ca;
-  border-radius: 18px;
+  border-radius: 14px;
 }
 
 .nataj-coord-order-disabled-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.78rem 1.65rem;
+  gap: 0.45rem;
+  padding: 0.65rem 1.4rem;
   border-radius: 9999px;
   border: 1px solid #c5c8b5;
   background-color: #e6eae0;
   color: #465f48;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 800;
   cursor: not-allowed;
   opacity: 0.85;
 }
 
 .nataj-coord-order-hint {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: #5b6157;
   font-weight: 600;
 }
@@ -470,9 +687,30 @@
   .nataj-coord-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .nataj-chat-bubble {
+    max-width: 92%;
+  }
 }
 
 @media (max-width: 640px) {
+  .nataj-chat-messages {
+    padding: 1rem 0.9rem;
+    max-height: 62vh;
+  }
+
+  .nataj-chat-composer-wrap {
+    padding: 0.75rem 0.85rem 0.9rem;
+  }
+
+  .nataj-chat-avatar {
+    display: none;
+  }
+
+  .nataj-chat-bubble {
+    max-width: 100%;
+  }
+
   .nataj-coord-row-2,
   .nataj-coord-kpis {
     grid-template-columns: 1fr;
