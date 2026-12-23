@@ -15,7 +15,7 @@ from config.uploads import (
     validate_image_file,
     validate_verification_document_file,
 )
-from interactions.models import ProductReport, StoreFollow
+from interactions.models import ProductLike, ProductReport, StoreFollow
 
 from .models import (
     Store,
@@ -129,6 +129,8 @@ class StoreSerializer(serializers.ModelSerializer):
     )
     share_path = serializers.SerializerMethodField()
     is_verified_store = serializers.SerializerMethodField()
+    followers_count = serializers.SerializerMethodField()
+    likes_count = serializers.SerializerMethodField()
     has_bank_transfer = serializers.SerializerMethodField()
     accepted_payment_methods = serializers.SerializerMethodField()
 
@@ -153,6 +155,8 @@ class StoreSerializer(serializers.ModelSerializer):
             "show_on_map",
             "share_path",
             "is_verified_store",
+            "followers_count",
+            "likes_count",
             "has_bank_transfer",
             "accepted_payment_methods",
             "status",
@@ -170,6 +174,20 @@ class StoreSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.BooleanField())
     def get_is_verified_store(self, obj):
         return _store_has_verified_document(obj)
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_followers_count(self, obj):
+        annotated = getattr(obj, "_followers_count", None)
+        if annotated is not None:
+            return annotated
+        return obj.followers.count()
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_likes_count(self, obj):
+        annotated = getattr(obj, "_likes_count", None)
+        if annotated is not None:
+            return annotated
+        return ProductLike.objects.filter(product__store_id=obj.id).count()
 
     @extend_schema_field(serializers.BooleanField())
     def get_has_bank_transfer(self, obj):
@@ -247,6 +265,20 @@ class StoreMapSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.BooleanField())
     def get_is_verified_store(self, obj):
         return _store_has_verified_document(obj)
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_followers_count(self, obj):
+        annotated = getattr(obj, "_followers_count", None)
+        if annotated is not None:
+            return annotated
+        return obj.followers.count()
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_likes_count(self, obj):
+        annotated = getattr(obj, "_likes_count", None)
+        if annotated is not None:
+            return annotated
+        return ProductLike.objects.filter(product__store_id=obj.id).count()
 
 
 class StoreCreateSerializer(serializers.Serializer):

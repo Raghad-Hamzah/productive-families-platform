@@ -23,6 +23,7 @@ urlpatterns = [
     path("api/v1/", include("audit.urls")),
     path("api/v1/", include("catalog.urls")),
     path("api/v1/", include("promotions.urls")),
+    path("api/v1/", include("coordinator.urls")),
 ]
 
 if settings.DEBUG:
