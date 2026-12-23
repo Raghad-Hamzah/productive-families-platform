@@ -101,7 +101,8 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     localStorage.clear();
   });
 
-  it('يدير تدفق المحادثة الكامل (سؤال الميزانية ← استخلاص الأرقام والموقع ← فقاعة الباقة ← الاستبدال وتأكيده)', async () => {
+  it('يدير المحادثة الطبيعية عبر /chat (حالة chat ثم plan + تحديث الموقع من السياق + الاستبدال)', async () => {
+    let chatCallCount = 0;
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((input, init) => {
@@ -122,8 +123,37 @@ describe('CoordinatorPage & campaign 409 regression', () => {
           );
         }
 
-        if (url.endsWith('/api/v1/coordinator/plan') && method === 'POST') {
-          return Promise.resolve(jsonResponse(SAMPLE_PLAN_RESPONSE));
+        if (url.endsWith('/api/v1/coordinator/chat') && method === 'POST') {
+          chatCallCount += 1;
+          if (chatCallCount === 1) {
+            return Promise.resolve(
+              jsonResponse({
+                action: 'chat',
+                reply: 'وعليكم السلام! أهلاً بك في نتاج AI، أخبرني بمناسبتك وميزانيتك.',
+                extracted_context: {},
+                plan: null,
+                source: 'gemini',
+              }),
+            );
+          }
+
+          return Promise.resolve(
+            jsonResponse({
+              action: 'plan',
+              reply: 'جهّزت لك باقة خطوبة مميزة من أسر قريبة!',
+              extracted_context: {
+                occasion: 'خطوبة',
+                budget: '25000',
+                currency: 'YER',
+                governorate_id: 1,
+                district_id: 10,
+                governorate_name: 'إب',
+                district_name: 'الظهار',
+              },
+              plan: SAMPLE_PLAN_RESPONSE,
+              source: 'gemini',
+            }),
+          );
         }
 
         if (url.endsWith('/api/v1/coordinator/swap') && method === 'POST') {
@@ -158,63 +188,50 @@ describe('CoordinatorPage & campaign 409 regression', () => {
 
     const chatInput = screen.getByLabelText('رسالتك إلى المنسّق الذكي');
 
-    // 1) إرسال رسالة بدون ميزانية ← يرد المنسّق بسؤال توضيحي
-    fireEvent.change(chatInput, { target: { value: 'أريد تنسيق حفلة خطوبة' } });
+    // 1) رسالة دردشة طبيعية بدون ميزانية ← تذهب فورًا إلى /chat وتعرض رد Gemini
+    fireEvent.change(chatInput, { target: { value: 'السلام عليكم كيف الحال' } });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
     expect(
-      await screen.findByText(/كم الميزانية التقريبية وبأي عملة/),
+      await screen.findByText(
+        'وعليكم السلام! أهلاً بك في نتاج AI، أخبرني بمناسبتك وميزانيتك.',
+      ),
     ).toBeTruthy();
 
-    // التأكد من عدم استدعاء /plan قبل توفر الميزانية
-    expect(
-      fetchSpy.mock.calls.some(([reqUrl]) =>
-        String(reqUrl).endsWith('/api/v1/coordinator/plan'),
-      ),
-    ).toBe(false);
-
-    // 2) إرسال الميزانية بالأرقام العربية والعملة والموقع ← دمج السياق واستدعاء /plan
+    // 2) رسالة تنسيق ← /chat يعيد action: 'plan' ويحدّث الموقع من extracted_context
     fireEvent.change(chatInput, {
-      target: { value: '٢٥٠٠٠ ريال يمني في إب الظهار' },
+      target: { value: 'أريد تنسيق خطوبة بـ 25000 ريال يمني في إب الظهار' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
     expect(
-      await screen.findByText('تم تنسيق باقة خطوبة متكاملة من أسر منتجة قريبة.'),
+      await screen.findByText('جهّزت لك باقة خطوبة مميزة من أسر قريبة!'),
     ).toBeTruthy();
     expect(screen.getByText('صينية بقلاوة فاخرة')).toBeTruthy();
     expect(screen.getByText('نفس المديرية')).toBeTruthy();
-    expect(screen.getByText(/تنسيق ورد:/)).toBeTruthy();
+    expect(screen.getByText('إب - الظهار')).toBeTruthy();
     expect(
       (screen.getByRole('button', { name: 'إضافة للطلب' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
 
-    const planCall = fetchSpy.mock.calls.find(([reqUrl]) =>
-      String(reqUrl).endsWith('/api/v1/coordinator/plan'),
+    // التأكد من إرسال history في الرسالة الثانية
+    const chatCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>
+      String(reqUrl).endsWith('/api/v1/coordinator/chat'),
     );
-    expect(planCall).toBeTruthy();
-    expect(JSON.parse(String(planCall?.[1]?.body))).toMatchObject({
-      occasion: 'خطوبة',
-      budget: '25000',
-      currency: 'YER',
-      governorate_id: 1,
-      district_id: 10,
-    });
+    expect(chatCalls.length).toBe(2);
+    const secondPayload = JSON.parse(String(chatCalls[1][1]?.body));
+    expect(secondPayload.history).toEqual([
+      { role: 'user', content: 'السلام عليكم كيف الحال' },
+      {
+        role: 'assistant',
+        content: 'وعليكم السلام! أهلاً بك في نتاج AI، أخبرني بمناسبتك وميزانيتك.',
+      },
+    ]);
 
     // 3) استبدال العنصر داخل فقاعة المحادثة وتأكيد الاستبدال
     fireEvent.click(screen.getByRole('button', { name: /استبدل بديل/ }));
     expect(await screen.findByText('علبة كعك خطوبة فاخر')).toBeTruthy();
-
-    const swapCall = fetchSpy.mock.calls.find(([reqUrl]) =>
-      String(reqUrl).endsWith('/api/v1/coordinator/swap'),
-    );
-    expect(swapCall).toBeTruthy();
-    expect(JSON.parse(String(swapCall?.[1]?.body))).toMatchObject({
-      target_product_id: 101,
-      remaining_budget: '25000',
-      excluded_product_ids: [101],
-    });
 
     fireEvent.click(
       screen.getByRole('button', { name: 'اختيار هذا البديل' }),
@@ -231,14 +248,14 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     });
   });
 
-  it('يبدأ المحادثة تلقائيًا عند القدوم من بطاقات الرئيسية ويعرض فقاعة خطأ وإعادة المحاولة عند 503', async () => {
+  it('يرسل الطلب القادم من بطاقات الرئيسية تلقائيًا إلى /chat ويعرض فقاعة خطأ وإعادة المحاولة عند 503', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input);
       if (url.endsWith('/api/v1/governorates')) {
         return Promise.resolve(jsonResponse([]));
       }
       if (
-        url.endsWith('/api/v1/coordinator/plan') &&
+        url.endsWith('/api/v1/coordinator/chat') &&
         init?.method === 'POST'
       ) {
         return Promise.resolve(
@@ -250,15 +267,7 @@ describe('CoordinatorPage & campaign 409 regression', () => {
 
     renderApp('/coordinator?occasion=%D8%AE%D8%B7%D9%88%D8%A8%D8%A9');
 
-    // يبدأ تلقائيًا برسالة العميل وسؤال المنسّق عن الميزانية
     expect(screen.getByText('أريد تنسيق مناسبة خطوبة')).toBeTruthy();
-    expect(screen.getByText(/كم الميزانية التقريبية وبأي عملة/)).toBeTruthy();
-
-    // إرسال الميزانية يواجه 503 فيظهر رد الخطأ مع زر إعادة المحاولة
-    const chatInput = screen.getByLabelText('رسالتك إلى المنسّق الذكي');
-    fireEvent.change(chatInput, { target: { value: '12000 ريال يمني' } });
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
-
     expect(
       await screen.findByText(/خدمة المنسّق الذكي غير متاحة مؤقتًا/),
     ).toBeTruthy();
@@ -267,7 +276,7 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     ).toBeTruthy();
   });
 
-  it('يدعم كلمة ألف وأولوية الميزانية ويتجنب تطابق إب داخل الكلمات وينظف السياق عند تغيير المناسبة', async () => {
+  it('يرسل clear_location: true بدون governorate_id عند الضغط على مسح المنطقة', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((input, init) => {
@@ -280,8 +289,16 @@ describe('CoordinatorPage & campaign 409 regression', () => {
           );
         }
 
-        if (url.endsWith('/api/v1/coordinator/plan') && method === 'POST') {
-          return Promise.resolve(jsonResponse(SAMPLE_PLAN_RESPONSE));
+        if (url.endsWith('/api/v1/coordinator/chat') && method === 'POST') {
+          return Promise.resolve(
+            jsonResponse({
+              action: 'chat',
+              reply: 'تم! سأبحث لك في جميع المحافظات.',
+              extracted_context: {},
+              plan: null,
+              source: 'gemini',
+            }),
+          );
         }
 
         return Promise.resolve(jsonResponse({ count: 0, results: [] }));
@@ -289,41 +306,24 @@ describe('CoordinatorPage & campaign 409 regression', () => {
 
     renderApp('/coordinator');
 
+    fireEvent.click(
+      screen.getByRole('button', { name: 'اختيار المنطقة الجغرافية' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'مسح المنطقة' }));
+
     const chatInput = screen.getByLabelText('رسالتك إلى المنسّق الذكي');
-
-    // رسالة تحتوي كلمات بها "اب" (ألعاب، شباب) + عدد أشخاص (30) + ميزانية (50 ألف)
-    fireEvent.change(chatInput, {
-      target: { value: 'أريد هدية ألعاب شباب لـ 30 شخص بميزانية 50 ألف ريال يمني' },
-    });
+    fireEvent.change(chatInput, { target: { value: 'ابحث في كل المحافظات' } });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
     await waitFor(() => {
-      const planCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>
-        String(reqUrl).endsWith('/api/v1/coordinator/plan'),
+      const chatCall = fetchSpy.mock.calls.find(([reqUrl]) =>
+        String(reqUrl).endsWith('/api/v1/coordinator/chat'),
       );
-      expect(planCalls.length).toBe(1);
-      const body = JSON.parse(String(planCalls[0][1]?.body));
-      expect(body.budget).toBe('50000');
-      expect(body.currency).toBe('YER');
-      expect(body.occasion).toBe('هدية');
+      expect(chatCall).toBeTruthy();
+      const body = JSON.parse(String(chatCall?.[1]?.body));
+      expect(body.clear_location).toBe(true);
       expect(body.governorate_id).toBeUndefined();
-    });
-
-    // تغيير المناسبة داخل نفس المحادثة ← يجب تنظيف كلمات الرسالة القديمة
-    fireEvent.change(chatInput, {
-      target: { value: 'حفلة تخرج بـ 25 الف' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
-
-    await waitFor(() => {
-      const planCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>
-        String(reqUrl).endsWith('/api/v1/coordinator/plan'),
-      );
-      expect(planCalls.length).toBe(2);
-      const secondBody = JSON.parse(String(planCalls[1][1]?.body));
-      expect(secondBody.occasion).toBe('تخرج');
-      expect(secondBody.budget).toBe('25000');
-      expect(secondBody.message).toBe('حفلة تخرج بـ 25 الف');
+      expect(body.district_id).toBeUndefined();
     });
   });
 

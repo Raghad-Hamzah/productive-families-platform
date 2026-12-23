@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
@@ -15,7 +15,7 @@ import {
 import { LocationFields } from '../components/LocationFields';
 import { formatCurrencyArabic } from '../services/catalogService';
 import {
-  planCoordinatorBundle,
+  chatCoordinator,
   swapCoordinatorItem,
 } from '../services/coordinatorService';
 import {
@@ -24,13 +24,14 @@ import {
 } from '../services/locationsService';
 import type { Currency } from '../types/common';
 import type {
+  CoordinatorChatContext,
+  CoordinatorChatHistoryItem,
+  CoordinatorChatPayload,
   CoordinatorPlanItem,
-  CoordinatorPlanPayload,
   CoordinatorPlanResponse,
   CoordinatorSwapAlternative,
   GeoPriority,
 } from '../types/coordinator';
-import type { District, Governorate } from '../types/locations';
 import { extractSubmissionError } from '../utils/formErrors';
 import './catalogPages.css';
 import './coordinatorPage.css';
@@ -56,31 +57,22 @@ const GEO_PRIORITY_META: Record<
   other: { label: 'منطقة مجاورة', className: 'is-other-area' },
 };
 
-const OCCASION_KEYWORDS: Array<{ occasion: string; pattern: RegExp }> = [
-  { occasion: 'خطوبة', pattern: /خطوب|عرس|زواج|زفاف|ملكه|ملكة/i },
-  { occasion: 'تخرج', pattern: /تخرج|خريج/i },
-  { occasion: 'عيد ميلاد', pattern: /ميلاد/i },
-  { occasion: 'مولود', pattern: /مولود|ولاده|ولادة|استقبال/i },
-  { occasion: 'هدية', pattern: /هدي|هدايا/i },
-  { occasion: 'رمضان', pattern: /رمضان|فطور|سحور|عيد/i },
-  {
-    occasion: 'ضيافة',
-    pattern: /ضياف|ورق عنب|معمول|حلويات|عزيمه|عزيمة|قهوه|قهوة/i,
-  },
-];
+const MAX_HISTORY_MESSAGES = 16;
 
 type CoordinatorLocationState = {
   occasion?: string;
   message?: string;
 } | null;
 
-type CoordinatorChatContext = {
+type LocalChatContext = {
   occasion: string;
-  messageParts: string[];
   budget: string;
   currency: Currency;
+  preferences: string[];
   governorateId: number;
   districtId: number;
+  governorateName: string;
+  districtName: string;
 };
 
 type ChatMessage =
@@ -108,11 +100,12 @@ type ChatMessage =
       kind: 'assistant_error';
       text: string;
       time: string;
-      retryPayload: CoordinatorPlanPayload;
+      retryPayload: CoordinatorChatPayload;
     }
   | {
       id: string;
       kind: 'assistant_plan';
+      reply?: string;
       plan: CoordinatorPlanResponse;
       time: string;
     };
@@ -128,138 +121,6 @@ let nextMessageSeq = 1;
 function createMessageId(prefix: string): string {
   nextMessageSeq += 1;
   return `${prefix}-${Date.now()}-${nextMessageSeq}`;
-}
-
-function normalizeArabicDigits(input: string): string {
-  return input
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-    .replace(/(\d)[,،٬](\d)/g, '$1$2');
-}
-
-function normalizeArabicText(input: string): string {
-  return normalizeArabicDigits(input)
-    .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function matchesWholeArabicWord(normalizedText: string, normalizedTerm: string): boolean {
-  if (!normalizedTerm) return false;
-  const cleanedText = normalizedText.replace(/\u0640/g, ' ');
-  const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}])${escapeRegExp(normalizedTerm)}(?![\\p{L}\\p{N}])`,
-    'u',
-  );
-  return pattern.test(cleanedText);
-}
-
-function applyThousandMultiplier(rawNum: string, hasThousandWord: boolean): string | null {
-  const val = Number(rawNum);
-  if (!Number.isFinite(val) || val <= 0) return null;
-  if (!hasThousandWord) return rawNum;
-  const scaled = val * 1000;
-  return Number.isInteger(scaled) ? String(scaled) : String(Number(scaled.toFixed(2)));
-}
-
-function extractBudgetFromText(rawText: string): string | null {
-  const normalized = normalizeArabicDigits(rawText);
-
-  // 1) أولوية قصوى: رقم مرتبط بالعملة (مع دعم ألف / الف / آلاف)
-  const currencyLinkedMatch = normalized.match(
-    /(\d+(?:\.\d{1,2})?)\s*(ألف|الف|آلاف|الاف)?\s*(?:ريال|ر\.?\s*[يس]|يمني|يمنية|سعودي|سعودية|yer|sar)/i,
-  );
-  if (currencyLinkedMatch?.[1]) {
-    const parsed = applyThousandMultiplier(
-      currencyLinkedMatch[1],
-      Boolean(currencyLinkedMatch[2]),
-    );
-    if (parsed) return parsed;
-  }
-
-  // 2) أولوية ثانية: رقم مسبوق بكلمات الميزانية أو السعر (مثل: بميزانية 50000، بـ 50 ألف، حدود 30 الف)
-  const keywordLinkedMatch = normalized.match(
-    /(?:بميزاني[ةه]|ميزاني[ةه]|الميزاني[ةه]|ميزانيتي|بحدود|حدود|بمبلغ|مبلغ|بسعر|بـ\s*|إلى|الى)\s*(\d+(?:\.\d{1,2})?)\s*(ألف|الف|آلاف|الاف)?/i,
-  );
-  if (keywordLinkedMatch?.[1]) {
-    const parsed = applyThousandMultiplier(
-      keywordLinkedMatch[1],
-      Boolean(keywordLinkedMatch[2]),
-    );
-    if (parsed) return parsed;
-  }
-
-  // 3) أولوية ثالثة: رقم متبوع مباشرة بكلمة ألف / الف / آلاف
-  const thousandMatch = normalized.match(
-    /(\d+(?:\.\d{1,2})?)\s*(ألف|الف|آلاف|الاف)/i,
-  );
-  if (thousandMatch?.[1]) {
-    const parsed = applyThousandMultiplier(thousandMatch[1], true);
-    if (parsed) return parsed;
-  }
-
-  // 4) احتياطي: أول رقم موجب ليس عدد أشخاص/قطع/أيام
-  const numberRegex = /(\d+(?:\.\d{1,2})?)(?:\s+([^\s،,.]+))?/g;
-  const nonBudgetUnits =
-    /^(?:شخص|أشخاص|اشخاص|ضيف|ضيوف|فرد|أفراد|افراد|قطعة|قطعه|قطع|منتج|منتجات|يوم|أيام|ايام|ساعة|ساعه|ساعات)$/i;
-  let fallbackNumber: string | null = null;
-  let match: RegExpExecArray | null = numberRegex.exec(normalized);
-  while (match !== null) {
-    const candidate = match[1];
-    const nextWord = match[2] ?? '';
-    const val = Number(candidate);
-    if (Number.isFinite(val) && val > 0) {
-      if (!fallbackNumber) fallbackNumber = candidate;
-      if (!nonBudgetUnits.test(nextWord)) {
-        return candidate;
-      }
-    }
-    match = numberRegex.exec(normalized);
-  }
-
-  return fallbackNumber;
-}
-
-function extractCurrencyFromText(rawText: string): Currency | null {
-  const normalized = normalizeArabicText(rawText);
-  if (/(?:سعودي|سعوديه|ر\.?\s*س|\bsar\b)/i.test(normalized)) {
-    return 'SAR';
-  }
-  if (/(?:يمني|يمنيه|ر\.?\s*ي|\byer\b)/i.test(normalized)) {
-    return 'YER';
-  }
-  return null;
-}
-
-function extractOccasionFromText(rawText: string): string | null {
-  const normalized = normalizeArabicText(rawText);
-  for (const entry of OCCASION_KEYWORDS) {
-    if (entry.pattern.test(normalized)) {
-      return entry.occasion;
-    }
-  }
-  return null;
-}
-
-function isPureBudgetOrCurrencyMessage(rawText: string): boolean {
-  const stripped = normalizeArabicText(rawText)
-    .replace(/\d+(?:\.\d{1,2})?/g, ' ')
-    .replace(
-      /\b(ريال|يمني|يمنيه|سعودي|سعوديه|ميزانيه|الميزانيه|الميزانية|ميزانيتي|ارفع|عدل|غير|اجعل|خلي|خليها|الى|إلى|بـ|ب|في|حدود|تقريبا|تقريبًا|فقط|رس|ري|yer|sar)\b/g,
-      ' ',
-    )
-    .replace(/[^\p{L}]/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return stripped.length < 3;
 }
 
 function formatNumericAmount(raw: string): string {
@@ -339,29 +200,21 @@ function buildInitialPromptText(occasion: string, message: string): string {
   return '';
 }
 
-function buildInitialMessages(
-  initialOccasion: string,
-  initialMessage: string,
-): ChatMessage[] {
-  const promptText = buildInitialPromptText(initialOccasion, initialMessage);
-  if (!promptText) {
-    return [];
+function serializeHistory(messages: ChatMessage[]): CoordinatorChatHistoryItem[] {
+  const history: CoordinatorChatHistoryItem[] = [];
+  for (const msg of messages) {
+    if (msg.kind === 'user') {
+      history.push({ role: 'user', content: msg.text });
+    } else if (msg.kind === 'assistant_text') {
+      history.push({ role: 'assistant', content: msg.text });
+    } else if (msg.kind === 'assistant_plan') {
+      const content = msg.reply || msg.plan.summary;
+      if (content) {
+        history.push({ role: 'assistant', content });
+      }
+    }
   }
-  const now = getNowHHMM();
-  return [
-    {
-      id: 'initial-user-1',
-      kind: 'user',
-      text: promptText,
-      time: now,
-    },
-    {
-      id: 'initial-assistant-2',
-      kind: 'assistant_text',
-      text: 'جميل جدًا!! لكي أنسّق لك أفضل باقة تناسب طلبك، كم الميزانية التقريبية وبأي عملة (ريال يمني أم سعودي)؟',
-      time: now,
-    },
-  ];
+  return history.slice(-MAX_HISTORY_MESSAGES);
 }
 
 function NatajRobotMascot({ compact = false }: { compact?: boolean }) {
@@ -398,39 +251,22 @@ function NatajRobotMascot({ compact = false }: { compact?: boolean }) {
         </g>
       ) : (
         <g>
-          {/* Accent sparkles */}
           <line x1="116" y1="30" x2="124" y2="20" stroke="#5d9438" strokeWidth="3" strokeLinecap="round" />
           <line x1="124" y1="42" x2="136" y2="38" stroke="#5d9438" strokeWidth="3" strokeLinecap="round" />
           <line x1="124" y1="54" x2="134" y2="56" stroke="#5d9438" strokeWidth="2.5" strokeLinecap="round" />
-
-          {/* Sprout leaves on head */}
           <path d="M68 34 C62 18 44 10 34 16 C40 28 54 34 68 34 Z" fill="url(#natajBotGreen)" />
           <path d="M72 34 C78 14 96 4 108 12 C102 26 88 34 72 34 Z" fill="#639b3c" />
           <path d="M70 32 L70 46" stroke="#477a2b" strokeWidth="4" strokeLinecap="round" />
-
-          {/* Headphones */}
           <rect x="16" y="66" width="15" height="32" rx="7.5" fill="url(#natajBotGreen)" />
           <rect x="109" y="66" width="15" height="32" rx="7.5" fill="url(#natajBotGreen)" />
-
-          {/* Head */}
           <rect x="26" y="44" width="88" height="72" rx="34" fill="url(#natajBotBody)" stroke="#cfd7c9" strokeWidth="2.5" />
-
-          {/* Dark Face Visor */}
           <rect x="38" y="57" width="64" height="44" rx="18" fill="#1e2a22" />
-          {/* Happy eyes */}
           <path d="M50 75 Q56 67 62 75" stroke="#c3f7cf" strokeWidth="4" strokeLinecap="round" fill="none" />
           <path d="M78 75 Q84 67 90 75" stroke="#c3f7cf" strokeWidth="4" strokeLinecap="round" fill="none" />
-          {/* Smile */}
           <path d="M60 87 Q70 95 80 87" stroke="#c3f7cf" strokeWidth="3.5" strokeLinecap="round" fill="none" />
-
-          {/* Neck & Torso */}
           <rect x="58" y="114" width="24" height="8" rx="4" fill="#9ea899" />
           <path d="M36 126 Q70 116 104 126 L108 154 L32 154 Z" fill="url(#natajBotBody)" stroke="#cfd7c9" strokeWidth="2.5" />
-
-          {/* Left resting arm */}
           <path d="M36 132 Q22 140 24 154 L36 154 Z" fill="#dbe2d6" stroke="#c3ccb9" strokeWidth="2" />
-
-          {/* Waving hand on right */}
           <path d="M104 134 Q120 124 128 108" stroke="#c8d1c2" strokeWidth="11" strokeLinecap="round" fill="none" />
           <circle cx="131" cy="102" r="10" fill="#5b6656" />
           <line x1="125" y1="95" x2="122" y2="87" stroke="#5b6656" strokeWidth="3.5" strokeLinecap="round" />
@@ -508,7 +344,6 @@ function SaudiFlagIcon() {
 export function CoordinatorPage() {
   const { profile } = useAuth();
   const { isFavorited, toggleFavorite } = useFavorites();
-  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const routeState = (location.state as CoordinatorLocationState) ?? null;
@@ -521,21 +356,18 @@ export function CoordinatorPage() {
     routeState?.message ??
     '';
 
-  const [context, setContext] = useState<CoordinatorChatContext>(() => {
-    const initialPrompt = buildInitialPromptText(initialOccasion, initialMessage);
-    return {
-      occasion: initialOccasion.trim(),
-      messageParts: initialPrompt ? [initialPrompt] : [],
-      budget: '',
-      currency: 'YER',
-      governorateId: 0,
-      districtId: 0,
-    };
-  });
+  const [context, setContext] = useState<LocalChatContext>(() => ({
+    occasion: initialOccasion.trim(),
+    budget: '',
+    currency: 'YER',
+    preferences: [],
+    governorateId: 0,
+    districtId: 0,
+    governorateName: '',
+    districtName: '',
+  }));
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    buildInitialMessages(initialOccasion, initialMessage),
-  );
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [isLocationOpen, setIsLocationOpen] = useState(false);
   const [locationClearedByUser, setLocationClearedByUser] = useState(false);
@@ -549,6 +381,7 @@ export function CoordinatorPage() {
   } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const initialAutoSentRef = useRef(false);
 
   const effectiveGovernorateId = locationClearedByUser
     ? 0
@@ -570,8 +403,8 @@ export function CoordinatorPage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const planMutation = useMutation({
-    mutationFn: planCoordinatorBundle,
+  const chatMutation = useMutation({
+    mutationFn: chatCoordinator,
   });
 
   const swapMutation = useMutation({
@@ -583,76 +416,83 @@ export function CoordinatorPage() {
   }, [messages.length]);
 
   const selectedGovName =
-    governoratesQuery.data?.find((g) => g.id === effectiveGovernorateId)?.name ??
+    context.governorateName ||
+    governoratesQuery.data?.find((g) => g.id === effectiveGovernorateId)?.name ||
     '';
   const selectedDistName =
-    districtsQuery.data?.find((d) => d.id === effectiveDistrictId)?.name ?? '';
+    context.districtName ||
+    districtsQuery.data?.find((d) => d.id === effectiveDistrictId)?.name ||
+    '';
 
-  async function detectLocationInText(
-    rawText: string,
-    currentGovId: number,
-    currentDistId: number,
-  ): Promise<{ governorateId: number; districtId: number; matchedInText: boolean }> {
-    const normalized = normalizeArabicText(rawText);
-    const govs: Governorate[] = governoratesQuery.data ?? [];
+  function applyExtractedContext(extracted?: CoordinatorChatContext | null) {
+    if (!extracted) return;
 
-    let matchedGovId = currentGovId;
-    let matchedDistId = currentDistId;
-    let matchedInText = false;
-
-    const sortedGovs = [...govs].sort(
-      (a, b) =>
-        normalizeArabicText(b.name).length - normalizeArabicText(a.name).length,
+    const hasExtractedLocation = Boolean(
+      (extracted.governorate_id && extracted.governorate_id > 0) ||
+        (extracted.district_id && extracted.district_id > 0),
     );
-    for (const gov of sortedGovs) {
-      const govNorm = normalizeArabicText(gov.name);
-      if (govNorm.length >= 2 && matchesWholeArabicWord(normalized, govNorm)) {
-        matchedInText = true;
-        if (gov.id !== matchedGovId) {
-          matchedGovId = gov.id;
-          matchedDistId = 0;
-        }
-        break;
-      }
+    if (hasExtractedLocation) {
+      setLocationClearedByUser(false);
     }
 
-    if (matchedGovId > 0) {
-      let districts: District[] =
-        queryClient.getQueryData<District[]>(['districts', matchedGovId]) ?? [];
-      if (districts.length === 0) {
-        try {
-          districts = await queryClient.fetchQuery({
-            queryKey: ['districts', matchedGovId],
-            queryFn: () => getDistrictsByGovernorate(matchedGovId),
-            staleTime: 5 * 60 * 1000,
-          });
-        } catch {
-          districts = [];
-        }
-      }
+    setContext((prev) => {
+      const baseOccasion = extracted.wants_reset_occasion ? '' : prev.occasion;
+      const basePrefs = extracted.wants_reset_occasion ? [] : prev.preferences;
 
-      const sortedDists = [...districts].sort(
-        (a, b) =>
-          normalizeArabicText(b.name).length - normalizeArabicText(a.name).length,
-      );
-      for (const dist of sortedDists) {
-        const distNorm = normalizeArabicText(dist.name);
-        if (distNorm.length >= 2 && matchesWholeArabicWord(normalized, distNorm)) {
-          matchedInText = true;
-          matchedDistId = dist.id;
-          break;
-        }
-      }
-    }
+      const nextGovId =
+        typeof extracted.governorate_id === 'number' &&
+        extracted.governorate_id > 0
+          ? extracted.governorate_id
+          : prev.governorateId;
 
-    return {
-      governorateId: matchedGovId,
-      districtId: matchedDistId,
-      matchedInText,
-    };
+      const nextDistId =
+        typeof extracted.district_id === 'number' && extracted.district_id > 0
+          ? extracted.district_id
+          : nextGovId !== prev.governorateId
+            ? 0
+            : prev.districtId;
+
+      return {
+        occasion:
+          typeof extracted.occasion === 'string' && extracted.occasion.trim()
+            ? extracted.occasion.trim()
+            : baseOccasion,
+        budget:
+          extracted.budget !== undefined &&
+          extracted.budget !== null &&
+          String(extracted.budget).trim()
+            ? String(extracted.budget).trim()
+            : prev.budget,
+        currency:
+          extracted.currency === 'SAR' || extracted.currency === 'YER'
+            ? extracted.currency
+            : prev.currency,
+        preferences:
+          Array.isArray(extracted.preferences) &&
+          extracted.preferences.length > 0
+            ? extracted.preferences
+            : basePrefs,
+        governorateId: nextGovId,
+        districtId: nextDistId,
+        governorateName:
+          typeof extracted.governorate_name === 'string' &&
+          extracted.governorate_name.trim()
+            ? extracted.governorate_name.trim()
+            : nextGovId !== prev.governorateId
+              ? ''
+              : prev.governorateName,
+        districtName:
+          typeof extracted.district_name === 'string' &&
+          extracted.district_name.trim()
+            ? extracted.district_name.trim()
+            : nextDistId !== prev.districtId
+              ? ''
+              : prev.districtName,
+      };
+    });
   }
 
-  async function requestCoordinatorPlan(payload: CoordinatorPlanPayload) {
+  async function executeChatRequest(payload: CoordinatorChatPayload) {
     const loadingId = createMessageId('loading');
     const startTime = getNowHHMM();
     setMessages((prev) => [
@@ -660,29 +500,54 @@ export function CoordinatorPage() {
       {
         id: loadingId,
         kind: 'assistant_loading',
-        text: 'جارٍ تحليل الطلب وتجميع الباقة من الأسر القريبة...',
+        text: 'جارٍ تحليل الطلب وتجهيز الرد...',
         time: startTime,
       },
     ]);
 
     try {
-      const result = await planMutation.mutateAsync(payload);
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === loadingId
-            ? {
-                id: createMessageId('plan'),
-                kind: 'assistant_plan',
-                plan: result,
-                time: getNowHHMM(),
-              }
-            : msg,
-        ),
-      );
+      const response = await chatMutation.mutateAsync(payload);
+      applyExtractedContext(response.extracted_context);
+
+      const replyText =
+        typeof response.reply === 'string' && response.reply.trim()
+          ? response.reply.trim()
+          : '';
+
+      if (response.action === 'plan' && response.plan) {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === loadingId
+              ? {
+                  id: createMessageId('plan'),
+                  kind: 'assistant_plan',
+                  reply: replyText || undefined,
+                  plan: response.plan as CoordinatorPlanResponse,
+                  time: getNowHHMM(),
+                }
+              : msg,
+          ),
+        );
+      } else {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === loadingId
+              ? {
+                  id: createMessageId('reply'),
+                  kind: 'assistant_text',
+                  text:
+                    replyText ||
+                    'مرحبًا بك! أخبرني بمناسبتك وميزانيتك وسأنسّق لك أفضل باقة من الأسر القريبة.',
+                  time: getNowHHMM(),
+                }
+              : msg,
+          ),
+        );
+      }
     } catch (error) {
       const parsedErr = extractSubmissionError(
         error,
-        'تعذر تنسيق الباقة حاليًا، يرجى المحاولة مرة أخرى.',
+        'تعذر التواصل مع المنسّق الذكي حاليًا، يرجى المحاولة مرة أخرى.',
       );
       setMessages((prev) =>
         prev.map((msg) =>
@@ -702,103 +567,71 @@ export function CoordinatorPage() {
 
   async function handleSendMessage(rawMessage: string) {
     const trimmed = rawMessage.trim();
-    if (!trimmed || planMutation.isPending) {
+    if (!trimmed || chatMutation.isPending) {
       return;
     }
 
     setInputText('');
     setSwapState(null);
 
+    const historySnapshot = serializeHistory(messages);
     const userMsgId = createMessageId('user');
     setMessages((prev) => [
       ...prev,
       { id: userMsgId, kind: 'user', text: trimmed, time: getNowHHMM() },
     ]);
 
-    const detectedBudget = extractBudgetFromText(trimmed);
-    const detectedCurrency = extractCurrencyFromText(trimmed);
-    const detectedOccasion = extractOccasionFromText(trimmed);
-    const {
-      governorateId: nextGovId,
-      districtId: nextDistId,
-      matchedInText,
-    } = await detectLocationInText(
-      trimmed,
-      effectiveGovernorateId,
-      effectiveDistrictId,
-    );
-
-    if (matchedInText) {
-      setLocationClearedByUser(false);
-    }
-
-    const isOccasionSwitched =
-      Boolean(detectedOccasion) &&
-      Boolean(context.occasion) &&
-      detectedOccasion !== context.occasion;
-
-    const nextCurrency: Currency = detectedCurrency ?? context.currency;
-    const nextBudget = detectedBudget ?? context.budget;
-    const nextOccasion = detectedOccasion ?? context.occasion;
-    const nextMessageParts = isOccasionSwitched
-      ? [trimmed]
-      : isPureBudgetOrCurrencyMessage(trimmed) && context.messageParts.length > 0
-        ? context.messageParts
-        : [...context.messageParts, trimmed];
-
-    const updatedContext: CoordinatorChatContext = {
-      occasion: nextOccasion,
-      messageParts: nextMessageParts,
-      budget: nextBudget,
-      currency: nextCurrency,
-      governorateId: nextGovId,
-      districtId: nextDistId,
-    };
-
-    setContext(updatedContext);
-
-    if (!updatedContext.budget) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: createMessageId('ask-budget'),
-          kind: 'assistant_text',
-          text: 'جميل جدًا!! لكي أنسّق لك أفضل باقة تناسب طلبك، كم الميزانية التقريبية وبأي عملة (ريال يمني أم سعودي)؟',
-          time: getNowHHMM(),
-        },
-      ]);
-      return;
-    }
-
-    const combinedMessage = updatedContext.messageParts.join(' — ').trim();
-    if (!updatedContext.occasion && isPureBudgetOrCurrencyMessage(combinedMessage)) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: createMessageId('ask-occasion'),
-          kind: 'assistant_text',
-          text: `ممتاز، تم حفظ الميزانية (${formatNumericAmount(updatedContext.budget)} ${formatCurrencyArabic(updatedContext.currency)}). أخبرني الآن بنوع المناسبة أو المنتجات التي تبحث عنها لأنسّق لك الباقة فورًا!`,
-          time: getNowHHMM(),
-        },
-      ]);
-      return;
-    }
-
-    const payload: CoordinatorPlanPayload = {
-      ...(updatedContext.occasion ? { occasion: updatedContext.occasion } : {}),
-      ...(combinedMessage ? { message: combinedMessage } : {}),
-      budget: updatedContext.budget,
-      currency: updatedContext.currency,
-      ...(updatedContext.governorateId > 0
-        ? { governorate_id: updatedContext.governorateId }
+    const contextPayload: CoordinatorChatContext = {
+      ...(context.occasion ? { occasion: context.occasion } : {}),
+      ...(context.budget ? { budget: context.budget } : {}),
+      currency: context.currency,
+      ...(context.preferences.length > 0
+        ? { preferences: context.preferences }
         : {}),
-      ...(updatedContext.districtId > 0
-        ? { district_id: updatedContext.districtId }
+      ...(!locationClearedByUser && effectiveGovernorateId > 0
+        ? { governorate_id: effectiveGovernorateId }
+        : {}),
+      ...(!locationClearedByUser && effectiveDistrictId > 0
+        ? { district_id: effectiveDistrictId }
+        : {}),
+      ...(!locationClearedByUser && selectedGovName
+        ? { governorate_name: selectedGovName }
+        : {}),
+      ...(!locationClearedByUser && selectedDistName
+        ? { district_name: selectedDistName }
         : {}),
     };
 
-    await requestCoordinatorPlan(payload);
+    const payload: CoordinatorChatPayload = {
+      message: trimmed,
+      history: historySnapshot,
+      context: contextPayload,
+      currency: context.currency,
+      ...(locationClearedByUser
+        ? { clear_location: true }
+        : {
+            ...(effectiveGovernorateId > 0
+              ? { governorate_id: effectiveGovernorateId }
+              : {}),
+            ...(effectiveDistrictId > 0
+              ? { district_id: effectiveDistrictId }
+              : {}),
+          }),
+    };
+
+    await executeChatRequest(payload);
   }
+
+  // عند القدوم من بطاقات الرئيسية (/coordinator?occasion=... أو q=...) أرسل الطلب الأول تلقائيًا إلى /chat
+  useEffect(() => {
+    const initialPrompt = buildInitialPromptText(initialOccasion, initialMessage);
+    if (!initialPrompt || initialAutoSentRef.current) {
+      return;
+    }
+    initialAutoSentRef.current = true;
+    void handleSendMessage(initialPrompt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function handleComposerSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -812,11 +645,13 @@ export function CoordinatorPage() {
     setLocationClearedByUser(false);
     setContext({
       occasion: '',
-      messageParts: [],
       budget: '',
       currency: 'YER',
+      preferences: [],
       governorateId: 0,
       districtId: 0,
+      governorateName: '',
+      districtName: '',
     });
     setMessages([]);
   }
@@ -917,9 +752,11 @@ export function CoordinatorPage() {
     ? formatCurrencyArabic(activeSwapPlan.currency)
     : formatCurrencyArabic(context.currency);
 
-  const locationSummary = selectedDistName
-    ? `${selectedGovName} - ${selectedDistName}`
-    : selectedGovName;
+  const locationSummary = locationClearedByUser
+    ? ''
+    : selectedDistName
+      ? `${selectedGovName} - ${selectedDistName}`
+      : selectedGovName;
 
   return (
     <div className="nataj-coord-page-shell">
@@ -956,7 +793,7 @@ export function CoordinatorPage() {
                   key={chip.label}
                   type="button"
                   className="nataj-coord-beige-chip"
-                  disabled={planMutation.isPending}
+                  disabled={chatMutation.isPending}
                   onClick={() => void handleSendMessage(chip.prompt)}
                 >
                   <span className="nataj-chip-icon" aria-hidden="true">
@@ -987,7 +824,7 @@ export function CoordinatorPage() {
             <div className="nataj-chat-row is-assistant">
               <article className="nataj-chat-bubble is-assistant">
                 <p className="nataj-chat-text">
-                  أهلًا بك! يمكنك البدء بكتابة طلبك مباشرة بالأسفل مثل:{' '}
+                  أهلًا بك! يمكنك الدردشة معي بحرية أو كتابة طلبك مباشرة مثل:{' '}
                   <strong>
                     «أريد تنسيق خطوبة بـ 50000 ريال يمني في إب الظهار»
                   </strong>{' '}
@@ -1071,8 +908,8 @@ export function CoordinatorPage() {
                       <button
                         type="button"
                         className="btn-secondary nataj-chat-retry-btn"
-                        disabled={planMutation.isPending}
-                        onClick={() => void requestCoordinatorPlan(msg.retryPayload)}
+                        disabled={chatMutation.isPending}
+                        onClick={() => void executeChatRequest(msg.retryPayload)}
                       >
                         إعادة المحاولة
                       </button>
@@ -1087,7 +924,7 @@ export function CoordinatorPage() {
             }
 
             // assistant_plan
-            const { plan } = msg;
+            const { plan, reply } = msg;
             const shortCur = formatShortCurrency(plan.currency);
             const totalSavingsNum = Number(plan.total_savings) || 0;
 
@@ -1098,8 +935,8 @@ export function CoordinatorPage() {
               >
                 <article className="nataj-chat-bubble is-assistant is-plan">
                   <div className="nataj-plan-header">
-                    <h2>تم تجهيز باقة رائعة لك!</h2>
-                    {plan.summary ? (
+                    <h2>{reply || 'تم تجهيز باقة رائعة لك!'}</h2>
+                    {plan.summary && plan.summary !== reply ? (
                       <p className="nataj-plan-summary-copy">{plan.summary}</p>
                     ) : null}
                   </div>
@@ -1178,7 +1015,9 @@ export function CoordinatorPage() {
                             <div className="nataj-coord-item-media">
                               <Link
                                 to={`/products/${item.product.id}`}
-                                state={{ backTo: `${location.pathname}${location.search}` }}
+                                state={{
+                                  backTo: `${location.pathname}${location.search}`,
+                                }}
                               >
                                 <img src={imgUrl} alt={item.product.name} />
                               </Link>
@@ -1208,7 +1047,9 @@ export function CoordinatorPage() {
                               <h3 className="nataj-coord-item-title">
                                 <Link
                                   to={`/products/${item.product.id}`}
-                                  state={{ backTo: `${location.pathname}${location.search}` }}
+                                  state={{
+                                    backTo: `${location.pathname}${location.search}`,
+                                  }}
                                 >
                                   {item.product.name}
                                 </Link>
@@ -1238,7 +1079,9 @@ export function CoordinatorPage() {
                               <div className="nataj-coord-item-meta">
                                 <Link
                                   to={storeLink}
-                                  state={{ backTo: `${location.pathname}${location.search}` }}
+                                  state={{
+                                    backTo: `${location.pathname}${location.search}`,
+                                  }}
                                   className="nataj-coord-store-link"
                                 >
                                   <StoreIcon size={13} />
@@ -1279,7 +1122,9 @@ export function CoordinatorPage() {
                                 </button>
                                 <Link
                                   to={`/products/${item.product.id}`}
-                                  state={{ backTo: `${location.pathname}${location.search}` }}
+                                  state={{
+                                    backTo: `${location.pathname}${location.search}`,
+                                  }}
                                   className="nataj-coord-card-btn"
                                 >
                                   <span aria-hidden="true">👁</span>
@@ -1355,13 +1200,15 @@ export function CoordinatorPage() {
               <LocationFields
                 governorateId={effectiveGovernorateId}
                 districtId={effectiveDistrictId}
-                disabled={planMutation.isPending}
+                disabled={chatMutation.isPending}
                 onGovernorateChange={(nextGov) => {
                   setLocationClearedByUser(nextGov === 0);
                   setContext((prev) => ({
                     ...prev,
                     governorateId: nextGov,
                     districtId: 0,
+                    governorateName: '',
+                    districtName: '',
                   }));
                 }}
                 onDistrictChange={(nextDist) => {
@@ -1371,6 +1218,7 @@ export function CoordinatorPage() {
                   setContext((prev) => ({
                     ...prev,
                     districtId: nextDist,
+                    districtName: '',
                   }));
                 }}
               />
@@ -1385,6 +1233,8 @@ export function CoordinatorPage() {
                     ...prev,
                     governorateId: 0,
                     districtId: 0,
+                    governorateName: '',
+                    districtName: '',
                   }));
                   setIsLocationOpen(false);
                 }}
@@ -1410,7 +1260,7 @@ export function CoordinatorPage() {
           <button
             type="submit"
             className="nataj-composer-send-btn"
-            disabled={planMutation.isPending || !inputText.trim()}
+            disabled={chatMutation.isPending || !inputText.trim()}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
@@ -1424,7 +1274,7 @@ export function CoordinatorPage() {
             aria-label="رسالتك إلى المنسّق الذكي"
             placeholder="اكتب رسالتك هنا..."
             value={inputText}
-            disabled={planMutation.isPending}
+            disabled={chatMutation.isPending}
             onChange={(event) => setInputText(event.target.value)}
           />
 
