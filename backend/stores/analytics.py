@@ -14,9 +14,9 @@ from catalog.permissions import get_public_products_queryset_filter
 from coordinator.models import CoordinatorSession
 from interactions.models import ProductLike, ProductReport, StoreFollow
 from orders.models import Order
-from promotions.models import CampaignProduct, Offer
+from promotions.models import CampaignProduct, Offer, SeasonalCampaign
 
-from .models import Store, StoreEmployee
+from .models import Store, StoreEmployee, VerificationDocument
 
 logger = logging.getLogger(__name__)
 
@@ -224,17 +224,30 @@ def compute_store_analytics_metrics(store):
 def compute_platform_analytics_metrics():
     """Compute platform-wide real metrics for the admin dashboard."""
     now = timezone.now()
+    User = get_user_model()
 
     store_stats = Store.objects.aggregate(
         total_stores=Count("id"),
         approved_stores=Count("id", filter=Q(status=Store.Status.APPROVED)),
         pending_stores=Count("id", filter=Q(status=Store.Status.PENDING)),
         rejected_stores=Count("id", filter=Q(status=Store.Status.REJECTED)),
+        suspended_stores=Count("id", filter=Q(status=Store.Status.SUSPENDED)),
+    )
+    verified_stores = (
+        Store.objects.filter(
+            verification_documents__status=VerificationDocument.Status.APPROVED
+        )
+        .distinct()
+        .count()
     )
 
     active_products = Product.objects.filter(
         get_public_products_queryset_filter(),
         availability_status=Product.AvailabilityStatus.ACTIVE,
+    ).count()
+    inactive_products = Product.objects.filter(
+        Q(is_active=False)
+        | Q(availability_status=Product.AvailabilityStatus.ARCHIVED)
     ).count()
 
     active_offers = (
@@ -251,16 +264,43 @@ def compute_platform_analytics_metrics():
         .filter(Q(remaining_quantity__isnull=True) | Q(remaining_quantity__gt=0))
         .count()
     )
+    active_campaigns = SeasonalCampaign.objects.filter(
+        status=SeasonalCampaign.Status.ACTIVE,
+        starts_at__lte=now,
+        ends_at__gte=now,
+    ).count()
 
     total_likes = ProductLike.objects.count()
     total_follows = StoreFollow.objects.count()
-    total_users = get_user_model().objects.count()
+    total_users = User.objects.count()
+    active_users = User.objects.filter(is_active=True).count()
+    owner_users = User.objects.filter(stores__isnull=False).distinct().count()
+    supervisor_users = (
+        User.objects.filter(
+            Q(is_superuser=True) | Q(supervisor_permissions__is_active=True)
+        )
+        .distinct()
+        .count()
+    )
+    customer_users = (
+        User.objects.filter(is_superuser=False, stores__isnull=True)
+        .exclude(supervisor_permissions__is_active=True)
+        .distinct()
+        .count()
+    )
     open_reports = ProductReport.objects.filter(
         status__in=[
             ProductReport.Status.PENDING,
             ProductReport.Status.UNDER_REVIEW,
         ]
     ).count()
+    order_stats = Order.objects.aggregate(
+        total_orders=Count("id"),
+        completed_orders=Count(
+            "id",
+            filter=Q(status=Order.Status.COMPLETED),
+        ),
+    )
     total_coordinator_sessions = CoordinatorSession.objects.count()
 
     stores_by_governorate = [
@@ -364,6 +404,35 @@ def compute_platform_analytics_metrics():
         "total_users": total_users,
         "open_reports": open_reports,
         "total_coordinator_sessions": total_coordinator_sessions,
+        "users_stats": {
+            "total": total_users,
+            "active": active_users,
+            "owners": owner_users,
+            "customers": customer_users,
+            "supervisors": supervisor_users,
+        },
+        "stores_stats": {
+            "total": store_stats["total_stores"],
+            "approved": store_stats["approved_stores"],
+            "pending": store_stats["pending_stores"],
+            "rejected": store_stats["rejected_stores"],
+            "suspended": store_stats["suspended_stores"],
+            "verified": verified_stores,
+        },
+        "products_stats": {
+            "active": active_products,
+            "inactive": inactive_products,
+            "active_offers": active_offers,
+            "active_campaigns": active_campaigns,
+        },
+        "engagement_stats": {
+            "total_follows": total_follows,
+            "total_likes": total_likes,
+            "total_orders": order_stats["total_orders"],
+            "completed_orders": order_stats["completed_orders"],
+            "total_coordinator_sessions": total_coordinator_sessions,
+            "open_reports": open_reports,
+        },
         "stores_by_governorate": stores_by_governorate,
         "products_by_category": products_by_category,
         "top_stores": top_stores,

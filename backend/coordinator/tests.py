@@ -1588,3 +1588,67 @@ class CoordinatorPhase1APITests(APITestCase):
             [self.prod_gift_yer.id],
         )
         self.assertEqual(forwarded_plan_payload["guest_count"], 40)
+
+    @override_settings(AI_INTERNAL_TOKEN="speak-secret-token")
+    @patch("coordinator.gateway.requests.post")
+    def test_speak_endpoint_success_validation_and_upstream_errors(
+        self,
+        mock_post,
+    ):
+        speak_url = reverse("coordinator-speak")
+
+        # Empty text rejected cleanly
+        empty_res = self.client.post(
+            speak_url,
+            {"text": "   "},
+            format="json",
+        )
+        self.assertEqual(empty_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid synthesis returns audio bytes with audio/mpeg and forwards internal token
+        audio_resp = MagicMock()
+        audio_resp.status_code = 200
+        audio_resp.content = b"ID3_FAKE_MP3_STREAM"
+        audio_resp.headers = {"Content-Type": "audio/mpeg; charset=binary"}
+        mock_post.return_value = audio_resp
+
+        ok_res = self.client.post(
+            speak_url,
+            {"text": "أهلاً بكم في المنسّق الذكي"},
+            format="json",
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok_res.content, b"ID3_FAKE_MP3_STREAM")
+        self.assertEqual(ok_res["Content-Type"], "audio/mpeg")
+        self.assertEqual(
+            mock_post.call_args.kwargs["headers"]["X-Internal-Service-Key"],
+            "speak-secret-token",
+        )
+        self.assertEqual(
+            mock_post.call_args.kwargs["json"],
+            {"text": "أهلاً بكم في المنسّق الذكي"},
+        )
+
+        # Outage & timeout return 503 and 504 without leaking secret
+        mock_post.side_effect = requests.ConnectionError("speak down")
+        down_res = self.client.post(
+            speak_url,
+            {"text": "اختبار انقطاع"},
+            format="json",
+        )
+        self.assertEqual(
+            down_res.status_code,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+        self.assertNotIn("speak-secret-token", str(down_res.content))
+
+        mock_post.side_effect = requests.Timeout("speak timeout")
+        timeout_res = self.client.post(
+            speak_url,
+            {"text": "اختبار مهلة"},
+            format="json",
+        )
+        self.assertEqual(
+            timeout_res.status_code,
+            status.HTTP_504_GATEWAY_TIMEOUT,
+        )

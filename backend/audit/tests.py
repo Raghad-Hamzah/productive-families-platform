@@ -6,6 +6,7 @@ from rest_framework.test import APITestCase
 
 from accounts.tokens import issue_tokens_for_user
 from audit.models import AuditLog
+from audit.serializers import AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS
 from locations.models import District, Governorate
 from security.models import SupervisorPermission, TwoFactorAuth
 
@@ -175,7 +176,44 @@ class AdminAuditLogAPITests(APITestCase):
 
         filtered = self.client.get(url, {"action": "approve_store"})
         self.assertEqual(filtered.data["count"], 1)
-        self.assertEqual(filtered.data["results"][0]["id"], self.log1.id)
+        row = filtered.data["results"][0]
+        self.assertEqual(row["id"], self.log1.id)
+        self.assertEqual(row["action_label"], "اعتماد متجر")
+        self.assertEqual(row["target_label"], "متجر")
+
+        required_actions = {
+            "create_category",
+            "update_category",
+            "moderate_product",
+            "archive_product",
+            "delete_product_comment",
+            "review_product_report",
+            "create_seasonal_campaign",
+            "update_seasonal_campaign",
+            "enable_2fa",
+            "create_2fa_challenge",
+            "verify_2fa_success",
+            "verify_2fa_failed",
+            "setup_admin_password",
+            "verify_admin_password_success",
+            "verify_admin_password_failed",
+            "change_admin_password",
+            "change_admin_password_failed",
+            "request_admin_password_reset",
+            "reset_admin_password",
+            "reset_admin_password_failed",
+            "enable_supervisor_permission",
+            "disable_supervisor_permission",
+            "approve_store",
+            "reject_store",
+            "suspend_store",
+            "approve_verification_document",
+            "reject_verification_document",
+        }
+        for action_code in required_actions:
+            self.assertIn(action_code, AUDIT_ACTION_LABELS)
+            self.assertTrue(bool(AUDIT_ACTION_LABELS[action_code].strip()))
+        self.assertIn("Store", AUDIT_TARGET_LABELS)
 
         # السجل للقراءة فقط
         self.assertEqual(
