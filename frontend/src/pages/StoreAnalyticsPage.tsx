@@ -94,6 +94,7 @@ export function StoreAnalyticsPage() {
 
             <AiRecommendationsList
               title="توصيات الذكاء الاصطناعي لمتجرك"
+              summary={data.insights_summary}
               recommendations={data.recommendations}
             />
           </>

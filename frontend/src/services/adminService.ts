@@ -460,8 +460,9 @@ export async function listAdminUsers(
   const response = await apiClient<unknown>(path);
   return unwrapList<unknown>(response).map((entry) => {
     const raw = unwrapObject(entry);
-    const perms = Array.isArray(raw.admin_permissions)
-      ? raw.admin_permissions.filter((p): p is AdminPermissionCode =>
+    const rawPerms = raw.active_permissions ?? raw.admin_permissions;
+    const perms = Array.isArray(rawPerms)
+      ? rawPerms.filter((p): p is AdminPermissionCode =>
           (VALID_ADMIN_PERMISSIONS as readonly string[]).includes(String(p)),
         )
       : [];

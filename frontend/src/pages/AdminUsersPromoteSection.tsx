@@ -80,10 +80,20 @@ export function AdminUsersPromoteSection({
       setPromoteError('يرجى اختيار صلاحية واحدة على الأقل.');
       return;
     }
+
+    const existingSet = new Set(promoteTarget.admin_permissions ?? []);
+    const newPermissions = selectedPermissions.filter(
+      (code) => !existingSet.has(code),
+    );
+    if (newPermissions.length === 0) {
+      setPromoteError('جميع الصلاحيات المحددة ممنوحة لهذا المستخدم مسبقًا.');
+      return;
+    }
+
     setPromoteError(null);
     grantMutation.mutate({
       email: promoteTarget.email,
-      permissions: selectedPermissions,
+      permissions: newPermissions,
     });
   }
 
@@ -184,7 +194,10 @@ export function AdminUsersPromoteSection({
                         style={{ padding: '0.38rem 0.85rem', fontSize: '0.84rem' }}
                         onClick={() => {
                           setPromoteTarget(item);
-                          setSelectedPermissions(['manage_stores']);
+                          const existing = item.admin_permissions ?? [];
+                          setSelectedPermissions(
+                            existing.length > 0 ? existing : ['manage_stores'],
+                          );
                           setPromoteError(null);
                         }}
                       >
@@ -246,32 +259,42 @@ export function AdminUsersPromoteSection({
                   marginBottom: '1rem',
                 }}
               >
-                {ADMIN_PERMISSION_VALUES.map((code) => (
-                  <label
-                    key={code}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.45rem',
-                      padding: '0.45rem 0.65rem',
-                      borderRadius: '10px',
-                      border: '1px solid #dfd8ca',
-                      backgroundColor: selectedPermissions.includes(code)
-                        ? '#eef5e9'
-                        : '#faf8f3',
-                      cursor: 'pointer',
-                      fontSize: '0.86rem',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedPermissions.includes(code)}
-                      onChange={() => handleTogglePermission(code)}
-                    />
-                    <span>{permissionLabels[code] ?? code}</span>
-                  </label>
-                ))}
+                {ADMIN_PERMISSION_VALUES.map((code) => {
+                  const alreadyGranted = Boolean(
+                    promoteTarget.admin_permissions?.includes(code),
+                  );
+                  const isChecked =
+                    alreadyGranted || selectedPermissions.includes(code);
+                  return (
+                    <label
+                      key={code}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        padding: '0.45rem 0.65rem',
+                        borderRadius: '10px',
+                        border: '1px solid #dfd8ca',
+                        backgroundColor: isChecked ? '#eef5e9' : '#faf8f3',
+                        cursor: alreadyGranted ? 'default' : 'pointer',
+                        fontSize: '0.86rem',
+                        fontWeight: 600,
+                        opacity: alreadyGranted ? 0.85 : 1,
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        disabled={alreadyGranted}
+                        onChange={() => handleTogglePermission(code)}
+                      />
+                      <span>
+                        {permissionLabels[code] ?? code}
+                        {alreadyGranted ? ' (ممنوحة)' : ''}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
 
               {promoteError ? (

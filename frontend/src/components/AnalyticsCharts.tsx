@@ -191,15 +191,22 @@ const PRIORITY_META: Record<
 
 export function AiRecommendationsList({
   title = 'التوصيات الذكية بالذكاء الاصطناعي',
+  summary,
   recommendations,
 }: {
   title?: string;
+  summary?: string;
   recommendations: AnalyticsRecommendation[];
 }) {
   return (
     <section className="nataj-ai-recs-section" aria-label={title}>
       <div className="nataj-ai-recs-head">
         <h2>✨ {title}</h2>
+        {summary ? (
+          <p style={{ margin: '0.35rem 0 0', color: '#4b5046', fontSize: '0.92rem', lineHeight: 1.6 }}>
+            {summary}
+          </p>
+        ) : null}
       </div>
 
       {recommendations.length === 0 ? (
@@ -222,6 +229,11 @@ export function AiRecommendationsList({
                   </span>
                 </div>
                 {rec.description ? <p>{rec.description}</p> : null}
+                {rec.reason ? (
+                  <p style={{ fontSize: '0.82rem', color: '#5f665b' }}>
+                    <strong>السبب:</strong> {rec.reason}
+                  </p>
+                ) : null}
               </article>
             );
           })}

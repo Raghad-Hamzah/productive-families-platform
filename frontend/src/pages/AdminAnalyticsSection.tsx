@@ -82,6 +82,7 @@ export function AdminAnalyticsSection() {
 
       <AiRecommendationsList
         title="توصيات المنصة الذكية للإدارة"
+        summary={data.insights_summary}
         recommendations={data.recommendations}
       />
     </div>

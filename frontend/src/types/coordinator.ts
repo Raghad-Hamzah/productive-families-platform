@@ -111,6 +111,7 @@ export type CoordinatorChatContext = {
 };
 
 export type CoordinatorBudgetOption = {
+  tier?: 'economic' | 'balanced' | 'complete';
   label: string;
   budget: string;
   currency?: Currency;

@@ -4,6 +4,7 @@ export type AnalyticsRecommendation = {
   id?: string | number;
   title: string;
   description: string;
+  reason?: string;
   priority: 'high' | 'medium' | 'low';
   category?: string;
 };
@@ -25,6 +26,7 @@ export type StoreAnalyticsData = {
   completed_orders: number;
   top_products: AnalyticsBarDatum[];
   category_distribution: AnalyticsBarDatum[];
+  insights_summary?: string;
   recommendations: AnalyticsRecommendation[];
   generated_at?: string;
 };
@@ -39,6 +41,7 @@ export type AdminAnalyticsData = {
   stores_by_governorate: AnalyticsBarDatum[];
   products_by_category: AnalyticsBarDatum[];
   top_stores: AnalyticsBarDatum[];
+  insights_summary?: string;
   recommendations: AnalyticsRecommendation[];
   generated_at?: string;
 };
@@ -70,15 +73,24 @@ function normalizeRecommendations(raw: unknown): AnalyticsRecommendation[] {
         priorityRaw === 'high' || priorityRaw === 'low'
           ? priorityRaw
           : 'medium';
-      const title = String(rec.title ?? rec.heading ?? 'توصية لتحسين الأداء');
+      const title = String(rec.title ?? rec.heading ?? 'توصية ذكية');
       const description = String(
-        rec.description ?? rec.message ?? rec.detail ?? '',
+        rec.description ??
+          rec.recommendation ??
+          rec.message ??
+          rec.detail ??
+          '',
       );
+      const reason =
+        typeof rec.reason === 'string' && rec.reason.trim()
+          ? rec.reason.trim()
+          : undefined;
       if (!title && !description) return null;
       return {
         id: (rec.id as string | number | undefined) ?? idx,
         title,
         description,
+        reason,
         priority,
         category: typeof rec.category === 'string' ? rec.category : undefined,
       };
@@ -126,6 +138,11 @@ function normalizeStoreAnalytics(
   const metrics = (
     typeof raw.metrics === 'object' && raw.metrics !== null ? raw.metrics : raw
   ) as AnyRecord;
+  const insights = (
+    typeof raw.insights === 'object' && raw.insights !== null
+      ? raw.insights
+      : null
+  ) as AnyRecord | null;
 
   const topProductsRaw =
     raw.top_products ??
@@ -148,7 +165,13 @@ function normalizeStoreAnalytics(
       metrics.followers_count ?? raw.followers_count,
       0,
     ),
-    likes_count: toNumber(metrics.likes_count ?? raw.likes_count, 0),
+    likes_count: toNumber(
+      metrics.total_likes ??
+        metrics.likes_count ??
+        raw.total_likes ??
+        raw.likes_count,
+      0,
+    ),
     active_offers: toNumber(metrics.active_offers, 0),
     participating_campaigns: toNumber(metrics.participating_campaigns, 0),
     total_orders: toNumber(metrics.total_orders, 0),
@@ -163,8 +186,15 @@ function normalizeStoreAnalytics(
       ['category_name', 'name', 'label'],
       ['products_count', 'count', 'value'],
     ),
+    insights_summary:
+      typeof insights?.summary === 'string' && insights.summary.trim()
+        ? insights.summary.trim()
+        : undefined,
     recommendations: normalizeRecommendations(
-      raw.recommendations ?? raw.ai_recommendations ?? metrics.recommendations,
+      insights?.recommendations ??
+        raw.recommendations ??
+        raw.ai_recommendations ??
+        metrics.recommendations,
     ),
     generated_at:
       typeof raw.generated_at === 'string'
@@ -204,6 +234,11 @@ export async function getAdminAnalytics(): Promise<AdminAnalyticsData> {
         ? raw.metrics
         : raw
   ) as AnyRecord;
+  const insights = (
+    typeof raw.insights === 'object' && raw.insights !== null
+      ? raw.insights
+      : null
+  ) as AnyRecord | null;
 
   return {
     total_users: toNumber(summary.total_users ?? summary.users_count, 0),
@@ -235,8 +270,15 @@ export async function getAdminAnalytics(): Promise<AdminAnalyticsData> {
       ['store_name', 'name', 'label'],
       ['score', 'interactions_count', 'followers_count', 'likes_count', 'value', 'count'],
     ),
+    insights_summary:
+      typeof insights?.summary === 'string' && insights.summary.trim()
+        ? insights.summary.trim()
+        : undefined,
     recommendations: normalizeRecommendations(
-      raw.recommendations ?? raw.ai_recommendations ?? summary.recommendations,
+      insights?.recommendations ??
+        raw.recommendations ??
+        raw.ai_recommendations ??
+        summary.recommendations,
     ),
     generated_at:
       typeof raw.generated_at === 'string' ? raw.generated_at : undefined,
