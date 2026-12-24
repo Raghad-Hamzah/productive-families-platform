@@ -4,7 +4,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
   BadgeIcon,
-  CloseIcon,
   DocumentIcon,
   MapIcon,
   PaymentsIcon,
@@ -20,6 +19,7 @@ import {
 import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { LocationFields } from '../components/LocationFields';
+import { MapLocationPicker } from '../components/MapLocationPicker';
 import { storePaymentAccountSchema } from '../schemas/storeManagementSchemas';
 import { storeFormSchema } from '../schemas/storeSchemas';
 import {
@@ -53,7 +53,6 @@ export function CreateStorePage() {
   const [showOnMap, setShowOnMap] = useState(false);
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
-  const [geoStatus, setGeoStatus] = useState<string | null>(null);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -84,25 +83,6 @@ export function CreateStorePage() {
   ) {
     const file = event.target.files?.[0] ?? null;
     setter(file);
-  }
-
-  function handleLocateMe() {
-    setGeoStatus(null);
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoStatus('المتصفح لا يدعم تحديد الموقع الجغرافي حاليًا؛ يمكنك إدخال الإحداثيات يدويًا.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLatitude(position.coords.latitude.toFixed(6));
-        setLongitude(position.coords.longitude.toFixed(6));
-        setShowOnMap(true);
-        setGeoStatus('تم تحديد موقعك الحالي بنجاح.');
-      },
-      () => {
-        setGeoStatus('تعذر الحصول على الموقع تلقائيًا، يمكنك إدخال الإحداثيات يدويًا.');
-      },
-    );
   }
 
   function handleAddPendingAccount() {
@@ -403,7 +383,6 @@ export function CreateStorePage() {
                     title="تحديد الموقع على الخريطة"
                     disabled={createMutation.isPending}
                     onClick={() => {
-                      setGeoStatus(null);
                       setMapModalOpen(true);
                     }}
                   >
@@ -611,137 +590,17 @@ export function CreateStorePage() {
         </form>
       </div>
 
-      {mapModalOpen ? (
-        <div
-          className="nataj-modal-overlay"
-          role="presentation"
-          onClick={() => setMapModalOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="store-map-picker-heading"
-            className="nataj-inline-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="nataj-inline-modal-header">
-              <h2 id="store-map-picker-heading">تحديد موقع المتجر على الخريطة</h2>
-              <button
-                type="button"
-                className="nataj-inline-modal-close"
-                aria-label="إغلاق"
-                onClick={() => setMapModalOpen(false)}
-              >
-                <CloseIcon size={18} />
-              </button>
-            </div>
-
-            <p style={{ margin: '0 0 0.85rem', color: '#444840', lineHeight: 1.6 }}>
-              يمكنك السماح للمتصفح بتحديد موقعك تلقائيًا، أو فتح الخريطة لتحديد موقع المتجر يدويًا وإدخال الإحداثيات.
-            </p>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.9rem' }}>
-              <button
-                type="button"
-                className="nataj-olive-pill"
-                onClick={handleLocateMe}
-              >
-                <PinIcon size={17} />
-                <span>فتح الموقع للتحديد التلقائي</span>
-              </button>
-
-              <a
-                href={
-                  latitude && longitude
-                    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(latitude)},${encodeURIComponent(longitude)}`
-                    : 'https://www.google.com/maps/@15.369445,44.191006,12z'
-                }
-                target="_blank"
-                rel="noreferrer"
-                className="nataj-sage-pill"
-              >
-                <MapIcon size={17} />
-                <span>فتح خرائط Google للتحديد اليدوي</span>
-              </a>
-            </div>
-
-            {geoStatus ? (
-              <div className="form-banner-info" role="status" style={{ marginBottom: '0.8rem' }}>
-                {geoStatus}
-              </div>
-            ) : null}
-
-            <div className="nataj-location-grid" style={{ marginBottom: '0.85rem' }}>
-              <div className="nataj-field-block">
-                <label htmlFor="store_lat" className="nataj-field-label">
-                  <span>خط العرض (Latitude)</span>
-                </label>
-                <input
-                  id="store_lat"
-                  type="text"
-                  dir="ltr"
-                  className="nataj-input-pill-box"
-                  placeholder="15.369445"
-                  value={latitude}
-                  onChange={(event) => {
-                    setLatitude(event.target.value);
-                    if (event.target.value.trim()) setShowOnMap(true);
-                  }}
-                />
-              </div>
-              <div className="nataj-field-block">
-                <label htmlFor="store_lon" className="nataj-field-label">
-                  <span>خط الطول (Longitude)</span>
-                </label>
-                <input
-                  id="store_lon"
-                  type="text"
-                  dir="ltr"
-                  className="nataj-input-pill-box"
-                  placeholder="44.191006"
-                  value={longitude}
-                  onChange={(event) => {
-                    setLongitude(event.target.value);
-                    if (event.target.value.trim()) setShowOnMap(true);
-                  }}
-                />
-              </div>
-            </div>
-
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, cursor: 'pointer', marginBottom: '1rem' }}>
-              <input
-                type="checkbox"
-                checked={showOnMap}
-                onChange={(event) => setShowOnMap(event.target.checked)}
-              />
-              <span>إظهار موقع المتجر على الخريطة في صفحته</span>
-            </label>
-
-            <div className="nataj-modal-actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => setMapModalOpen(false)}
-              >
-                حفظ الموقع
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => {
-                  setShowOnMap(false);
-                  setLatitude('');
-                  setLongitude('');
-                  setGeoStatus(null);
-                  setMapModalOpen(false);
-                }}
-              >
-                إلغاء التحديد
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <MapLocationPicker
+        open={mapModalOpen}
+        latitude={latitude}
+        longitude={longitude}
+        onClose={() => setMapModalOpen(false)}
+        onConfirm={({ latitude: nextLat, longitude: nextLng }) => {
+          setLatitude(nextLat);
+          setLongitude(nextLng);
+          setShowOnMap(true);
+        }}
+      />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type {
   CoordinatorSessionSummary,
   CoordinatorSwapPayload,
   CoordinatorSwapResponse,
+  CoordinatorTranscribeResponse,
 } from '../types/coordinator';
 
 const COORDINATOR_UNAVAILABLE_MESSAGE =
@@ -33,10 +34,82 @@ export async function chatCoordinator(
   payload: CoordinatorChatPayload,
 ): Promise<CoordinatorChatResponse> {
   try {
+    if (payload.inspiration_image) {
+      const formData = new FormData();
+      formData.append('message', payload.message);
+      formData.append('image', payload.inspiration_image);
+      formData.append('inspiration_image', payload.inspiration_image);
+      if (payload.session_id !== undefined && payload.session_id !== null) {
+        formData.append('session_id', String(payload.session_id));
+      }
+      if (payload.history && payload.history.length > 0) {
+        formData.append('history', JSON.stringify(payload.history));
+      }
+      if (payload.context) {
+        formData.append('context', JSON.stringify(payload.context));
+      }
+      if (payload.currency) {
+        formData.append('currency', payload.currency);
+      }
+      if (payload.clear_location) {
+        formData.append('clear_location', 'true');
+      }
+      if (payload.governorate_id) {
+        formData.append('governorate_id', String(payload.governorate_id));
+      }
+      if (payload.district_id) {
+        formData.append('district_id', String(payload.district_id));
+      }
+      if (payload.locked_product_ids && payload.locked_product_ids.length > 0) {
+        formData.append(
+          'locked_product_ids',
+          JSON.stringify(payload.locked_product_ids),
+        );
+      }
+      if (
+        payload.excluded_product_ids &&
+        payload.excluded_product_ids.length > 0
+      ) {
+        formData.append(
+          'excluded_product_ids',
+          JSON.stringify(payload.excluded_product_ids),
+        );
+      }
+      return await apiClient<CoordinatorChatResponse>(
+        '/api/v1/coordinator/chat',
+        {
+          method: 'POST',
+          body: formData,
+        },
+      );
+    }
+
+    const jsonPayload = { ...payload };
+    delete jsonPayload.inspiration_image;
+
     return await apiClient<CoordinatorChatResponse>('/api/v1/coordinator/chat', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(jsonPayload),
     });
+  } catch (error) {
+    normalizeCoordinatorError(error);
+  }
+}
+
+export async function transcribeCoordinatorAudio(
+  audioBlob: Blob,
+  filename = 'voice-note.webm',
+): Promise<CoordinatorTranscribeResponse> {
+  try {
+    const formData = new FormData();
+    formData.append('audio', audioBlob, filename);
+    return await apiClient<CoordinatorTranscribeResponse>(
+      '/api/v1/coordinator/transcribe',
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
   } catch (error) {
     normalizeCoordinatorError(error);
   }

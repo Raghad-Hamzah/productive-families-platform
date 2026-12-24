@@ -198,13 +198,7 @@ export function StoreDashboardPage() {
       id: 'analytics',
       label: 'نشاطات المتجر',
       icon: <BarChartIcon size={24} />,
-      onSelect: () =>
-        setInfoDialog({
-          title: 'نشاطات المتجر',
-          icon: <BarChartIcon size={22} />,
-          description:
-            'شاشة التقارير وإحصائيات المبيعات غير متاحة في هذا الإصدار وستتوفر قريبًا.',
-        }),
+      onSelect: () => navigate(`/store/${store.id}/analytics`),
     },
     {
       id: 'disable',

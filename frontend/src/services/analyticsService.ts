@@ -1,0 +1,244 @@
+import { ApiClientError, apiClient } from '../api/apiClient';
+
+export type AnalyticsRecommendation = {
+  id?: string | number;
+  title: string;
+  description: string;
+  priority: 'high' | 'medium' | 'low';
+  category?: string;
+};
+
+export type AnalyticsBarDatum = {
+  label: string;
+  value: number;
+  sublabel?: string;
+};
+
+export type StoreAnalyticsData = {
+  store_id: number;
+  active_products: number;
+  followers_count: number;
+  likes_count: number;
+  active_offers: number;
+  participating_campaigns: number;
+  total_orders: number;
+  completed_orders: number;
+  top_products: AnalyticsBarDatum[];
+  category_distribution: AnalyticsBarDatum[];
+  recommendations: AnalyticsRecommendation[];
+  generated_at?: string;
+};
+
+export type AdminAnalyticsData = {
+  total_users: number;
+  total_stores: number;
+  approved_stores: number;
+  total_products: number;
+  active_offers: number;
+  open_reports: number;
+  stores_by_governorate: AnalyticsBarDatum[];
+  products_by_category: AnalyticsBarDatum[];
+  top_stores: AnalyticsBarDatum[];
+  recommendations: AnalyticsRecommendation[];
+  generated_at?: string;
+};
+
+type AnyRecord = Record<string, unknown>;
+
+function toNumber(value: unknown, fallback = 0): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function normalizeRecommendations(raw: unknown): AnalyticsRecommendation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item, idx): AnalyticsRecommendation | null => {
+      if (typeof item === 'string' && item.trim()) {
+        return {
+          id: idx,
+          title: 'توصية ذكية',
+          description: item.trim(),
+          priority: 'medium',
+        };
+      }
+      if (typeof item !== 'object' || item === null) return null;
+      const rec = item as AnyRecord;
+      const priorityRaw = String(rec.priority ?? 'medium').toLowerCase();
+      const priority: 'high' | 'medium' | 'low' =
+        priorityRaw === 'high' || priorityRaw === 'low'
+          ? priorityRaw
+          : 'medium';
+      const title = String(rec.title ?? rec.heading ?? 'توصية لتحسين الأداء');
+      const description = String(
+        rec.description ?? rec.message ?? rec.detail ?? '',
+      );
+      if (!title && !description) return null;
+      return {
+        id: (rec.id as string | number | undefined) ?? idx,
+        title,
+        description,
+        priority,
+        category: typeof rec.category === 'string' ? rec.category : undefined,
+      };
+    })
+    .filter((x): x is AnalyticsRecommendation => x !== null);
+}
+
+function normalizeBarList(
+  raw: unknown,
+  labelKeys: string[],
+  valueKeys: string[],
+): AnalyticsBarDatum[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((entry): AnalyticsBarDatum | null => {
+      if (typeof entry !== 'object' || entry === null) return null;
+      const rec = entry as AnyRecord;
+      let label = '';
+      for (const k of labelKeys) {
+        if (typeof rec[k] === 'string' && rec[k].trim()) {
+          label = rec[k].trim();
+          break;
+        }
+      }
+      let value = 0;
+      for (const k of valueKeys) {
+        if (rec[k] !== undefined && rec[k] !== null) {
+          value = toNumber(rec[k], 0);
+          break;
+        }
+      }
+      if (!label) return null;
+      return { label, value };
+    })
+    .filter((x): x is AnalyticsBarDatum => x !== null);
+}
+
+function normalizeStoreAnalytics(
+  storeId: number,
+  rawInput: unknown,
+): StoreAnalyticsData {
+  const raw = (
+    typeof rawInput === 'object' && rawInput !== null ? rawInput : {}
+  ) as AnyRecord;
+  const metrics = (
+    typeof raw.metrics === 'object' && raw.metrics !== null ? raw.metrics : raw
+  ) as AnyRecord;
+
+  const topProductsRaw =
+    raw.top_products ??
+    metrics.top_products ??
+    raw.most_liked_products ??
+    metrics.most_liked_products ??
+    [];
+
+  const categoryRaw =
+    raw.category_distribution ??
+    metrics.category_distribution ??
+    raw.products_by_category ??
+    metrics.products_by_category ??
+    [];
+
+  return {
+    store_id: toNumber(metrics.store_id ?? raw.store_id, storeId),
+    active_products: toNumber(metrics.active_products, 0),
+    followers_count: toNumber(
+      metrics.followers_count ?? raw.followers_count,
+      0,
+    ),
+    likes_count: toNumber(metrics.likes_count ?? raw.likes_count, 0),
+    active_offers: toNumber(metrics.active_offers, 0),
+    participating_campaigns: toNumber(metrics.participating_campaigns, 0),
+    total_orders: toNumber(metrics.total_orders, 0),
+    completed_orders: toNumber(metrics.completed_orders, 0),
+    top_products: normalizeBarList(
+      topProductsRaw,
+      ['product_name', 'name', 'label'],
+      ['likes_count', 'interactions_count', 'orders_count', 'total_quantity', 'value', 'count'],
+    ),
+    category_distribution: normalizeBarList(
+      categoryRaw,
+      ['category_name', 'name', 'label'],
+      ['products_count', 'count', 'value'],
+    ),
+    recommendations: normalizeRecommendations(
+      raw.recommendations ?? raw.ai_recommendations ?? metrics.recommendations,
+    ),
+    generated_at:
+      typeof raw.generated_at === 'string'
+        ? raw.generated_at
+        : typeof metrics.generated_at === 'string'
+          ? metrics.generated_at
+          : undefined,
+  };
+}
+
+export async function getStoreAnalytics(
+  storeId: number,
+): Promise<StoreAnalyticsData> {
+  try {
+    const res = await apiClient<unknown>(`/api/v1/stores/${storeId}/analytics`);
+    return normalizeStoreAnalytics(storeId, res);
+  } catch (err) {
+    if (err instanceof ApiClientError && err.status === 404) {
+      const fallback = await apiClient<unknown>(
+        `/api/v1/stores/${storeId}/analytics/metrics`,
+      );
+      return normalizeStoreAnalytics(storeId, fallback);
+    }
+    throw err;
+  }
+}
+
+export async function getAdminAnalytics(): Promise<AdminAnalyticsData> {
+  const rawInput = await apiClient<unknown>('/api/v1/admin/analytics');
+  const raw = (
+    typeof rawInput === 'object' && rawInput !== null ? rawInput : {}
+  ) as AnyRecord;
+  const summary = (
+    typeof raw.summary === 'object' && raw.summary !== null
+      ? raw.summary
+      : typeof raw.metrics === 'object' && raw.metrics !== null
+        ? raw.metrics
+        : raw
+  ) as AnyRecord;
+
+  return {
+    total_users: toNumber(summary.total_users ?? summary.users_count, 0),
+    total_stores: toNumber(summary.total_stores ?? summary.stores_count, 0),
+    approved_stores: toNumber(summary.approved_stores, 0),
+    total_products: toNumber(
+      summary.total_products ?? summary.active_products ?? summary.products_count,
+      0,
+    ),
+    active_offers: toNumber(summary.active_offers ?? summary.offers_count, 0),
+    open_reports: toNumber(
+      summary.open_reports ?? summary.pending_reports ?? summary.reports_count,
+      0,
+    ),
+    stores_by_governorate: normalizeBarList(
+      raw.stores_by_governorate ?? summary.stores_by_governorate,
+      ['governorate_name', 'name', 'label'],
+      ['stores_count', 'count', 'value'],
+    ),
+    products_by_category: normalizeBarList(
+      raw.products_by_category ?? summary.products_by_category,
+      ['category_name', 'name', 'label'],
+      ['products_count', 'count', 'value'],
+    ),
+    top_stores: normalizeBarList(
+      raw.top_stores ??
+        raw.most_interactive_stores ??
+        summary.top_stores,
+      ['store_name', 'name', 'label'],
+      ['score', 'interactions_count', 'followers_count', 'likes_count', 'value', 'count'],
+    ),
+    recommendations: normalizeRecommendations(
+      raw.recommendations ?? raw.ai_recommendations ?? summary.recommendations,
+    ),
+    generated_at:
+      typeof raw.generated_at === 'string' ? raw.generated_at : undefined,
+  };
+}

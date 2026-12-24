@@ -153,6 +153,11 @@ export function StoresListPage() {
               />
             </form>
 
+            <Link to="/stores/map" className="nataj-olive-pill">
+              <span aria-hidden="true">🗺️</span>
+              <span>عرض على الخريطة</span>
+            </Link>
+
             {isAuthenticated ? (
               <Link to="/stores/new" className="nataj-sage-pill">
                 <StoreIcon size={18} />

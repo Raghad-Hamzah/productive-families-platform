@@ -1,0 +1,305 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import { CloseIcon, SearchIcon, ShieldCheckIcon } from '../components/AppIcons';
+import { EmptyState } from '../components/EmptyState';
+import { ErrorState } from '../components/ErrorState';
+import { LoadingState } from '../components/LoadingState';
+import { ADMIN_PERMISSION_VALUES } from '../schemas/adminSchemas';
+import {
+  grantSupervisorPermission,
+  listAdminUsers,
+  type AdminUserListItem,
+} from '../services/adminService';
+import type { AdminPermissionCode } from '../types/auth';
+import { extractSubmissionError } from '../utils/formErrors';
+
+export function AdminUsersPromoteSection({
+  permissionLabels,
+  onPromoted,
+}: {
+  permissionLabels: Record<AdminPermissionCode, string>;
+  onPromoted: (message: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [searchInput, setSearchInput] = useState('');
+  const [promoteTarget, setPromoteTarget] = useState<AdminUserListItem | null>(
+    null,
+  );
+  const [selectedPermissions, setSelectedPermissions] = useState<
+    AdminPermissionCode[]
+  >(['manage_stores']);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
+
+  const usersQuery = useQuery({
+    queryKey: ['admin', 'users', searchInput.trim()],
+    queryFn: () => listAdminUsers(searchInput.trim() || undefined),
+    retry: false,
+  });
+
+  const grantMutation = useMutation({
+    mutationFn: async (vars: {
+      email: string;
+      permissions: AdminPermissionCode[];
+    }) => {
+      for (const code of vars.permissions) {
+        await grantSupervisorPermission({
+          email: vars.email,
+          permission_code: code,
+        });
+      }
+    },
+    onSuccess: async (_res, vars) => {
+      await queryClient.invalidateQueries({
+        queryKey: ['admin', 'supervisor-permissions'],
+      });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      onPromoted(
+        `تمت ترقية ${promoteTarget?.full_name || vars.email} ومنح ${vars.permissions.length} صلاحية بنجاح.`,
+      );
+      setPromoteTarget(null);
+      setPromoteError(null);
+    },
+    onError: (err) => {
+      setPromoteError(
+        extractSubmissionError(err, 'تعذر منح الصلاحية للمستخدم حاليًا.')
+          .message,
+      );
+    },
+  });
+
+  function handleTogglePermission(code: AdminPermissionCode) {
+    setSelectedPermissions((prev) =>
+      prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code],
+    );
+  }
+
+  function handleConfirmPromote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!promoteTarget) return;
+    if (selectedPermissions.length === 0) {
+      setPromoteError('يرجى اختيار صلاحية واحدة على الأقل.');
+      return;
+    }
+    setPromoteError(null);
+    grantMutation.mutate({
+      email: promoteTarget.email,
+      permissions: selectedPermissions,
+    });
+  }
+
+  const users = usersQuery.data ?? [];
+
+  return (
+    <section
+      className="nataj-table-card"
+      style={{ marginTop: '1.5rem' }}
+      aria-label="جدول مستخدمي المنصة للترقية السريعة لمشرف"
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          padding: '1rem 1.25rem 0.75rem',
+        }}
+      >
+        <div>
+          <h2 style={{ margin: '0 0 0.2rem', color: '#2f4329', fontSize: '1.15rem' }}>
+            مستخدمو المنصة — الترقية السريعة لمشرف
+          </h2>
+          <p style={{ margin: 0, color: '#5b6157', fontSize: '0.88rem' }}>
+            ابحثي بالاسم أو البريد الإلكتروني واضغطي «ترقية لمشرف» لمنح
+            الصلاحيات مباشرة
+          </p>
+        </div>
+
+        <div className="nataj-beige-search-pill" style={{ minWidth: '250px' }}>
+          <SearchIcon size={17} />
+          <input
+            type="search"
+            aria-label="ابحث في مستخدمي المنصة"
+            placeholder="ابحث بالاسم أو البريد..."
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+          />
+        </div>
+      </div>
+
+      {usersQuery.isPending ? (
+        <LoadingState label="جارٍ تحميل مستخدمي المنصة..." />
+      ) : usersQuery.isError ? (
+        <ErrorState
+          message="تعذر تحميل قائمة مستخدمي المنصة."
+          onRetry={() => void usersQuery.refetch()}
+        />
+      ) : users.length === 0 ? (
+        <EmptyState
+          title="لا يوجد مستخدمون مطابقون"
+          description="جرّبي البحث باسم أو بريد إلكتروني آخر."
+        />
+      ) : (
+        <div className="nataj-table-scroll">
+          <table className="nataj-emp-table">
+            <thead>
+              <tr>
+                <th scope="col">الاسم</th>
+                <th scope="col">البريد الإلكتروني</th>
+                <th scope="col" className="text-center">
+                  الحالة
+                </th>
+                <th scope="col" className="text-center">
+                  الإجراء
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <strong>{item.full_name || 'مستخدم'}</strong>
+                    {item.is_superuser ? (
+                      <span
+                        className="nataj-camp-status-pill is-active"
+                        style={{ marginInlineStart: '0.5rem' }}
+                      >
+                        مدير نظام
+                      </span>
+                    ) : null}
+                  </td>
+                  <td dir="ltr">{item.email}</td>
+                  <td className="text-center">
+                    <span
+                      className={`nataj-camp-status-pill ${item.is_active ? 'is-active' : 'is-paused'}`}
+                    >
+                      {item.is_active ? 'نشط' : 'غير نشط'}
+                    </span>
+                  </td>
+                  <td className="text-center">
+                    {!item.is_superuser ? (
+                      <button
+                        type="button"
+                        className="nataj-olive-pill"
+                        style={{ padding: '0.38rem 0.85rem', fontSize: '0.84rem' }}
+                        onClick={() => {
+                          setPromoteTarget(item);
+                          setSelectedPermissions(['manage_stores']);
+                          setPromoteError(null);
+                        }}
+                      >
+                        <ShieldCheckIcon size={15} />
+                        <span>ترقية لمشرف</span>
+                      </button>
+                    ) : (
+                      <span style={{ color: '#6b7166', fontSize: '0.84rem' }}>
+                        كامل الصلاحيات
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {promoteTarget ? (
+        <div
+          className="nataj-modal-overlay"
+          role="presentation"
+          onClick={() => setPromoteTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="promote-user-heading"
+            className="nataj-inline-modal"
+            style={{ maxWidth: '520px', width: '100%' }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="nataj-inline-modal-header">
+              <h2 id="promote-user-heading">
+                ترقية {promoteTarget.full_name || promoteTarget.email} لمشرف
+              </h2>
+              <button
+                type="button"
+                className="nataj-inline-modal-close"
+                aria-label="إغلاق"
+                onClick={() => setPromoteTarget(null)}
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmPromote}>
+              <p style={{ margin: '0 0 0.75rem', color: '#4b5046' }}>
+                البريد الإلكتروني:{' '}
+                <strong dir="ltr">{promoteTarget.email}</strong>
+              </p>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                  gap: '0.5rem',
+                  marginBottom: '1rem',
+                }}
+              >
+                {ADMIN_PERMISSION_VALUES.map((code) => (
+                  <label
+                    key={code}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.45rem',
+                      padding: '0.45rem 0.65rem',
+                      borderRadius: '10px',
+                      border: '1px solid #dfd8ca',
+                      backgroundColor: selectedPermissions.includes(code)
+                        ? '#eef5e9'
+                        : '#faf8f3',
+                      cursor: 'pointer',
+                      fontSize: '0.86rem',
+                      fontWeight: 600,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedPermissions.includes(code)}
+                      onChange={() => handleTogglePermission(code)}
+                    />
+                    <span>{permissionLabels[code] ?? code}</span>
+                  </label>
+                ))}
+              </div>
+
+              {promoteError ? (
+                <p className="field-error" role="alert">
+                  {promoteError}
+                </p>
+              ) : null}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setPromoteTarget(null)}
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  className="nataj-olive-pill"
+                  disabled={grantMutation.isPending}
+                >
+                  {grantMutation.isPending ? 'جارٍ الترقية...' : 'تأكيد الترقية'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

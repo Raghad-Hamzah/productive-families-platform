@@ -1069,6 +1069,446 @@
   cursor: not-allowed;
 }
 
+/* Workspace Layout with Permanent Desktop Sidebar & Mobile Drawer */
+.nataj-coord-workspace {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 1rem;
+  width: 100%;
+  align-items: stretch;
+}
+
+.nataj-coord-sidebar {
+  background-color: #ffffff;
+  border: 1px solid #e4ddd0;
+  border-radius: 20px;
+  padding: 1rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-height: calc(100vh - 88px);
+  box-shadow: 0 6px 20px rgba(45, 58, 40, 0.05);
+}
+
+.nataj-coord-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #1f4d1e;
+  font-size: 1rem;
+  padding-inline: 0.25rem;
+}
+
+.nataj-coord-sidebar-close-mobile {
+  display: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #4b5046;
+}
+
+.nataj-coord-sidebar-new-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.65rem 1rem;
+  border-radius: 14px;
+  border: none;
+  background: linear-gradient(180deg, #377a35 0%, #2a6328 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.nataj-coord-sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.nataj-coord-sidebar-empty {
+  font-size: 0.85rem;
+  color: #6b7166;
+  text-align: center;
+  padding: 1rem 0.5rem;
+  margin: 0;
+}
+
+.nataj-coord-sidebar-error {
+  font-size: 0.82rem;
+  color: #9e1c1c;
+  background-color: #fdeeee;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  margin: 0;
+}
+
+.nataj-coord-sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #e6dfd2;
+  background-color: #faf8f3;
+  border-radius: 12px;
+  padding: 0.45rem 0.55rem;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.nataj-coord-sidebar-item.is-current {
+  border-color: #465f48;
+  background-color: #ecf4e6;
+}
+
+.nataj-coord-sidebar-item-main {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-family: inherit;
+  padding: 0;
+}
+
+.nataj-coord-sidebar-item-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #1f331e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nataj-coord-sidebar-item-meta {
+  font-size: 0.75rem;
+  color: #676d62;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nataj-coord-sidebar-del {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #9e2a25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.nataj-coord-sidebar-del:hover {
+  background-color: #fee4e2;
+}
+
+.nataj-coord-sidebar-backdrop {
+  display: none;
+}
+
+/* Hero Toolbar (Mobile Drawer Button + Live Call Button) */
+.nataj-coord-hero-toolbar {
+  position: relative;
+  z-index: 3;
+  max-width: 1120px;
+  margin: 0 auto 0.65rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.nataj-coord-mobile-drawer-btn {
+  display: none;
+}
+
+.nataj-coord-live-call-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 1.05rem;
+  border-radius: 9999px;
+  border: 1px solid #3c7a33;
+  background-color: #ffffff;
+  color: #1f4d1e;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  margin-inline-start: auto;
+  box-shadow: 0 2px 8px rgba(42, 99, 40, 0.12);
+}
+
+.nataj-coord-live-call-btn:hover {
+  background-color: #eef7e8;
+}
+
+/* Live Call Banner */
+.nataj-live-call-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.85rem 1.35rem;
+  background: linear-gradient(90deg, #244b22 0%, #376d34 100%);
+  color: #ffffff;
+}
+
+.nataj-live-call-status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nataj-live-call-pulse {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background-color: #86efac;
+  box-shadow: 0 0 0 6px rgba(134, 239, 172, 0.28);
+}
+
+.nataj-live-call-transcript {
+  margin: 0.2rem 0 0;
+  font-size: 0.86rem;
+  color: #dcfce7;
+}
+
+.nataj-live-call-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nataj-live-call-end-btn {
+  padding: 0.48rem 1rem;
+  border-radius: 9999px;
+  border: none;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-family: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Voice, Listen, Inspiration Image, Budget Options, Copy Summary */
+.nataj-chat-user-thumb {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 0.35rem;
+  border: 1px solid #c6ddb8;
+}
+
+.nataj-chat-bubble-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.nataj-chat-listen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid #d9d3c6;
+  background-color: #faf8f3;
+  color: #3e4f37;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-chat-listen-btn.is-speaking {
+  background-color: #e6f4da;
+  border-color: #465f48;
+}
+
+.nataj-plan-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.nataj-coord-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.52rem 1.05rem;
+  border-radius: 9999px;
+  border: 1px solid #d6cbb7;
+  background-color: #f7efe0;
+  color: #3b3226;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-coord-copy-btn:hover {
+  background-color: #efe2cb;
+}
+
+.nataj-coord-budget-options {
+  max-width: 1120px;
+  margin: 0 auto 0.65rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.6rem;
+}
+
+.nataj-budget-option-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  border: 1px solid #c9d9be;
+  background-color: #f4f9ef;
+  color: #1f4d1e;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: right;
+}
+
+.nataj-budget-option-card:hover:not(:disabled) {
+  border-color: #377a35;
+  background-color: #e7f4de;
+}
+
+.nataj-budget-option-card strong {
+  font-size: 0.92rem;
+}
+
+.nataj-budget-option-card span {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #a63232;
+}
+
+.nataj-budget-option-card small {
+  font-size: 0.76rem;
+  color: #5b6157;
+}
+
+.nataj-pending-image-chip {
+  max-width: 1120px;
+  margin: 0 auto 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 12px;
+  border: 1px solid #d7d0c0;
+  background-color: #faf6ee;
+  font-size: 0.84rem;
+}
+
+.nataj-pending-image-chip img {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.nataj-pending-image-chip button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #9e2a25;
+  display: inline-flex;
+}
+
+.nataj-composer-icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 1px solid #d9d3c6;
+  background-color: #ffffff;
+  color: #2f6c2f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 1.05rem;
+}
+
+.nataj-composer-icon-btn.is-recording {
+  background-color: #fee2e2;
+  border-color: #ef4444;
+  color: #b91c1c;
+}
+
+.nataj-voice-notice {
+  max-width: 1120px;
+  margin: 0 auto 0.5rem;
+  font-size: 0.84rem;
+  color: #92400e;
+  background-color: #fef3c7;
+  padding: 0.4rem 0.75rem;
+  border-radius: 10px;
+}
+
+@media (max-width: 980px) {
+  .nataj-coord-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .nataj-coord-mobile-drawer-btn {
+    display: inline-flex;
+  }
+
+  .nataj-coord-sidebar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 290px;
+    max-width: 85vw;
+    max-height: 100vh;
+    z-index: 60;
+    border-radius: 0;
+    transform: translateX(105%);
+    transition: transform 220ms ease;
+  }
+
+  .nataj-coord-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .nataj-coord-sidebar-close-mobile {
+    display: inline-flex;
+  }
+
+  .nataj-coord-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.35);
+    z-index: 55;
+  }
+}
+
 @media (max-width: 900px) {
   .nataj-coord-hero-inner {
     flex-direction: column-reverse;

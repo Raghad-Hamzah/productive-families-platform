@@ -21,6 +21,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFields } from '../components/LocationFields';
+import { MapLocationPicker } from '../components/MapLocationPicker';
 import { storePaymentAccountSchema } from '../schemas/storeManagementSchemas';
 import { storeFormSchema } from '../schemas/storeSchemas';
 import {
@@ -56,6 +57,7 @@ function StoreDetailsEditForm({
   const [districtId, setDistrictId] = useState(store.district_id);
   const [address, setAddress] = useState(store.address ?? '');
   const [showOnMap, setShowOnMap] = useState(Boolean(store.show_on_map));
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
   const [latitude, setLatitude] = useState(store.latitude ?? '');
   const [longitude, setLongitude] = useState(store.longitude ?? '');
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -336,20 +338,48 @@ function StoreDetailsEditForm({
               <PinIcon size={20} />
               <span>العنوان</span>
             </label>
-            <input
-              id="edit_store_address"
-              type="text"
-              className="nataj-pill-input"
-              placeholder="أدخل العنوان التفصيلي (الحي، الشارع، أقرب معلم)"
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-            />
+            <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                id="edit_store_address"
+                type="text"
+                className="nataj-pill-input"
+                style={{ flex: 1, minWidth: '200px' }}
+                placeholder="أدخل العنوان التفصيلي (الحي، الشارع، أقرب معلم)"
+                value={address}
+                onChange={(event) => setAddress(event.target.value)}
+              />
+              <button
+                type="button"
+                className="nataj-sage-pill"
+                onClick={() => setMapPickerOpen(true)}
+              >
+                <PinIcon size={16} />
+                <span>تحديد الموقع على الخريطة (اختياري)</span>
+              </button>
+            </div>
+            {latitude && longitude ? (
+              <p className="nataj-field-helper" style={{ color: '#3e4f37', fontWeight: 600 }}>
+                الإحداثيات المحفوظة: {latitude}, {longitude}
+              </p>
+            ) : null}
             {fieldErrors.address ? (
               <span className="field-error" role="alert">
                 {fieldErrors.address}
               </span>
             ) : null}
           </div>
+
+          <MapLocationPicker
+            open={mapPickerOpen}
+            latitude={latitude}
+            longitude={longitude}
+            onClose={() => setMapPickerOpen(false)}
+            onConfirm={({ latitude: nextLat, longitude: nextLng }) => {
+              setLatitude(nextLat);
+              setLongitude(nextLng);
+              setShowOnMap(true);
+            }}
+          />
 
           <div className="nataj-icon-field">
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, cursor: 'pointer' }}>

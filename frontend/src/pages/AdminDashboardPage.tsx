@@ -24,8 +24,10 @@ import {
   TrashIcon,
   UserIcon,
 } from '../components/AppIcons';
+import { AdminAnalyticsSection } from './AdminAnalyticsSection';
 import { AdminCampaignsSection } from './AdminCampaignsSection';
 import { AdminReportsSection } from './AdminReportsSection';
+import { AdminUsersPromoteSection } from './AdminUsersPromoteSection';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
@@ -79,7 +81,8 @@ type AdminTab =
   | 'reports'
   | 'campaigns'
   | 'supervisors'
-  | 'audit';
+  | 'audit'
+  | 'analytics';
 
 type DocumentPreviewState = {
   docId: number;
@@ -841,6 +844,8 @@ export function AdminDashboardPage() {
     isSuperuser || permissions.includes('manage_reports');
   const canManageCampaigns =
     isSuperuser || permissions.includes('manage_campaigns');
+  const canViewAnalytics =
+    isSuperuser || permissions.includes('view_platform_analytics');
 
   const availableTabs: AdminTab[] = [
     ...(canManageStores ? (['stores'] as const) : []),
@@ -849,6 +854,7 @@ export function AdminDashboardPage() {
     ...(canManageReports ? (['reports'] as const) : []),
     ...(canManageCampaigns ? (['campaigns'] as const) : []),
     ...(isSuperuser ? (['supervisors', 'audit'] as const) : []),
+    ...(canViewAnalytics ? (['analytics'] as const) : []),
   ];
 
   const tabFromUrl = searchParams.get('tab') as AdminTab | null;
@@ -1940,6 +1946,11 @@ export function AdminDashboardPage() {
               عرض 1 – {filteredPermissions.length} من {filteredPermissions.length} مشرفين
             </p>
           ) : null}
+
+          <AdminUsersPromoteSection
+            permissionLabels={ADMIN_PERMISSION_LABELS}
+            onPromoted={(msg) => setAdminActionBanner(msg)}
+          />
         </>
       ) : null}
 
@@ -2399,6 +2410,10 @@ export function AdminDashboardPage() {
 
       {activeTab === 'campaigns' && canManageCampaigns ? (
         <AdminCampaignsSection onBanner={setAdminActionBanner} />
+      ) : null}
+
+      {activeTab === 'analytics' && canViewAnalytics ? (
+        <AdminAnalyticsSection />
       ) : null}
 
       {reviewingStore ? (

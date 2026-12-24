@@ -27,6 +27,7 @@ import {
 } from '../pages/ProfileSettingsPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { SearchPage } from '../pages/SearchPage';
+import { StoreAnalyticsPage } from '../pages/StoreAnalyticsPage';
 import { StoreDashboardPage } from '../pages/StoreDashboardPage';
 import { StoreDetailsEditPage } from '../pages/StoreDetailsEditPage';
 import { StoreDetailsPage } from '../pages/StoreDetailsPage';
@@ -38,6 +39,7 @@ import { StoreOffersPage } from '../pages/StoreOffersPage';
 import { StoreProductFormPage } from '../pages/StoreProductFormPage';
 import { StoreProductsPage } from '../pages/StoreProductsPage';
 import { StoresListPage } from '../pages/StoresListPage';
+import { StoresMapPage } from '../pages/StoresMapPage';
 import {
   RequireAdminGate,
   RequireAuth,
@@ -55,6 +57,7 @@ export function AppRoutes() {
       <Route element={<PublicLayout />}>
         <Route index element={<HomePage />} />
         <Route path="/stores" element={<StoresListPage />} />
+        <Route path="/stores/map" element={<StoresMapPage />} />
         <Route path="/stores/:storeId" element={<StoreDetailsPage />} />
         <Route path="/products" element={<ProductsSearchPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
@@ -93,6 +96,7 @@ export function AppRoutes() {
             <Route path=":storeId/employees" element={<StoreEmployeesPage />} />
             <Route path=":storeId/documents" element={<StoreDocumentsPage />} />
             <Route path=":storeId/followers" element={<StoreFollowersBlocksPage />} />
+            <Route path=":storeId/analytics" element={<StoreAnalyticsPage />} />
           </Route>
         </Route>
 

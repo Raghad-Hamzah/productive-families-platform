@@ -38,6 +38,8 @@ export function AdminLayout() {
     isSuperuser || permissions.includes('manage_reports');
   const canManageCampaigns =
     isSuperuser || permissions.includes('manage_campaigns');
+  const canViewAnalytics =
+    isSuperuser || permissions.includes('view_platform_analytics');
 
   const rawTab = location.pathname.startsWith('/admin/campaigns')
     ? 'campaigns'
@@ -174,13 +176,19 @@ export function AdminLayout() {
               </>
             ) : null}
 
-            <span
-              className="nataj-admin-side-link disabled"
-              title="سيتوفر في الإصدارات القادمة"
-            >
-              <BarChartIcon size={20} />
-              <span>التقارير والإحصائيات</span>
-            </span>
+            {canViewAnalytics ? (
+              <Link
+                to="/admin?tab=analytics"
+                role="tab"
+                aria-selected={activeTab === 'analytics'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'analytics' ? ' active' : ''
+                }`}
+              >
+                <BarChartIcon size={20} />
+                <span>التقارير والإحصائيات</span>
+              </Link>
+            ) : null}
 
             <span
               className="nataj-admin-side-link disabled"
