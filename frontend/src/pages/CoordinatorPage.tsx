@@ -1,13 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { useFavorites } from '../app/useFavorites';
 import {
+  CameraIcon,
   CloseIcon,
   HeartIcon,
   LockIcon,
   PinIcon,
+  ShareIcon,
   StoreIcon,
   TagIcon,
   TrashIcon,
@@ -21,6 +31,7 @@ import {
   getCoordinatorSession,
   listCoordinatorSessions,
   swapCoordinatorItem,
+  transcribeCoordinatorAudio,
 } from '../services/coordinatorService';
 import {
   getDistrictsByGovernorate,
@@ -28,6 +39,7 @@ import {
 } from '../services/locationsService';
 import type { Currency } from '../types/common';
 import type {
+  CoordinatorBudgetOption,
   CoordinatorChatContext,
   CoordinatorChatHistoryItem,
   CoordinatorChatPayload,
@@ -65,6 +77,30 @@ const GEO_PRIORITY_META: Record<
 };
 
 const MAX_HISTORY_MESSAGES = 16;
+const GUEST_SESSIONS_STORAGE_KEY = 'nataj_coord_guest_sessions_v1';
+const GUEST_ACTIVE_SESSION_KEY = 'nataj_coord_guest_active_v1';
+
+type SpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
 
 type CoordinatorLocationState = {
   occasion?: string;
@@ -84,16 +120,13 @@ type LocalChatContext = {
   priceMode: CoordinatorPriceMode;
 };
 
-function isValidPriceMode(value: unknown): value is CoordinatorPriceMode {
-  return value === 'balanced' || value === 'cheaper' || value === 'premium';
-}
-
 type ChatMessage =
   | {
       id: string;
       kind: 'user';
       text: string;
       time: string;
+      imagePreviewUrl?: string | null;
     }
   | {
       id: string;
@@ -122,6 +155,66 @@ type ChatMessage =
       plan: CoordinatorPlanResponse;
       time: string;
     };
+
+type GuestSessionRecord = {
+  id: string;
+  title: string;
+  preview: string;
+  updated_at: string;
+  context: LocalChatContext;
+  messages: ChatMessage[];
+  suggestedReplies: string[];
+  budgetOptions: CoordinatorBudgetOption[];
+  lockedProductIds: number[];
+  excludedProductIds: number[];
+};
+
+type LiveCallPhase = 'idle' | 'listening' | 'analyzing' | 'speaking';
+
+function isValidPriceMode(value: unknown): value is CoordinatorPriceMode {
+  return value === 'balanced' || value === 'cheaper' || value === 'premium';
+}
+
+function getDefaultContext(initialOccasion = ''): LocalChatContext {
+  return {
+    occasion: initialOccasion.trim(),
+    budget: '',
+    currency: null,
+    preferences: [],
+    governorateId: 0,
+    districtId: 0,
+    governorateName: '',
+    districtName: '',
+    singleStorePreferred: false,
+    priceMode: 'balanced',
+  };
+}
+
+function getUserActiveSessionKey(userId: number | string): string {
+  return `nataj_coord_active_session_${userId}`;
+}
+
+function loadGuestSessions(): GuestSessionRecord[] {
+  try {
+    const raw = localStorage.getItem(GUEST_SESSIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as GuestSessionRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveGuestSessions(sessions: GuestSessionRecord[]) {
+  try {
+    localStorage.setItem(
+      GUEST_SESSIONS_STORAGE_KEY,
+      JSON.stringify(sessions.slice(0, 20)),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function getNowHHMM(): string {
   const now = new Date();
@@ -179,6 +272,35 @@ function mapPlanToCurrentItems(
     store_id: item.product.store_id,
     effective_price: item.effective_price,
   }));
+}
+
+function buildBundleShareSummary(plan: CoordinatorPlanResponse): string {
+  const cur = formatCurrencyArabic(plan.currency);
+  const origin =
+    typeof window !== 'undefined' ? window.location.origin : '';
+  const lines: string[] = [
+    `🌿 باقة «نتاج» المنسّقة — ${plan.occasion || 'مناسبة خاصة'}`,
+    plan.summary ? plan.summary : '',
+    '──────────────────',
+  ];
+
+  plan.items.forEach((item, idx) => {
+    const storeUrl = item.product.store_username
+      ? `${origin}/stores/@${item.product.store_username.replace(/^@/, '')}`
+      : `${origin}/stores/${item.product.store_id}`;
+    lines.push(
+      `${idx + 1}) [${item.slot_label}] ${item.product.name} — ${formatNumericAmount(item.effective_price)} ${cur}`,
+    );
+    lines.push(`   المتجر: ${item.product.store_name} (${storeUrl})`);
+  });
+
+  lines.push('──────────────────');
+  lines.push(`💰 الإجمالي: ${formatNumericAmount(plan.total_price)} ${cur}`);
+  lines.push(`👛 المتبقي من الميزانية: ${formatNumericAmount(plan.remaining_budget)} ${cur}`);
+  if (Number(plan.total_savings) > 0) {
+    lines.push(`🎁 إجمالي التوفير: ${formatNumericAmount(plan.total_savings)} ${cur}`);
+  }
+  return lines.filter(Boolean).join('\n');
 }
 
 function recalculatePlanAfterSwap(
@@ -457,7 +579,7 @@ function SaudiFlagIcon() {
 }
 
 export function CoordinatorPage() {
-  const { profile, isAuthenticated } = useAuth();
+  const { user, profile, isAuthenticated } = useAuth();
   const { isFavorited, toggleFavorite } = useFavorites();
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
@@ -471,34 +593,76 @@ export function CoordinatorPage() {
     searchParams.get('message') ??
     routeState?.message ??
     '';
+  const hasIncomingPrompt = Boolean(
+    buildInitialPromptText(initialOccasion, initialMessage),
+  );
+
+  // استرجاع جلسة الزائر الأولية مرة واحدة عند التهيئة (بدون setState داخل useEffect)
+  const initialGuestState = useMemo(() => {
+    if (hasIncomingPrompt) return null;
+    const stored = loadGuestSessions();
+    if (stored.length === 0) return null;
+    let activeId: string | null = null;
+    try {
+      activeId = localStorage.getItem(GUEST_ACTIVE_SESSION_KEY);
+    } catch {
+      activeId = null;
+    }
+    return stored.find((s) => s.id === activeId) ?? stored[0] ?? null;
+  }, [hasIncomingPrompt]);
+
+  // Guest local sessions state
+  const [guestSessions, setGuestSessions] = useState<GuestSessionRecord[]>(() =>
+    loadGuestSessions(),
+  );
+  const [activeGuestId, setActiveGuestId] = useState<string | null>(
+    () => initialGuestState?.id ?? null,
+  );
 
   const [sessionId, setSessionId] = useState<number | string | null>(null);
-  const [context, setContext] = useState<LocalChatContext>(() => ({
-    occasion: initialOccasion.trim(),
-    budget: '',
-    currency: null,
-    preferences: [],
-    governorateId: 0,
-    districtId: 0,
-    governorateName: '',
-    districtName: '',
-    singleStorePreferred: false,
-    priceMode: 'balanced',
-  }));
+  const [context, setContext] = useState<LocalChatContext>(() =>
+    initialGuestState?.context ?? getDefaultContext(initialOccasion),
+  );
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [suggestedReplies, setSuggestedReplies] = useState<string[]>([]);
-  const [lockedProductIds, setLockedProductIds] = useState<number[]>([]);
-  const [excludedProductIds, setExcludedProductIds] = useState<number[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    () => initialGuestState?.messages ?? [],
+  );
+  const [suggestedReplies, setSuggestedReplies] = useState<string[]>(
+    () => initialGuestState?.suggestedReplies ?? [],
+  );
+  const [budgetOptions, setBudgetOptions] = useState<CoordinatorBudgetOption[]>(
+    () => initialGuestState?.budgetOptions ?? [],
+  );
+  const [lockedProductIds, setLockedProductIds] = useState<number[]>(
+    () => initialGuestState?.lockedProductIds ?? [],
+  );
+  const [excludedProductIds, setExcludedProductIds] = useState<number[]>(
+    () => initialGuestState?.excludedProductIds ?? [],
+  );
   const [savedBundleMsgIds, setSavedBundleMsgIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [copiedBundleMsgIds, setCopiedBundleMsgIds] = useState<
     Record<string, boolean>
   >({});
 
   const [inputText, setInputText] = useState('');
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  const [pendingImagePreview, setPendingImagePreview] = useState<string | null>(
+    null,
+  );
   const [isLocationOpen, setIsLocationOpen] = useState(false);
   const [locationClearedByUser, setLocationClearedByUser] = useState(false);
-  const [isSessionsOpen, setIsSessionsOpen] = useState(false);
+  const [isSidebarDrawerOpen, setIsSidebarDrawerOpen] = useState(false);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
+
+  // Voice dictation + TTS + Live Call state
+  const [isRecording, setIsRecording] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [liveCallOpen, setLiveCallOpen] = useState(false);
+  const [liveCallPhase, setLiveCallPhase] = useState<LiveCallPhase>('idle');
+  const [liveCallTranscript, setLiveCallTranscript] = useState('');
 
   const [swapState, setSwapState] = useState<{
     messageId: string;
@@ -509,7 +673,13 @@ export function CoordinatorPage() {
   } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const liveCallActiveRef = useRef(false);
   const initialAutoSentRef = useRef(false);
+  const autoRestoredRef = useRef(false);
 
   const effectiveGovernorateId = locationClearedByUser
     ? 0
@@ -534,12 +704,16 @@ export function CoordinatorPage() {
   const sessionsQuery = useQuery({
     queryKey: ['coordinator', 'sessions'],
     queryFn: listCoordinatorSessions,
-    enabled: isAuthenticated && isSessionsOpen,
+    enabled: isAuthenticated,
     retry: false,
   });
 
   const chatMutation = useMutation({
     mutationFn: chatCoordinator,
+  });
+
+  const transcribeMutation = useMutation({
+    mutationFn: (blob: Blob) => transcribeCoordinatorAudio(blob),
   });
 
   const swapMutation = useMutation({
@@ -558,6 +732,13 @@ export function CoordinatorPage() {
       });
       if (sessionId !== null && String(sessionId) === String(deletedId)) {
         setSessionId(null);
+        if (user?.id) {
+          try {
+            localStorage.removeItem(getUserActiveSessionKey(user.id));
+          } catch {
+            // ignore
+          }
+        }
       }
     },
     onError: (err) => {
@@ -589,6 +770,187 @@ export function CoordinatorPage() {
     context.districtName ||
     districtsQuery.data?.find((d) => d.id === effectiveDistrictId)?.name ||
     '';
+
+  const hydrateFromServerSession = useCallback(
+    (detail: CoordinatorSessionDetail) => {
+      setSessionId(detail.id);
+      if (user?.id) {
+        try {
+          localStorage.setItem(
+            getUserActiveSessionKey(user.id),
+            String(detail.id),
+          );
+        } catch {
+          // ignore
+        }
+      }
+      setSwapState(null);
+      setLocationClearedByUser(Boolean(detail.context?.clear_location));
+
+      const ctx = detail.context;
+      setContext({
+        occasion: ctx?.occasion ?? detail.occasion ?? '',
+        budget:
+          ctx?.budget !== undefined && ctx?.budget !== null
+            ? String(ctx.budget)
+            : detail.budget
+              ? String(detail.budget)
+              : '',
+        currency:
+          ctx?.currency === 'SAR' || ctx?.currency === 'YER'
+            ? ctx.currency
+            : detail.currency === 'SAR' || detail.currency === 'YER'
+              ? detail.currency
+              : null,
+        preferences: Array.isArray(ctx?.preferences) ? ctx.preferences : [],
+        governorateId: ctx?.governorate_id ?? 0,
+        districtId: ctx?.district_id ?? 0,
+        governorateName: ctx?.governorate_name ?? '',
+        districtName: ctx?.district_name ?? '',
+        singleStorePreferred: Boolean(ctx?.single_store_preferred),
+        priceMode: isValidPriceMode(ctx?.price_mode)
+          ? ctx.price_mode
+          : 'balanced',
+      });
+
+      setLockedProductIds(
+        detail.locked_product_ids ?? ctx?.locked_product_ids ?? [],
+      );
+      setExcludedProductIds(
+        detail.excluded_product_ids ?? ctx?.excluded_product_ids ?? [],
+      );
+
+      let restoredReplies: string[] = [];
+      if (
+        Array.isArray(detail.suggested_replies) &&
+        detail.suggested_replies.length > 0
+      ) {
+        restoredReplies = detail.suggested_replies;
+      } else if (Array.isArray(detail.messages)) {
+        for (let i = detail.messages.length - 1; i >= 0; i -= 1) {
+          const entry = detail.messages[i];
+          const candidate =
+            entry.suggested_replies ?? entry.metadata?.suggested_replies;
+          if (Array.isArray(candidate) && candidate.length > 0) {
+            restoredReplies = candidate;
+            break;
+          }
+        }
+      }
+      setSuggestedReplies(
+        restoredReplies.filter(
+          (item) => typeof item === 'string' && item.trim().length > 0,
+        ),
+      );
+      setBudgetOptions([]);
+      setMessages(hydrateSessionMessages(detail));
+    },
+    [user?.id],
+  );
+
+  // استرجاع الجلسة المحفوظة تلقائيًا عند فتح /coordinator للمستخدم المسجّل
+  useEffect(() => {
+    if (hasIncomingPrompt || autoRestoredRef.current) {
+      return;
+    }
+
+    if (isAuthenticated && user?.id) {
+      if (sessionsQuery.isPending) {
+        return;
+      }
+      autoRestoredRef.current = true;
+      let savedId: string | null;
+      try {
+        savedId = localStorage.getItem(getUserActiveSessionKey(user.id));
+      } catch {
+        savedId = null;
+      }
+      const list = sessionsQuery.data ?? [];
+      const targetId = savedId
+        ? Number(savedId) || savedId
+        : list.length > 0
+          ? list[0].id
+          : null;
+
+      if (targetId !== null) {
+        void getCoordinatorSession(targetId)
+          .then((detail) => {
+            hydrateFromServerSession(detail);
+          })
+          .catch(() => {
+            // إذا لم تعد الجلسة موجودة، ابدأ نظيفًا
+          });
+      }
+    }
+  }, [
+    isAuthenticated,
+    user?.id,
+    sessionsQuery.isPending,
+    sessionsQuery.data,
+    hasIncomingPrompt,
+    hydrateFromServerSession,
+  ]);
+
+  // حفظ محادثة الزائر تلقائيًا في localStorage عند كل تحديث
+  useEffect(() => {
+    if (isAuthenticated || !activeGuestId) return;
+    const persistableMessages = messages.filter(
+      (m) => m.kind !== 'assistant_loading',
+    );
+    if (persistableMessages.length === 0) return;
+
+    const firstUserMsg = persistableMessages.find((m) => m.kind === 'user');
+    const lastMsg = persistableMessages[persistableMessages.length - 1];
+    const title =
+      context.occasion ||
+      (firstUserMsg && firstUserMsg.kind === 'user'
+        ? firstUserMsg.text.slice(0, 36)
+        : 'محادثة منسّق');
+    const preview =
+      lastMsg.kind === 'assistant_plan'
+        ? lastMsg.reply || lastMsg.plan.summary
+        : lastMsg.kind === 'user' ||
+            lastMsg.kind === 'assistant_text' ||
+            lastMsg.kind === 'assistant_error'
+          ? lastMsg.text.slice(0, 50)
+          : '';
+
+    const record: GuestSessionRecord = {
+      id: activeGuestId,
+      title,
+      preview,
+      updated_at: new Date().toISOString(),
+      context,
+      messages: persistableMessages.map((m) =>
+        m.kind === 'user' ? { ...m, imagePreviewUrl: undefined } : m,
+      ),
+      suggestedReplies,
+      budgetOptions,
+      lockedProductIds,
+      excludedProductIds,
+    };
+
+    const existing = loadGuestSessions();
+    const next = [record, ...existing.filter((s) => s.id !== activeGuestId)].slice(
+      0,
+      20,
+    );
+    saveGuestSessions(next);
+    try {
+      localStorage.setItem(GUEST_ACTIVE_SESSION_KEY, activeGuestId);
+    } catch {
+      // ignore
+    }
+  }, [
+    isAuthenticated,
+    messages,
+    context,
+    suggestedReplies,
+    budgetOptions,
+    lockedProductIds,
+    excludedProductIds,
+    activeGuestId,
+  ]);
 
   function applyExtractedContext(extracted?: CoordinatorChatContext | null) {
     if (!extracted) return;
@@ -685,10 +1047,42 @@ export function CoordinatorPage() {
     });
   }
 
-  async function executeChatRequest(payload: CoordinatorChatPayload) {
+  function speakArabicText(
+    text: string,
+    msgId?: string,
+    onDone?: () => void,
+  ) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onDone?.();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    if (msgId && speakingMsgId === msgId) {
+      setSpeakingMsgId(null);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'ar-SA';
+    utterance.rate = 1.02;
+    if (msgId) setSpeakingMsgId(msgId);
+    utterance.onend = () => {
+      setSpeakingMsgId(null);
+      onDone?.();
+    };
+    utterance.onerror = () => {
+      setSpeakingMsgId(null);
+      onDone?.();
+    };
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function executeChatRequest(
+    payload: CoordinatorChatPayload,
+  ): Promise<string | null> {
     const loadingId = createMessageId('loading');
     const startTime = getNowHHMM();
     setSuggestedReplies([]);
+    setBudgetOptions([]);
     setMessages((prev) => [
       ...prev,
       {
@@ -704,7 +1098,15 @@ export function CoordinatorPage() {
 
       if (response.session_id !== undefined && response.session_id !== null) {
         setSessionId(response.session_id);
-        if (isAuthenticated) {
+        if (isAuthenticated && user?.id) {
+          try {
+            localStorage.setItem(
+              getUserActiveSessionKey(user.id),
+              String(response.session_id),
+            );
+          } catch {
+            // ignore
+          }
           void queryClient.invalidateQueries({
             queryKey: ['coordinator', 'sessions'],
           });
@@ -723,12 +1125,19 @@ export function CoordinatorPage() {
         setSuggestedReplies([]);
       }
 
+      if (Array.isArray(response.budget_options)) {
+        setBudgetOptions(response.budget_options);
+      } else {
+        setBudgetOptions([]);
+      }
+
       const replyText =
         typeof response.reply === 'string' && response.reply.trim()
           ? response.reply.trim()
           : '';
 
       if (response.action === 'plan' && response.plan) {
+        const finalReply = replyText || response.plan.summary || 'تم تجهيز باقة رائعة لك!';
         setMessages((prev) =>
           prev.map((msg) =>
             msg.id === loadingId
@@ -742,22 +1151,25 @@ export function CoordinatorPage() {
               : msg,
           ),
         );
-      } else {
-        setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === loadingId
-              ? {
-                  id: createMessageId('reply'),
-                  kind: 'assistant_text',
-                  text:
-                    replyText ||
-                    'مرحبًا بك! أخبرني بمناسبتك وميزانيتك وسأنسّق لك أفضل باقة من الأسر القريبة.',
-                  time: getNowHHMM(),
-                }
-              : msg,
-          ),
-        );
+        return finalReply;
       }
+
+      const fallbackReply =
+        replyText ||
+        'مرحبًا بك! أخبرني بمناسبتك وميزانيتك وسأنسّق لك أفضل باقة من الأسر القريبة.';
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === loadingId
+            ? {
+                id: createMessageId('reply'),
+                kind: 'assistant_text',
+                text: fallbackReply,
+                time: getNowHHMM(),
+              }
+            : msg,
+        ),
+      );
+      return fallbackReply;
     } catch (error) {
       const parsedErr = extractSubmissionError(
         error,
@@ -776,6 +1188,7 @@ export function CoordinatorPage() {
             : msg,
         ),
       );
+      return null;
     }
   }
 
@@ -784,15 +1197,43 @@ export function CoordinatorPage() {
     overrides?: {
       lockedIds?: number[];
       excludedIds?: number[];
+      imageFile?: File | null;
+      imagePreview?: string | null;
     },
-  ) {
-    const trimmed = rawMessage.trim();
+  ): Promise<string | null> {
+    const fileToSend = overrides?.imageFile ?? pendingImageFile;
+    const previewToShow = overrides?.imagePreview ?? pendingImagePreview;
+    const trimmed =
+      rawMessage.trim() || (fileToSend ? 'أريد تنسيقًا مستوحى من هذه الصورة' : '');
     if (!trimmed || chatMutation.isPending) {
-      return;
+      return null;
     }
 
     setInputText('');
+    setPendingImageFile(null);
+    setPendingImagePreview(null);
     setSwapState(null);
+    setVoiceNotice(null);
+
+    if (!isAuthenticated && !activeGuestId) {
+      const newGuestId = `guest-${Date.now()}`;
+      setActiveGuestId(newGuestId);
+      setGuestSessions((prev) => [
+        {
+          id: newGuestId,
+          title: trimmed.slice(0, 36),
+          preview: trimmed.slice(0, 50),
+          updated_at: new Date().toISOString(),
+          context,
+          messages: [],
+          suggestedReplies: [],
+          budgetOptions: [],
+          lockedProductIds: [],
+          excludedProductIds: [],
+        },
+        ...prev,
+      ]);
+    }
 
     const activeLockedIds = overrides?.lockedIds ?? lockedProductIds;
     const activeExcludedIds = overrides?.excludedIds ?? excludedProductIds;
@@ -802,7 +1243,13 @@ export function CoordinatorPage() {
     const userMsgId = createMessageId('user');
     setMessages((prev) => [
       ...prev,
-      { id: userMsgId, kind: 'user', text: trimmed, time: getNowHHMM() },
+      {
+        id: userMsgId,
+        kind: 'user',
+        text: trimmed,
+        time: getNowHHMM(),
+        imagePreviewUrl: previewToShow,
+      },
     ]);
 
     const contextPayload: CoordinatorChatContext = {
@@ -850,6 +1297,7 @@ export function CoordinatorPage() {
       ...(activeExcludedIds.length > 0
         ? { excluded_product_ids: activeExcludedIds }
         : {}),
+      ...(fileToSend ? { inspiration_image: fileToSend } : {}),
       ...(locationClearedByUser
         ? { clear_location: true }
         : {
@@ -862,7 +1310,7 @@ export function CoordinatorPage() {
           }),
     };
 
-    await executeChatRequest(payload);
+    return executeChatRequest(payload);
   }
 
   // عند القدوم من بطاقات الرئيسية (/coordinator?occasion=... أو q=...) أرسل الطلب الأول تلقائيًا إلى /chat
@@ -883,28 +1331,233 @@ export function CoordinatorPage() {
 
   function handleResetConversation() {
     setSessionId(null);
+    setActiveGuestId(null);
+    if (user?.id) {
+      try {
+        localStorage.removeItem(getUserActiveSessionKey(user.id));
+      } catch {
+        // ignore
+      }
+    }
+    try {
+      localStorage.removeItem(GUEST_ACTIVE_SESSION_KEY);
+    } catch {
+      // ignore
+    }
     setSwapState(null);
     setInputText('');
+    setPendingImageFile(null);
+    setPendingImagePreview(null);
     setIsLocationOpen(false);
     setLocationClearedByUser(false);
     setSuggestedReplies([]);
+    setBudgetOptions([]);
     setLockedProductIds([]);
     setExcludedProductIds([]);
     setSavedBundleMsgIds({});
-    setContext({
-      occasion: '',
-      budget: '',
-      currency: null,
-      preferences: [],
-      governorateId: 0,
-      districtId: 0,
-      governorateName: '',
-      districtName: '',
-      singleStorePreferred: false,
-      priceMode: 'balanced',
-    });
+    setCopiedBundleMsgIds({});
+    setContext(getDefaultContext(''));
     setMessages([]);
+    setIsSidebarDrawerOpen(false);
   }
+
+  function handleImageFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setPendingImageFile(file);
+    const preview =
+      typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : null;
+    setPendingImagePreview(preview);
+  }
+
+  async function handleToggleVoiceDictation() {
+    setVoiceNotice(null);
+
+    if (isRecording) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+        recognitionRef.current = null;
+      }
+      setIsRecording(false);
+      return;
+    }
+
+    // 1) Try MediaRecorder → POST /api/v1/coordinator/transcribe
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices?.getUserMedia &&
+      typeof MediaRecorder !== 'undefined'
+    ) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        audioChunksRef.current = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+        };
+        recorder.onstop = () => {
+          stream.getTracks().forEach((track) => track.stop());
+          const blob = new Blob(audioChunksRef.current, {
+            type: recorder.mimeType || 'audio/webm',
+          });
+          setIsRecording(false);
+          if (blob.size > 0) {
+            void transcribeMutation
+              .mutateAsync(blob)
+              .then((res) => {
+                if (res.text?.trim()) {
+                  setInputText((prev) =>
+                    prev ? `${prev} ${res.text.trim()}` : res.text.trim(),
+                  );
+                }
+              })
+              .catch(() => {
+                setVoiceNotice(
+                  'تعذر تحويل التسجيل الصوتي عبر الخادم، يمكنك استخدام الكتابة أو المحاولة مجددًا.',
+                );
+              });
+          }
+        };
+        mediaRecorderRef.current = recorder;
+        recorder.start();
+        setIsRecording(true);
+        return;
+      } catch {
+        // fallback to Web Speech API
+      }
+    }
+
+    // 2) Fallback: Web Speech API
+    const RecognitionCtor = getSpeechRecognitionCtor();
+    if (RecognitionCtor) {
+      const recognition = new RecognitionCtor();
+      recognition.lang = 'ar-YE';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript ?? '';
+        if (transcript.trim()) {
+          setInputText((prev) =>
+            prev ? `${prev} ${transcript.trim()}` : transcript.trim(),
+          );
+        }
+      };
+      recognition.onerror = () => {
+        setIsRecording(false);
+        setVoiceNotice('تعذر التقاط الصوت من الميكروفون.');
+      };
+      recognition.onend = () => {
+        setIsRecording(false);
+      };
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsRecording(true);
+      return;
+    }
+
+    setVoiceNotice('متصفحك لا يدعم التسجيل الصوتي حاليًا.');
+  }
+
+  function stopLiveCall() {
+    liveCallActiveRef.current = false;
+    setLiveCallOpen(false);
+    setLiveCallPhase('idle');
+    setLiveCallTranscript('');
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function startLiveCallTurn() {
+    if (!liveCallActiveRef.current) return;
+    const RecognitionCtor = getSpeechRecognitionCtor();
+    if (!RecognitionCtor) {
+      setVoiceNotice(
+        'المكالمة الصوتية الحية تتطلب متصفحًا يدعم التعرف على الكلام (مثل Chrome أو Edge).',
+      );
+      stopLiveCall();
+      return;
+    }
+
+    setLiveCallPhase('listening');
+    setLiveCallTranscript('');
+
+    const recognition = new RecognitionCtor();
+    recognition.lang = 'ar-SA';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onresult = (event) => {
+      const spoken = (event.results?.[0]?.[0]?.transcript ?? '').trim();
+      if (!spoken || !liveCallActiveRef.current) return;
+      setLiveCallTranscript(spoken);
+      setLiveCallPhase('analyzing');
+
+      void handleSendMessage(spoken).then((replyText) => {
+        if (!liveCallActiveRef.current) return;
+        if (replyText) {
+          setLiveCallPhase('speaking');
+          speakArabicText(replyText, undefined, () => {
+            if (liveCallActiveRef.current) {
+              startLiveCallTurn();
+            }
+          });
+        } else {
+          startLiveCallTurn();
+        }
+      });
+    };
+
+    recognition.onerror = () => {
+      if (liveCallActiveRef.current) {
+        setLiveCallPhase('idle');
+      }
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+    } catch {
+      setLiveCallPhase('idle');
+    }
+  }
+
+  function handleStartLiveCall() {
+    setVoiceNotice(null);
+    liveCallActiveRef.current = true;
+    setLiveCallOpen(true);
+    startLiveCallTurn();
+  }
+
+  useEffect(() => {
+    return () => {
+      liveCallActiveRef.current = false;
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   function handleToggleLockProduct(productId: number) {
     setLockedProductIds((prev) =>
@@ -945,75 +1598,61 @@ export function CoordinatorPage() {
     setSavedBundleMsgIds((prev) => ({ ...prev, [messageId]: true }));
   }
 
+  async function handleCopyBundleSummary(
+    messageId: string,
+    plan: CoordinatorPlanResponse,
+  ) {
+    const summaryText = buildBundleShareSummary(plan);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summaryText);
+      }
+      setCopiedBundleMsgIds((prev) => ({ ...prev, [messageId]: true }));
+      window.setTimeout(() => {
+        setCopiedBundleMsgIds((prev) => ({ ...prev, [messageId]: false }));
+      }, 2500);
+    } catch {
+      setCopiedBundleMsgIds((prev) => ({ ...prev, [messageId]: false }));
+    }
+  }
+
   async function handleOpenSavedSession(targetId: number) {
     setSessionsError(null);
     try {
       const detail = await openSessionMutation.mutateAsync(targetId);
-      setSessionId(detail.id);
-      setSwapState(null);
-      setLocationClearedByUser(Boolean(detail.context?.clear_location));
-
-      const ctx = detail.context;
-      setContext({
-        occasion: ctx?.occasion ?? detail.occasion ?? '',
-        budget:
-          ctx?.budget !== undefined && ctx?.budget !== null
-            ? String(ctx.budget)
-            : detail.budget
-              ? String(detail.budget)
-              : '',
-        currency:
-          ctx?.currency === 'SAR' || ctx?.currency === 'YER'
-            ? ctx.currency
-            : detail.currency === 'SAR' || detail.currency === 'YER'
-              ? detail.currency
-              : null,
-        preferences: Array.isArray(ctx?.preferences) ? ctx.preferences : [],
-        governorateId: ctx?.governorate_id ?? 0,
-        districtId: ctx?.district_id ?? 0,
-        governorateName: ctx?.governorate_name ?? '',
-        districtName: ctx?.district_name ?? '',
-        singleStorePreferred: Boolean(ctx?.single_store_preferred),
-        priceMode: isValidPriceMode(ctx?.price_mode)
-          ? ctx.price_mode
-          : 'balanced',
-      });
-
-      setLockedProductIds(
-        detail.locked_product_ids ?? ctx?.locked_product_ids ?? [],
-      );
-      setExcludedProductIds(
-        detail.excluded_product_ids ?? ctx?.excluded_product_ids ?? [],
-      );
-
-      let restoredReplies: string[] = [];
-      if (
-        Array.isArray(detail.suggested_replies) &&
-        detail.suggested_replies.length > 0
-      ) {
-        restoredReplies = detail.suggested_replies;
-      } else if (Array.isArray(detail.messages)) {
-        for (let i = detail.messages.length - 1; i >= 0; i -= 1) {
-          const entry = detail.messages[i];
-          const candidate =
-            entry.suggested_replies ?? entry.metadata?.suggested_replies;
-          if (Array.isArray(candidate) && candidate.length > 0) {
-            restoredReplies = candidate;
-            break;
-          }
-        }
-      }
-      setSuggestedReplies(
-        restoredReplies.filter(
-          (item) => typeof item === 'string' && item.trim().length > 0,
-        ),
-      );
-      setMessages(hydrateSessionMessages(detail));
-      setIsSessionsOpen(false);
+      hydrateFromServerSession(detail);
+      setIsSidebarDrawerOpen(false);
     } catch (err) {
       setSessionsError(
         extractSubmissionError(err, 'تعذر فتح التنسيق السابق حاليًا.').message,
       );
+    }
+  }
+
+  function handleOpenGuestSession(record: GuestSessionRecord) {
+    setActiveGuestId(record.id);
+    try {
+      localStorage.setItem(GUEST_ACTIVE_SESSION_KEY, record.id);
+    } catch {
+      // ignore
+    }
+    setContext(record.context);
+    setMessages(record.messages);
+    setSuggestedReplies(record.suggestedReplies ?? []);
+    setBudgetOptions(record.budgetOptions ?? []);
+    setLockedProductIds(record.lockedProductIds ?? []);
+    setExcludedProductIds(record.excludedProductIds ?? []);
+    setIsSidebarDrawerOpen(false);
+  }
+
+  function handleDeleteGuestSession(guestId: string) {
+    setGuestSessions((prev) => {
+      const next = prev.filter((s) => s.id !== guestId);
+      saveGuestSessions(next);
+      return next;
+    });
+    if (activeGuestId === guestId) {
+      handleResetConversation();
     }
   }
 
@@ -1136,786 +1775,1001 @@ export function CoordinatorPage() {
       ? `${selectedGovName} - ${selectedDistName}`
       : selectedGovName;
 
-  return (
-    <div className="nataj-coord-page-shell">
-      {/* Top Olive-Sage Hero Banner with Robot Mascot & Botanical Leaves */}
-      <section
-        className="nataj-coord-hero-banner"
-        aria-label="ترحيب المنسّق الذكي"
-      >
-        <BannerLeaves side="right" />
-        <BannerLeaves side="left" />
+  const serverSessions = sessionsQuery.data ?? [];
 
-        {isAuthenticated ? (
-          <div className="nataj-coord-sessions-trigger-wrap">
+  return (
+    <div className="nataj-coord-workspace">
+      {/* Permanent Sessions Sidebar (Desktop) & Slide-over Drawer (Mobile) */}
+      <aside
+        className={`nataj-coord-sidebar${isSidebarDrawerOpen ? ' is-open' : ''}`}
+        aria-label="سجل المحادثات والتنسيقات السابقة"
+      >
+        <div className="nataj-coord-sidebar-head">
+          <strong>تنسيقاتي السابقة</strong>
+          <button
+            type="button"
+            className="nataj-coord-sidebar-close-mobile"
+            aria-label="إغلاق قائمة المحادثات"
+            onClick={() => setIsSidebarDrawerOpen(false)}
+          >
+            <CloseIcon size={16} />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="nataj-coord-sidebar-new-btn"
+          onClick={handleResetConversation}
+        >
+          <span aria-hidden="true">+</span>
+          <span>محادثة جديدة</span>
+        </button>
+
+        {sessionsError ? (
+          <p className="nataj-coord-sidebar-error" role="alert">
+            {sessionsError}
+          </p>
+        ) : null}
+
+        <div className="nataj-coord-sidebar-list">
+          {isAuthenticated ? (
+            sessionsQuery.isPending ? (
+              <p className="nataj-coord-sidebar-empty">جارٍ تحميل التنسيقات...</p>
+            ) : serverSessions.length === 0 ? (
+              <p className="nataj-coord-sidebar-empty">
+                لا توجد محادثات محفوظة بعد. ابدأ تنسيقك الأول الآن!
+              </p>
+            ) : (
+              serverSessions.map((sess) => {
+                const isCurrent =
+                  sessionId !== null && String(sessionId) === String(sess.id);
+                const label = sess.title || sess.occasion || `تنسيق #${sess.id}`;
+                return (
+                  <div
+                    key={sess.id}
+                    className={`nataj-coord-sidebar-item${isCurrent ? ' is-current' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="nataj-coord-sidebar-item-main"
+                      disabled={openSessionMutation.isPending}
+                      onClick={() => void handleOpenSavedSession(sess.id)}
+                    >
+                      <span className="nataj-coord-sidebar-item-title">
+                        {label}
+                      </span>
+                      <span className="nataj-coord-sidebar-item-meta">
+                        {sess.budget
+                          ? `${formatNumericAmount(sess.budget)} ${sess.currency ? formatShortCurrency(sess.currency) : ''}`
+                          : 'محادثة جارية'}
+                        {sess.updated_at
+                          ? ` • ${formatSessionDate(sess.updated_at)}`
+                          : ''}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="nataj-coord-sidebar-del"
+                      aria-label={`حذف ${label}`}
+                      disabled={deleteSessionMutation.isPending}
+                      onClick={() => deleteSessionMutation.mutate(sess.id)}
+                    >
+                      <TrashIcon size={14} />
+                    </button>
+                  </div>
+                );
+              })
+            )
+          ) : guestSessions.length === 0 ? (
+            <p className="nataj-coord-sidebar-empty">
+              تُحفظ محادثاتك تلقائيًا على هذا الجهاز حتى لو أغلقت المتصفح.
+            </p>
+          ) : (
+            guestSessions.map((gs) => {
+              const isCurrent = activeGuestId === gs.id;
+              return (
+                <div
+                  key={gs.id}
+                  className={`nataj-coord-sidebar-item${isCurrent ? ' is-current' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="nataj-coord-sidebar-item-main"
+                    onClick={() => handleOpenGuestSession(gs)}
+                  >
+                    <span className="nataj-coord-sidebar-item-title">
+                      {gs.title}
+                    </span>
+                    <span className="nataj-coord-sidebar-item-meta">
+                      {gs.preview || formatSessionDate(gs.updated_at)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="nataj-coord-sidebar-del"
+                    aria-label={`حذف ${gs.title}`}
+                    onClick={() => handleDeleteGuestSession(gs.id)}
+                  >
+                    <TrashIcon size={14} />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {isSidebarDrawerOpen ? (
+        <div
+          className="nataj-coord-sidebar-backdrop"
+          role="presentation"
+          onClick={() => setIsSidebarDrawerOpen(false)}
+        />
+      ) : null}
+
+      {/* Main Coordinator Chat Shell */}
+      <div className="nataj-coord-page-shell">
+        <section
+          className="nataj-coord-hero-banner"
+          aria-label="ترحيب المنسّق الذكي"
+        >
+          <BannerLeaves side="right" />
+          <BannerLeaves side="left" />
+
+          <div className="nataj-coord-hero-toolbar">
             <button
               type="button"
-              className="nataj-coord-sessions-btn"
-              onClick={() => {
-                setSessionsError(null);
-                setIsSessionsOpen(true);
-              }}
+              className="nataj-coord-sessions-btn nataj-coord-mobile-drawer-btn"
+              onClick={() => setIsSidebarDrawerOpen(true)}
             >
               <span aria-hidden="true">🗂️</span>
               <span>تنسيقاتي السابقة</span>
             </button>
+
+            <button
+              type="button"
+              className="nataj-coord-live-call-btn"
+              onClick={handleStartLiveCall}
+            >
+              <span aria-hidden="true">📞</span>
+              <span>مكالمة صوتية حية</span>
+            </button>
+          </div>
+
+          <div className="nataj-coord-hero-inner">
+            <div className="nataj-coord-hero-content">
+              <div className="nataj-coord-welcome-card">
+                <h1>
+                  <span className="nataj-welcome-leaf-emoji" aria-hidden="true">
+                    🌿
+                  </span>
+                  <span>مرحبًا بك في المنسّق الذكي — نتاج AI</span>
+                </h1>
+                <p>
+                  أخبرني بمناسبتك، وميزانيتك، ومنطقتك، وسأنسّق لك باقة من أسر
+                  قريبة فورًا
+                </p>
+              </div>
+
+              <div
+                className="nataj-coord-hero-chips"
+                role="group"
+                aria-label="اقتراحات سريعة للمحادثة"
+              >
+                {QUICK_CHIPS.map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    className="nataj-coord-beige-chip"
+                    disabled={chatMutation.isPending}
+                    onClick={() => void handleSendMessage(chip.prompt)}
+                  >
+                    <span className="nataj-chip-icon" aria-hidden="true">
+                      {chip.icon}
+                    </span>
+                    <span>{chip.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="nataj-coord-hero-mascot">
+              <NatajRobotMascot />
+            </div>
+          </div>
+        </section>
+
+        {/* Live Voice Call Banner / Overlay */}
+        {liveCallOpen ? (
+          <div
+            className="nataj-live-call-bar"
+            role="status"
+            aria-label="مكالمة صوتية حية مع المنسّق الذكي"
+          >
+            <div className="nataj-live-call-status">
+              <span
+                className={`nataj-live-call-pulse is-${liveCallPhase}`}
+                aria-hidden="true"
+              />
+              <div>
+                <strong>
+                  {liveCallPhase === 'listening'
+                    ? '🎤 يستمع الآن... تفضل بالكلام'
+                    : liveCallPhase === 'analyzing'
+                      ? '🧠 يحلل طلبك وينسّق الباقة...'
+                      : liveCallPhase === 'speaking'
+                        ? '🔊 المنسّق يتحدث...'
+                        : '📞 المكالمة جاهزة'}
+                </strong>
+                {liveCallTranscript ? (
+                  <p className="nataj-live-call-transcript">
+                    «{liveCallTranscript}»
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="nataj-live-call-actions">
+              {liveCallPhase === 'idle' ? (
+                <button
+                  type="button"
+                  className="nataj-olive-pill"
+                  onClick={startLiveCallTurn}
+                >
+                  تحدث مجددًا
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="nataj-live-call-end-btn"
+                onClick={stopLiveCall}
+              >
+                إنهاء المكالمة
+              </button>
+            </div>
           </div>
         ) : null}
 
-        <div className="nataj-coord-hero-inner">
-          <div className="nataj-coord-hero-content">
-            <div className="nataj-coord-welcome-card">
-              <h1>
-                <span className="nataj-welcome-leaf-emoji" aria-hidden="true">
-                  🌿
-                </span>
-                <span>مرحبًا بك في المنسّق الذكي — نتاج AI</span>
-              </h1>
-              <p>
-                أخبرني بمناسبتك، وميزانيتك، ومنطقتك، وسأنسّق لك باقة من أسر
-                قريبة فورًا
-              </p>
-            </div>
+        {/* Main Chat Conversation Area */}
+        <main
+          className="nataj-coord-chat-stage"
+          aria-label="محادثة المُنسّق الذكي للمناسبات"
+        >
+          <BannerLeaves side="right" />
+          <BannerLeaves side="left" />
 
-            <div
-              className="nataj-coord-hero-chips"
-              role="group"
-              aria-label="اقتراحات سريعة للمحادثة"
-            >
-              {QUICK_CHIPS.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  className="nataj-coord-beige-chip"
-                  disabled={chatMutation.isPending}
-                  onClick={() => void handleSendMessage(chip.prompt)}
+          <div className="nataj-coord-chat-feed" aria-live="polite">
+            {messages.length === 0 ? (
+              <div className="nataj-chat-row is-assistant">
+                <article className="nataj-chat-bubble is-assistant">
+                  <p className="nataj-chat-text">
+                    أهلًا بك! يمكنك الدردشة معي بالكتابة أو الصوت 🎤 أو إرسال
+                    صورة إلهام 📷 مثل:{' '}
+                    <strong>
+                      «أريد تنسيق خطوبة بـ 50000 ريال يمني في إب الظهار»
+                    </strong>
+                    .
+                  </p>
+                </article>
+                <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                  <NatajRobotMascot compact />
+                </div>
+              </div>
+            ) : null}
+
+            {messages.map((msg) => {
+              if (msg.kind === 'user') {
+                return (
+                  <div key={msg.id} className="nataj-chat-row is-user">
+                    <div className="nataj-chat-user-avatar" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                        <circle cx="12" cy="8" r="4" />
+                        <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+                      </svg>
+                    </div>
+                    <article className="nataj-chat-bubble is-user">
+                      {msg.imagePreviewUrl ? (
+                        <img
+                          src={msg.imagePreviewUrl}
+                          alt="صورة إلهام مرفقة"
+                          className="nataj-chat-user-thumb"
+                        />
+                      ) : null}
+                      <p className="nataj-chat-text">{msg.text}</p>
+                      <span className="nataj-chat-time is-user-time">
+                        <span>{msg.time}</span>
+                        <span className="nataj-chat-checks" aria-hidden="true">
+                          ✓✓
+                        </span>
+                      </span>
+                    </article>
+                  </div>
+                );
+              }
+
+              if (msg.kind === 'assistant_text') {
+                const isSpeaking = speakingMsgId === msg.id;
+                return (
+                  <div key={msg.id} className="nataj-chat-row is-assistant">
+                    <article
+                      className={`nataj-chat-bubble is-assistant${msg.subtle ? ' is-confirmation' : ''}`}
+                    >
+                      <p className="nataj-chat-text">{msg.text}</p>
+                      <div className="nataj-chat-bubble-foot">
+                        <button
+                          type="button"
+                          className={`nataj-chat-listen-btn${isSpeaking ? ' is-speaking' : ''}`}
+                          aria-label={isSpeaking ? 'إيقاف الاستماع' : 'استماع للرد'}
+                          title={isSpeaking ? 'إيقاف الاستماع' : 'استماع للرد صوتيًا'}
+                          onClick={() => speakArabicText(msg.text, msg.id)}
+                        >
+                          <span aria-hidden="true">{isSpeaking ? '⏹️' : '🔊'}</span>
+                          <span>{isSpeaking ? 'إيقاف' : 'استماع'}</span>
+                        </button>
+                        <span className="nataj-chat-time">{msg.time}</span>
+                      </div>
+                    </article>
+                    <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                      <NatajRobotMascot compact />
+                    </div>
+                  </div>
+                );
+              }
+
+              if (msg.kind === 'assistant_loading') {
+                return (
+                  <div key={msg.id} className="nataj-chat-row is-assistant">
+                    <article
+                      className="nataj-chat-bubble is-assistant is-loading"
+                      role="status"
+                    >
+                      <div className="nataj-chat-loading-line">
+                        <span>{msg.text}</span>
+                        <span className="nataj-chat-spinner" aria-hidden="true" />
+                      </div>
+                      <span className="nataj-chat-time">{msg.time}</span>
+                    </article>
+                    <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                      <NatajRobotMascot compact />
+                    </div>
+                  </div>
+                );
+              }
+
+              if (msg.kind === 'assistant_error') {
+                return (
+                  <div key={msg.id} className="nataj-chat-row is-assistant">
+                    <article
+                      className="nataj-chat-bubble is-assistant is-error"
+                      role="alert"
+                    >
+                      <p className="nataj-chat-text">{msg.text}</p>
+                      <div className="nataj-chat-error-footer">
+                        <button
+                          type="button"
+                          className="btn-secondary nataj-chat-retry-btn"
+                          disabled={chatMutation.isPending}
+                          onClick={() => void executeChatRequest(msg.retryPayload)}
+                        >
+                          إعادة المحاولة
+                        </button>
+                        <span className="nataj-chat-time">{msg.time}</span>
+                      </div>
+                    </article>
+                    <div className="nataj-chat-bot-avatar" aria-hidden="true">
+                      <NatajRobotMascot compact />
+                    </div>
+                  </div>
+                );
+              }
+
+              // assistant_plan
+              const { plan, reply } = msg;
+              const shortCur = formatShortCurrency(plan.currency);
+              const totalSavingsNum = Number(plan.total_savings) || 0;
+              const allInFavorites =
+                plan.items.length > 0 &&
+                plan.items.every((entry) => isFavorited(entry.product.id));
+              const bundleSaved = Boolean(
+                savedBundleMsgIds[msg.id] || allInFavorites,
+              );
+              const bundleCopied = Boolean(copiedBundleMsgIds[msg.id]);
+              const isSpeakingPlan = speakingMsgId === msg.id;
+
+              return (
+                <div
+                  key={msg.id}
+                  className="nataj-chat-row is-assistant is-plan-row"
                 >
-                  <span className="nataj-chip-icon" aria-hidden="true">
-                    {chip.icon}
-                  </span>
-                  <span>{chip.label}</span>
+                  <article className="nataj-chat-bubble is-assistant is-plan">
+                    <div className="nataj-plan-header">
+                      <div className="nataj-plan-header-top">
+                        <h2>{reply || 'تم تجهيز باقة رائعة لك!'}</h2>
+                        <button
+                          type="button"
+                          className={`nataj-chat-listen-btn${isSpeakingPlan ? ' is-speaking' : ''}`}
+                          aria-label="استماع لملخص الباقة"
+                          onClick={() =>
+                            speakArabicText(
+                              `${reply || ''} ${plan.summary || ''}`.trim(),
+                              msg.id,
+                            )
+                          }
+                        >
+                          <span aria-hidden="true">
+                            {isSpeakingPlan ? '⏹️' : '🔊'}
+                          </span>
+                        </button>
+                      </div>
+                      {plan.summary && plan.summary !== reply ? (
+                        <p className="nataj-plan-summary-copy">{plan.summary}</p>
+                      ) : null}
+                    </div>
+
+                    <div className="nataj-plan-metrics-bar">
+                      <div className="nataj-plan-metric">
+                        <span className="nataj-metric-icon" aria-hidden="true">
+                          💰
+                        </span>
+                        <span className="nataj-metric-label">الإجمالي:</span>
+                        <strong>
+                          {formatNumericAmount(plan.total_price)} {shortCur}
+                        </strong>
+                      </div>
+
+                      <div
+                        className={`nataj-plan-metric${plan.within_budget ? '' : ' is-over-budget'}`}
+                      >
+                        <span className="nataj-metric-icon" aria-hidden="true">
+                          👛
+                        </span>
+                        <span className="nataj-metric-label">المتبقي:</span>
+                        <strong>
+                          {formatNumericAmount(plan.remaining_budget)} {shortCur}
+                        </strong>
+                      </div>
+
+                      <div className="nataj-plan-metric is-savings">
+                        <span className="nataj-metric-icon" aria-hidden="true">
+                          🎁
+                        </span>
+                        <span className="nataj-metric-label">التوفير:</span>
+                        <strong>
+                          {totalSavingsNum > 0
+                            ? `${formatNumericAmount(plan.total_savings)} ${shortCur}`
+                            : `0 ${shortCur}`}
+                        </strong>
+                      </div>
+
+                      <div className="nataj-plan-metric">
+                        <span className="nataj-metric-icon" aria-hidden="true">
+                          👥
+                        </span>
+                        <span className="nataj-metric-label">أسر قريبة:</span>
+                        <strong>{plan.stores_count}</strong>
+                      </div>
+                    </div>
+
+                    {plan.items.length === 0 ? (
+                      <div className="nataj-coord-unfilled-box" role="status">
+                        لم يتم العثور على أصناف مناسبة ضمن الميزانية الحالية.
+                        جرّب كتابة ميزانية أعلى قليلًا أو تعديل تفاصيل الطلب في
+                        المحادثة.
+                      </div>
+                    ) : (
+                      <div className="nataj-coord-items-grid">
+                        {plan.items.map((item, index) => {
+                          const geoMeta =
+                            GEO_PRIORITY_META[item.geo_priority] ??
+                            GEO_PRIORITY_META.other;
+                          const fav = isFavorited(item.product.id);
+                          const isLocked = lockedProductIds.includes(
+                            item.product.id,
+                          );
+                          const storeLink = item.product.store_username
+                            ? `/stores/@${item.product.store_username.replace(/^@/, '')}`
+                            : `/stores/${item.product.store_id}`;
+                          const imgUrl =
+                            item.product.primary_thumbnail ||
+                            item.product.primary_image ||
+                            '/images/hero-banner.jpg';
+
+                          return (
+                            <article
+                              key={`${item.slot_key}-${item.product.id}`}
+                              className={`nataj-coord-item-card${isLocked ? ' is-locked' : ''}`}
+                            >
+                              <div className="nataj-coord-card-slot-bar">
+                                <span className="nataj-coord-slot-pill">
+                                  {item.slot_label}
+                                </span>
+                                {isLocked ? (
+                                  <span className="nataj-coord-locked-tag">
+                                    🔒 مثبّت
+                                  </span>
+                                ) : null}
+                              </div>
+
+                              <div className="nataj-coord-item-media">
+                                <Link
+                                  to={`/products/${item.product.id}`}
+                                  state={{
+                                    backTo: `${location.pathname}${location.search}`,
+                                  }}
+                                >
+                                  <img src={imgUrl} alt={item.product.name} />
+                                </Link>
+
+                                {item.has_active_offer ? (
+                                  <span className="nataj-product-badge is-offer">
+                                    عرض خاص
+                                  </span>
+                                ) : null}
+
+                                <button
+                                  type="button"
+                                  className={`nataj-fav-heart-btn${fav ? ' is-active' : ''}`}
+                                  aria-label={
+                                    fav
+                                      ? 'إزالة من المفضلة'
+                                      : 'إضافة إلى المفضلة'
+                                  }
+                                  aria-pressed={fav}
+                                  onClick={() => void toggleFavorite(item.product)}
+                                >
+                                  <HeartIcon size={18} filled={fav} />
+                                </button>
+                              </div>
+
+                              <div className="nataj-coord-item-body">
+                                <h3 className="nataj-coord-item-title">
+                                  <Link
+                                    to={`/products/${item.product.id}`}
+                                    state={{
+                                      backTo: `${location.pathname}${location.search}`,
+                                    }}
+                                  >
+                                    {item.product.name}
+                                  </Link>
+                                </h3>
+
+                                {item.match_reason ? (
+                                  <p className="nataj-coord-match-reason">
+                                    {item.match_reason}
+                                  </p>
+                                ) : null}
+
+                                <div className="nataj-coord-price-box">
+                                  <strong className="nataj-coord-effective-price">
+                                    {formatNumericAmount(item.effective_price)}{' '}
+                                    {shortCur}
+                                  </strong>
+                                  {item.has_active_offer ? (
+                                    <span className="nataj-fav-old-price">
+                                      {formatNumericAmount(item.original_price)}{' '}
+                                      {shortCur}
+                                    </span>
+                                  ) : null}
+                                  {Number(item.savings) > 0 ? (
+                                    <span className="nataj-coord-saving-chip">
+                                      <TagIcon size={12} />
+                                      <span>
+                                        توفير {formatNumericAmount(item.savings)}
+                                      </span>
+                                    </span>
+                                  ) : null}
+                                </div>
+
+                                <div className="nataj-coord-item-meta">
+                                  <Link
+                                    to={storeLink}
+                                    state={{
+                                      backTo: `${location.pathname}${location.search}`,
+                                    }}
+                                    className="nataj-coord-store-link"
+                                  >
+                                    <StoreIcon size={13} />
+                                    <span>{item.product.store_name}</span>
+                                    {item.product.store_is_verified ? (
+                                      <span
+                                        className="nataj-verified-inline"
+                                        title="متجر موثق"
+                                      >
+                                        <VerifiedBadgeIcon size={13} />
+                                      </span>
+                                    ) : null}
+                                  </Link>
+                                  <span
+                                    className={`nataj-coord-geo-pill ${geoMeta.className}`}
+                                  >
+                                    <PinIcon size={11} />
+                                    <span>{geoMeta.label}</span>
+                                  </span>
+                                </div>
+
+                                <div className="nataj-coord-item-actions">
+                                  <button
+                                    type="button"
+                                    className="nataj-coord-card-btn"
+                                    disabled={swapMutation.isPending}
+                                    onClick={() =>
+                                      void handleRequestSwap(
+                                        msg.id,
+                                        plan,
+                                        index,
+                                        item,
+                                      )
+                                    }
+                                  >
+                                    <span aria-hidden="true">⇄</span>
+                                    <span>استبدل بديل</span>
+                                  </button>
+                                  <Link
+                                    to={`/products/${item.product.id}`}
+                                    state={{
+                                      backTo: `${location.pathname}${location.search}`,
+                                    }}
+                                    className="nataj-coord-card-btn"
+                                  >
+                                    <span aria-hidden="true">👁</span>
+                                    <span>عرض المنتج</span>
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    className={`nataj-coord-card-btn${isLocked ? ' is-locked-active' : ''}`}
+                                    aria-pressed={isLocked}
+                                    aria-label={
+                                      isLocked
+                                        ? `إلغاء تثبيت ${item.product.name}`
+                                        : `تثبيت ${item.product.name}`
+                                    }
+                                    onClick={() =>
+                                      handleToggleLockProduct(item.product.id)
+                                    }
+                                  >
+                                    <span aria-hidden="true">🔒</span>
+                                    <span>{isLocked ? 'مثبّت' : 'تثبيت'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="nataj-coord-card-btn is-exclude-btn"
+                                    disabled={chatMutation.isPending}
+                                    aria-label={`استبعاد ${item.product.name}`}
+                                    onClick={() => handleExcludeProduct(item)}
+                                  >
+                                    <span aria-hidden="true">❌</span>
+                                    <span>استبعاد</span>
+                                  </button>
+                                </div>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {plan.unfilled_slots.length > 0 ? (
+                      <div className="nataj-coord-unfilled-box" role="status">
+                        <strong>فئات لم تكتمل في هذه الباقة:</strong>
+                        <ul>
+                          {plan.unfilled_slots.map((slot) => (
+                            <li key={slot.slot_key}>
+                              <strong>{slot.slot_label}:</strong> {slot.reason}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
+                    <div className="nataj-coord-order-footer">
+                      {plan.items.length > 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            className={`nataj-coord-save-fav-btn${bundleSaved ? ' is-saved' : ''}`}
+                            onClick={() =>
+                              void handleSaveBundleToFavorites(msg.id, plan)
+                            }
+                          >
+                            <HeartIcon size={16} filled={bundleSaved} />
+                            <span>
+                              {bundleSaved
+                                ? 'تم حفظ الباقة في المفضلة'
+                                : 'حفظ الباقة في المفضلة'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            className="nataj-coord-copy-btn"
+                            onClick={() =>
+                              void handleCopyBundleSummary(msg.id, plan)
+                            }
+                          >
+                            <ShareIcon size={15} />
+                            <span>
+                              {bundleCopied
+                                ? 'تم نسخ ملخص الباقة ✓'
+                                : 'نسخ / مشاركة ملخص الباقة'}
+                            </span>
+                          </button>
+                        </>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        className="nataj-coord-order-disabled-btn"
+                        title="يتاح إتمام الطلب الموحد في المرحلة القادمة"
+                      >
+                        <LockIcon size={16} />
+                        <span>إضافة للطلب</span>
+                      </button>
+                      <span className="nataj-chat-time nataj-plan-time">
+                        {msg.time}
+                      </span>
+                    </div>
+                  </article>
+                </div>
+              );
+            })}
+            <div ref={messagesEndRef} />
+          </div>
+        </main>
+
+        {/* Bottom Chat Composer Dock */}
+        <footer className="nataj-coord-composer-dock">
+          {budgetOptions.length > 0 ? (
+            <div
+              className="nataj-coord-budget-options"
+              role="group"
+              aria-label="خيارات الميزانية المقترحة"
+            >
+              {budgetOptions.map((opt) => {
+                const curLabel = opt.currency
+                  ? formatShortCurrency(opt.currency)
+                  : context.currency
+                    ? formatShortCurrency(context.currency)
+                    : '';
+                const promptText =
+                  opt.prompt ||
+                  `اعتمد خيار ${opt.label} بميزانية ${opt.budget} ${curLabel}`.trim();
+                return (
+                  <button
+                    key={`${opt.label}-${opt.budget}`}
+                    type="button"
+                    className="nataj-budget-option-card"
+                    disabled={chatMutation.isPending}
+                    onClick={() => void handleSendMessage(promptText)}
+                  >
+                    <strong>{opt.label}</strong>
+                    <span>
+                      {formatNumericAmount(opt.budget)} {curLabel}
+                    </span>
+                    {opt.description ? <small>{opt.description}</small> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {suggestedReplies.length > 0 ? (
+            <div
+              className="nataj-coord-suggested-replies"
+              role="group"
+              aria-label="اقتراحات المنسّق الذكية"
+            >
+              {suggestedReplies.map((reply) => (
+                <button
+                  key={reply}
+                  type="button"
+                  className="nataj-suggested-reply-pill"
+                  disabled={chatMutation.isPending}
+                  onClick={() => void handleSendMessage(reply)}
+                >
+                  <span aria-hidden="true">✨</span>
+                  <span>{reply}</span>
                 </button>
               ))}
             </div>
-          </div>
+          ) : null}
 
-          <div className="nataj-coord-hero-mascot">
-            <NatajRobotMascot />
-          </div>
-        </div>
-      </section>
+          {voiceNotice ? (
+            <p className="nataj-voice-notice" role="status">
+              {voiceNotice}
+            </p>
+          ) : null}
 
-      {/* Main Chat Conversation Area */}
-      <main
-        className="nataj-coord-chat-stage"
-        aria-label="محادثة المُنسّق الذكي للمناسبات"
-      >
-        <BannerLeaves side="right" />
-        <BannerLeaves side="left" />
+          {pendingImageFile ? (
+            <div className="nataj-pending-image-chip">
+              {pendingImagePreview ? (
+                <img src={pendingImagePreview} alt={pendingImageFile.name} />
+              ) : null}
+              <span>{pendingImageFile.name}</span>
+              <button
+                type="button"
+                aria-label="إزالة صورة الإلهام"
+                onClick={() => {
+                  setPendingImageFile(null);
+                  setPendingImagePreview(null);
+                }}
+              >
+                <CloseIcon size={14} />
+              </button>
+            </div>
+          ) : null}
 
-        <div className="nataj-coord-chat-feed" aria-live="polite">
-          {messages.length === 0 ? (
-            <div className="nataj-chat-row is-assistant">
-              <article className="nataj-chat-bubble is-assistant">
-                <p className="nataj-chat-text">
-                  أهلًا بك! يمكنك الدردشة معي بحرية أو كتابة طلبك مباشرة مثل:{' '}
-                  <strong>
-                    «أريد تنسيق خطوبة بـ 50000 ريال يمني في إب الظهار»
-                  </strong>{' '}
-                  أو الضغط على إحدى المناسبات بالأعلى.
-                </p>
-              </article>
-              <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                <NatajRobotMascot compact />
+          {isLocationOpen ? (
+            <div
+              className="nataj-chat-location-popover"
+              role="region"
+              aria-label="اختيار المحافظة والمديرية"
+            >
+              <div className="nataj-chat-location-popover-head">
+                <strong>تحديد المنطقة الجغرافية (اختياري)</strong>
+                <button
+                  type="button"
+                  className="nataj-inline-modal-close"
+                  aria-label="إغلاق قائمة المنطقة"
+                  onClick={() => setIsLocationOpen(false)}
+                >
+                  <CloseIcon size={16} />
+                </button>
+              </div>
+              <div className="nataj-coord-row-2">
+                <LocationFields
+                  governorateId={effectiveGovernorateId}
+                  districtId={effectiveDistrictId}
+                  disabled={chatMutation.isPending}
+                  onGovernorateChange={(nextGov) => {
+                    setLocationClearedByUser(nextGov === 0);
+                    setContext((prev) => ({
+                      ...prev,
+                      governorateId: nextGov,
+                      districtId: 0,
+                      governorateName: '',
+                      districtName: '',
+                    }));
+                  }}
+                  onDistrictChange={(nextDist) => {
+                    if (nextDist > 0) {
+                      setLocationClearedByUser(false);
+                    }
+                    setContext((prev) => ({
+                      ...prev,
+                      districtId: nextDist,
+                      districtName: '',
+                    }));
+                  }}
+                />
+              </div>
+              <div className="nataj-chat-location-popover-actions">
+                <button
+                  type="button"
+                  className="nataj-outline-pill"
+                  onClick={() => {
+                    setLocationClearedByUser(true);
+                    setContext((prev) => ({
+                      ...prev,
+                      governorateId: 0,
+                      districtId: 0,
+                      governorateName: '',
+                      districtName: '',
+                    }));
+                    setIsLocationOpen(false);
+                  }}
+                >
+                  مسح المنطقة
+                </button>
+                <button
+                  type="button"
+                  className="nataj-olive-pill"
+                  onClick={() => setIsLocationOpen(false)}
+                >
+                  حفظ المنطقة
+                </button>
               </div>
             </div>
           ) : null}
 
-          {messages.map((msg) => {
-            if (msg.kind === 'user') {
-              return (
-                <div key={msg.id} className="nataj-chat-row is-user">
-                  <div className="nataj-chat-user-avatar" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                      <circle cx="12" cy="8" r="4" />
-                      <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
-                    </svg>
-                  </div>
-                  <article className="nataj-chat-bubble is-user">
-                    <p className="nataj-chat-text">{msg.text}</p>
-                    <span className="nataj-chat-time is-user-time">
-                      <span>{msg.time}</span>
-                      <span className="nataj-chat-checks" aria-hidden="true">
-                        ✓✓
-                      </span>
-                    </span>
-                  </article>
-                </div>
-              );
-            }
-
-            if (msg.kind === 'assistant_text') {
-              return (
-                <div key={msg.id} className="nataj-chat-row is-assistant">
-                  <article
-                    className={`nataj-chat-bubble is-assistant${msg.subtle ? ' is-confirmation' : ''}`}
-                  >
-                    <p className="nataj-chat-text">{msg.text}</p>
-                    <span className="nataj-chat-time">{msg.time}</span>
-                  </article>
-                  <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                    <NatajRobotMascot compact />
-                  </div>
-                </div>
-              );
-            }
-
-            if (msg.kind === 'assistant_loading') {
-              return (
-                <div key={msg.id} className="nataj-chat-row is-assistant">
-                  <article
-                    className="nataj-chat-bubble is-assistant is-loading"
-                    role="status"
-                  >
-                    <div className="nataj-chat-loading-line">
-                      <span>{msg.text}</span>
-                      <span className="nataj-chat-spinner" aria-hidden="true" />
-                    </div>
-                    <span className="nataj-chat-time">{msg.time}</span>
-                  </article>
-                  <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                    <NatajRobotMascot compact />
-                  </div>
-                </div>
-              );
-            }
-
-            if (msg.kind === 'assistant_error') {
-              return (
-                <div key={msg.id} className="nataj-chat-row is-assistant">
-                  <article
-                    className="nataj-chat-bubble is-assistant is-error"
-                    role="alert"
-                  >
-                    <p className="nataj-chat-text">{msg.text}</p>
-                    <div className="nataj-chat-error-footer">
-                      <button
-                        type="button"
-                        className="btn-secondary nataj-chat-retry-btn"
-                        disabled={chatMutation.isPending}
-                        onClick={() => void executeChatRequest(msg.retryPayload)}
-                      >
-                        إعادة المحاولة
-                      </button>
-                      <span className="nataj-chat-time">{msg.time}</span>
-                    </div>
-                  </article>
-                  <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                    <NatajRobotMascot compact />
-                  </div>
-                </div>
-              );
-            }
-
-            // assistant_plan
-            const { plan, reply } = msg;
-            const shortCur = formatShortCurrency(plan.currency);
-            const totalSavingsNum = Number(plan.total_savings) || 0;
-            const allInFavorites =
-              plan.items.length > 0 &&
-              plan.items.every((entry) => isFavorited(entry.product.id));
-            const bundleSaved = Boolean(savedBundleMsgIds[msg.id] || allInFavorites);
-
-            return (
-              <div
-                key={msg.id}
-                className="nataj-chat-row is-assistant is-plan-row"
-              >
-                <article className="nataj-chat-bubble is-assistant is-plan">
-                  <div className="nataj-plan-header">
-                    <h2>{reply || 'تم تجهيز باقة رائعة لك!'}</h2>
-                    {plan.summary && plan.summary !== reply ? (
-                      <p className="nataj-plan-summary-copy">{plan.summary}</p>
-                    ) : null}
-                  </div>
-
-                  {/* Horizontal 4-Metric Bar with Dividers */}
-                  <div className="nataj-plan-metrics-bar">
-                    <div className="nataj-plan-metric">
-                      <span className="nataj-metric-icon" aria-hidden="true">
-                        💰
-                      </span>
-                      <span className="nataj-metric-label">الإجمالي:</span>
-                      <strong>
-                        {formatNumericAmount(plan.total_price)} {shortCur}
-                      </strong>
-                    </div>
-
-                    <div
-                      className={`nataj-plan-metric${plan.within_budget ? '' : ' is-over-budget'}`}
-                    >
-                      <span className="nataj-metric-icon" aria-hidden="true">
-                        👛
-                      </span>
-                      <span className="nataj-metric-label">المتبقي:</span>
-                      <strong>
-                        {formatNumericAmount(plan.remaining_budget)} {shortCur}
-                      </strong>
-                    </div>
-
-                    <div className="nataj-plan-metric is-savings">
-                      <span className="nataj-metric-icon" aria-hidden="true">
-                        🎁
-                      </span>
-                      <span className="nataj-metric-label">التوفير:</span>
-                      <strong>
-                        {totalSavingsNum > 0
-                          ? `${formatNumericAmount(plan.total_savings)} ${shortCur}`
-                          : `0 ${shortCur}`}
-                      </strong>
-                    </div>
-
-                    <div className="nataj-plan-metric">
-                      <span className="nataj-metric-icon" aria-hidden="true">
-                        👥
-                      </span>
-                      <span className="nataj-metric-label">أسر قريبة:</span>
-                      <strong>{plan.stores_count}</strong>
-                    </div>
-                  </div>
-
-                  {plan.items.length === 0 ? (
-                    <div className="nataj-coord-unfilled-box" role="status">
-                      لم يتم العثور على أصناف مناسبة ضمن الميزانية الحالية.
-                      جرّب كتابة ميزانية أعلى قليلًا أو تعديل تفاصيل الطلب في
-                      المحادثة.
-                    </div>
-                  ) : (
-                    <div className="nataj-coord-items-grid">
-                      {plan.items.map((item, index) => {
-                        const geoMeta =
-                          GEO_PRIORITY_META[item.geo_priority] ??
-                          GEO_PRIORITY_META.other;
-                        const fav = isFavorited(item.product.id);
-                        const isLocked = lockedProductIds.includes(
-                          item.product.id,
-                        );
-                        const storeLink = item.product.store_username
-                          ? `/stores/@${item.product.store_username.replace(/^@/, '')}`
-                          : `/stores/${item.product.store_id}`;
-                        const imgUrl =
-                          item.product.primary_thumbnail ||
-                          item.product.primary_image ||
-                          '/images/hero-banner.jpg';
-
-                        return (
-                          <article
-                            key={`${item.slot_key}-${item.product.id}`}
-                            className={`nataj-coord-item-card${isLocked ? ' is-locked' : ''}`}
-                          >
-                            {/* Slot label header bar above product */}
-                            <div className="nataj-coord-card-slot-bar">
-                              <span className="nataj-coord-slot-pill">
-                                {item.slot_label}
-                              </span>
-                              {isLocked ? (
-                                <span className="nataj-coord-locked-tag">
-                                  🔒 مثبّت
-                                </span>
-                              ) : null}
-                            </div>
-
-                            <div className="nataj-coord-item-media">
-                              <Link
-                                to={`/products/${item.product.id}`}
-                                state={{
-                                  backTo: `${location.pathname}${location.search}`,
-                                }}
-                              >
-                                <img src={imgUrl} alt={item.product.name} />
-                              </Link>
-
-                              {item.has_active_offer ? (
-                                <span className="nataj-product-badge is-offer">
-                                  عرض خاص
-                                </span>
-                              ) : null}
-
-                              <button
-                                type="button"
-                                className={`nataj-fav-heart-btn${fav ? ' is-active' : ''}`}
-                                aria-label={
-                                  fav
-                                    ? 'إزالة من المفضلة'
-                                    : 'إضافة إلى المفضلة'
-                                }
-                                aria-pressed={fav}
-                                onClick={() => void toggleFavorite(item.product)}
-                              >
-                                <HeartIcon size={18} filled={fav} />
-                              </button>
-                            </div>
-
-                            <div className="nataj-coord-item-body">
-                              <h3 className="nataj-coord-item-title">
-                                <Link
-                                  to={`/products/${item.product.id}`}
-                                  state={{
-                                    backTo: `${location.pathname}${location.search}`,
-                                  }}
-                                >
-                                  {item.product.name}
-                                </Link>
-                              </h3>
-
-                              {item.match_reason ? (
-                                <p className="nataj-coord-match-reason">
-                                  {item.match_reason}
-                                </p>
-                              ) : null}
-
-                              <div className="nataj-coord-price-box">
-                                <strong className="nataj-coord-effective-price">
-                                  {formatNumericAmount(item.effective_price)}{' '}
-                                  {shortCur}
-                                </strong>
-                                {item.has_active_offer ? (
-                                  <span className="nataj-fav-old-price">
-                                    {formatNumericAmount(item.original_price)}{' '}
-                                    {shortCur}
-                                  </span>
-                                ) : null}
-                                {Number(item.savings) > 0 ? (
-                                  <span className="nataj-coord-saving-chip">
-                                    <TagIcon size={12} />
-                                    <span>
-                                      توفير {formatNumericAmount(item.savings)}
-                                    </span>
-                                  </span>
-                                ) : null}
-                              </div>
-
-                              <div className="nataj-coord-item-meta">
-                                <Link
-                                  to={storeLink}
-                                  state={{
-                                    backTo: `${location.pathname}${location.search}`,
-                                  }}
-                                  className="nataj-coord-store-link"
-                                >
-                                  <StoreIcon size={13} />
-                                  <span>{item.product.store_name}</span>
-                                  {item.product.store_is_verified ? (
-                                    <span
-                                      className="nataj-verified-inline"
-                                      title="متجر موثق"
-                                    >
-                                      <VerifiedBadgeIcon size={13} />
-                                    </span>
-                                  ) : null}
-                                </Link>
-                                <span
-                                  className={`nataj-coord-geo-pill ${geoMeta.className}`}
-                                >
-                                  <PinIcon size={11} />
-                                  <span>{geoMeta.label}</span>
-                                </span>
-                              </div>
-
-                              <div className="nataj-coord-item-actions">
-                                <button
-                                  type="button"
-                                  className="nataj-coord-card-btn"
-                                  disabled={swapMutation.isPending}
-                                  onClick={() =>
-                                    void handleRequestSwap(
-                                      msg.id,
-                                      plan,
-                                      index,
-                                      item,
-                                    )
-                                  }
-                                >
-                                  <span aria-hidden="true">⇄</span>
-                                  <span>استبدل بديل</span>
-                                </button>
-                                <Link
-                                  to={`/products/${item.product.id}`}
-                                  state={{
-                                    backTo: `${location.pathname}${location.search}`,
-                                  }}
-                                  className="nataj-coord-card-btn"
-                                >
-                                  <span aria-hidden="true">👁</span>
-                                  <span>عرض المنتج</span>
-                                </Link>
-                                <button
-                                  type="button"
-                                  className={`nataj-coord-card-btn${isLocked ? ' is-locked-active' : ''}`}
-                                  aria-pressed={isLocked}
-                                  aria-label={
-                                    isLocked
-                                      ? `إلغاء تثبيت ${item.product.name}`
-                                      : `تثبيت ${item.product.name}`
-                                  }
-                                  onClick={() =>
-                                    handleToggleLockProduct(item.product.id)
-                                  }
-                                >
-                                  <span aria-hidden="true">🔒</span>
-                                  <span>{isLocked ? 'مثبّت' : 'تثبيت'}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="nataj-coord-card-btn is-exclude-btn"
-                                  disabled={chatMutation.isPending}
-                                  aria-label={`استبعاد ${item.product.name}`}
-                                  onClick={() => handleExcludeProduct(item)}
-                                >
-                                  <span aria-hidden="true">❌</span>
-                                  <span>استبعاد</span>
-                                </button>
-                              </div>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {plan.unfilled_slots.length > 0 ? (
-                    <div className="nataj-coord-unfilled-box" role="status">
-                      <strong>فئات لم تكتمل في هذه الباقة:</strong>
-                      <ul>
-                        {plan.unfilled_slots.map((slot) => (
-                          <li key={slot.slot_key}>
-                            <strong>{slot.slot_label}:</strong> {slot.reason}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-
-                  <div className="nataj-coord-order-footer">
-                    {plan.items.length > 0 ? (
-                      <button
-                        type="button"
-                        className={`nataj-coord-save-fav-btn${bundleSaved ? ' is-saved' : ''}`}
-                        onClick={() =>
-                          void handleSaveBundleToFavorites(msg.id, plan)
-                        }
-                      >
-                        <HeartIcon size={16} filled={bundleSaved} />
-                        <span>
-                          {bundleSaved
-                            ? 'تم حفظ الباقة في المفضلة'
-                            : 'حفظ الباقة في المفضلة'}
-                        </span>
-                      </button>
-                    ) : null}
-
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      className="nataj-coord-order-disabled-btn"
-                      title="يتاح إتمام الطلب الموحد في المرحلة القادمة"
-                    >
-                      <LockIcon size={16} />
-                      <span>إضافة للطلب</span>
-                    </button>
-                    <span className="nataj-coord-order-hint">
-                      يتاح إتمام الطلب الموحد في المرحلة القادمة
-                    </span>
-                    <span className="nataj-chat-time nataj-plan-time">
-                      {msg.time}
-                    </span>
-                  </div>
-                </article>
-              </div>
-            );
-          })}
-          <div ref={messagesEndRef} />
-        </div>
-      </main>
-
-      {/* Bottom Single-Row Chat Composer matching Mockup */}
-      <footer className="nataj-coord-composer-dock">
-        {suggestedReplies.length > 0 ? (
-          <div
-            className="nataj-coord-suggested-replies"
-            role="group"
-            aria-label="اقتراحات المنسّق الذكية"
+          <form
+            className="nataj-coord-composer-bar"
+            onSubmit={handleComposerSubmit}
+            noValidate
           >
-            {suggestedReplies.map((reply) => (
-              <button
-                key={reply}
-                type="button"
-                className="nataj-suggested-reply-pill"
-                disabled={chatMutation.isPending}
-                onClick={() => void handleSendMessage(reply)}
-              >
-                <span aria-hidden="true">✨</span>
-                <span>{reply}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
+            <button
+              type="submit"
+              className="nataj-composer-send-btn"
+              disabled={
+                chatMutation.isPending ||
+                (!inputText.trim() && !pendingImageFile)
+              }
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+              </svg>
+              <span>إرسال</span>
+            </button>
 
-        {isLocationOpen ? (
-          <div
-            className="nataj-chat-location-popover"
-            role="region"
-            aria-label="اختيار المحافظة والمديرية"
-          >
-            <div className="nataj-chat-location-popover-head">
-              <strong>تحديد المنطقة الجغرافية (اختياري)</strong>
-              <button
-                type="button"
-                className="nataj-inline-modal-close"
-                aria-label="إغلاق قائمة المنطقة"
-                onClick={() => setIsLocationOpen(false)}
-              >
-                <CloseIcon size={16} />
-              </button>
-            </div>
-            <div className="nataj-coord-row-2">
-              <LocationFields
-                governorateId={effectiveGovernorateId}
-                districtId={effectiveDistrictId}
-                disabled={chatMutation.isPending}
-                onGovernorateChange={(nextGov) => {
-                  setLocationClearedByUser(nextGov === 0);
-                  setContext((prev) => ({
-                    ...prev,
-                    governorateId: nextGov,
-                    districtId: 0,
-                    governorateName: '',
-                    districtName: '',
-                  }));
-                }}
-                onDistrictChange={(nextDist) => {
-                  if (nextDist > 0) {
-                    setLocationClearedByUser(false);
-                  }
-                  setContext((prev) => ({
-                    ...prev,
-                    districtId: nextDist,
-                    districtName: '',
-                  }));
-                }}
-              />
-            </div>
-            <div className="nataj-chat-location-popover-actions">
-              <button
-                type="button"
-                className="nataj-outline-pill"
-                onClick={() => {
-                  setLocationClearedByUser(true);
-                  setContext((prev) => ({
-                    ...prev,
-                    governorateId: 0,
-                    districtId: 0,
-                    governorateName: '',
-                    districtName: '',
-                  }));
-                  setIsLocationOpen(false);
-                }}
-              >
-                مسح المنطقة
-              </button>
-              <button
-                type="button"
-                className="nataj-olive-pill"
-                onClick={() => setIsLocationOpen(false)}
-              >
-                حفظ المنطقة
-              </button>
-            </div>
-          </div>
-        ) : null}
+            <input
+              type="text"
+              className="nataj-composer-input"
+              aria-label="رسالتك إلى المنسّق الذكي"
+              placeholder="اكتب رسالتك هنا أو استخدم المايكروفون 🎤..."
+              value={inputText}
+              disabled={chatMutation.isPending}
+              onChange={(event) => setInputText(event.target.value)}
+            />
 
-        <form
-          className="nataj-coord-composer-bar"
-          onSubmit={handleComposerSubmit}
-          noValidate
-        >
-          <button
-            type="submit"
-            className="nataj-composer-send-btn"
-            disabled={chatMutation.isPending || !inputText.trim()}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-            </svg>
-            <span>إرسال</span>
-          </button>
+            <button
+              type="button"
+              className={`nataj-composer-icon-btn${isRecording ? ' is-recording' : ''}`}
+              aria-label={isRecording ? 'إيقاف التسجيل الصوتي' : 'إملاء صوتي'}
+              title={isRecording ? 'إيقاف التسجيل الصوتي' : 'إملاء صوتي بالعربية'}
+              disabled={chatMutation.isPending || transcribeMutation.isPending}
+              onClick={() => void handleToggleVoiceDictation()}
+            >
+              <span aria-hidden="true">{isRecording ? '⏹️' : '🎤'}</span>
+            </button>
 
-          <input
-            type="text"
-            className="nataj-composer-input"
-            aria-label="رسالتك إلى المنسّق الذكي"
-            placeholder="اكتب رسالتك هنا..."
-            value={inputText}
-            disabled={chatMutation.isPending}
-            onChange={(event) => setInputText(event.target.value)}
-          />
+            <button
+              type="button"
+              className="nataj-composer-icon-btn"
+              aria-label="إرفاق صورة إلهام"
+              title="إرفاق صورة إلهام للباقة"
+              disabled={chatMutation.isPending}
+              onClick={() => imageInputRef.current?.click()}
+            >
+              <CameraIcon size={19} />
+            </button>
 
-          <button
-            type="button"
-            className={`nataj-composer-pill-btn${context.currency ? ' is-active' : ''}`}
-            aria-label="تبديل العملة السريعة"
-            title="اضغط لتحديد العملة (تلقائي / ريال يمني / ريال سعودي)"
-            onClick={handleCycleCurrency}
-          >
-            {context.currency === 'YER' ? (
-              <YemenFlagIcon />
-            ) : context.currency === 'SAR' ? (
-              <SaudiFlagIcon />
-            ) : (
-              <span aria-hidden="true">💱</span>
-            )}
-            <span>
-              {context.currency === 'YER'
-                ? 'ريال يمني (ر.ي)'
-                : context.currency === 'SAR'
-                  ? 'ريال سعودي (ر.س)'
-                  : 'العملة (تلقائي)'}
-            </span>
-          </button>
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="visually-hidden"
+              aria-label="اختيار صورة إلهام"
+              onChange={handleImageFileChange}
+            />
 
-          <button
-            type="button"
-            className={`nataj-composer-pill-btn${effectiveGovernorateId > 0 ? ' is-active' : ''}`}
-            aria-label="اختيار المنطقة الجغرافية"
-            aria-expanded={isLocationOpen}
-            onClick={() => setIsLocationOpen((prev) => !prev)}
-          >
-            <span className="nataj-composer-pin-icon" aria-hidden="true">
-              <PinIcon size={16} />
-            </span>
-            <span>{locationSummary || 'الموقع'}</span>
-          </button>
+            <button
+              type="button"
+              className={`nataj-composer-pill-btn${context.currency ? ' is-active' : ''}`}
+              aria-label="تبديل العملة السريعة"
+              title="اضغط لتحديد العملة (تلقائي / ريال يمني / ريال سعودي)"
+              onClick={handleCycleCurrency}
+            >
+              {context.currency === 'YER' ? (
+                <YemenFlagIcon />
+              ) : context.currency === 'SAR' ? (
+                <SaudiFlagIcon />
+              ) : (
+                <span aria-hidden="true">💱</span>
+              )}
+              <span>
+                {context.currency === 'YER'
+                  ? 'ريال يمني (ر.ي)'
+                  : context.currency === 'SAR'
+                    ? 'ريال سعودي (ر.س)'
+                    : 'العملة (تلقائي)'}
+              </span>
+            </button>
 
-          <span className="nataj-composer-divider" aria-hidden="true" />
-
-          <button
-            type="button"
-            className="nataj-composer-pill-btn is-new-chat"
-            onClick={handleResetConversation}
-          >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              <line x1="12" y1="7" x2="12" y2="13" />
-              <line x1="9" y1="10" x2="15" y2="10" />
-            </svg>
-            <span>محادثة جديدة</span>
-          </button>
-        </form>
-      </footer>
-
-      {/* Saved Sessions Modal («تنسيقاتي السابقة») */}
-      {isSessionsOpen ? (
-        <div
-          className="nataj-modal-overlay"
-          role="presentation"
-          onClick={() => setIsSessionsOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="coord-sessions-heading"
-            className="nataj-inline-modal nataj-coord-sessions-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="nataj-inline-modal-header">
-              <h2 id="coord-sessions-heading">تنسيقاتي السابقة</h2>
-              <button
-                type="button"
-                className="nataj-inline-modal-close"
-                aria-label="إغلاق تنسيقاتي السابقة"
-                onClick={() => setIsSessionsOpen(false)}
-              >
-                <CloseIcon size={18} />
-              </button>
-            </div>
-
-            {sessionsError ? (
-              <div className="nataj-coord-error-box" role="alert">
-                <span>{sessionsError}</span>
-              </div>
-            ) : null}
-
-            {sessionsQuery.isPending ? (
-              <p className="nataj-coord-swap-status">
-                جارٍ تحميل تنسيقاتك السابقة...
-              </p>
-            ) : sessionsQuery.isError ? (
-              <div className="nataj-coord-error-box" role="alert">
-                <span>تعذر تحميل قائمة التنسيقات السابقة حاليًا.</span>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => void sessionsQuery.refetch()}
-                >
-                  إعادة المحاولة
-                </button>
-              </div>
-            ) : (sessionsQuery.data?.length ?? 0) === 0 ? (
-              <p className="nataj-coord-swap-status">
-                لا توجد تنسيقات محفوظة بعد. ابدأ محادثة جديدة وسيتم حفظها هنا
-                تلقائيًا.
-              </p>
-            ) : (
-              <div className="nataj-coord-sessions-list">
-                {(sessionsQuery.data ?? []).map((sess) => {
-                  const isCurrent =
-                    sessionId !== null && String(sessionId) === String(sess.id);
-                  return (
-                    <article
-                      key={sess.id}
-                      className={`nataj-coord-session-row${isCurrent ? ' is-current' : ''}`}
-                    >
-                      <div className="nataj-coord-session-info">
-                        <strong>
-                          {sess.title || sess.occasion || `تنسيق #${sess.id}`}
-                        </strong>
-                        <span className="nataj-coord-session-meta">
-                          {sess.budget
-                            ? `${formatNumericAmount(sess.budget)} ${sess.currency ? formatShortCurrency(sess.currency) : ''}`
-                            : 'محادثة جارية'}
-                          {sess.updated_at
-                            ? ` • ${formatSessionDate(sess.updated_at)}`
-                            : ''}
-                        </span>
-                      </div>
-                      <div className="nataj-coord-session-actions">
-                        <button
-                          type="button"
-                          className="nataj-olive-pill"
-                          disabled={openSessionMutation.isPending}
-                          onClick={() => void handleOpenSavedSession(sess.id)}
-                        >
-                          فتح
-                        </button>
-                        <button
-                          type="button"
-                          className="nataj-session-delete-btn"
-                          aria-label={`حذف ${sess.title || sess.occasion || `تنسيق ${sess.id}`}`}
-                          disabled={deleteSessionMutation.isPending}
-                          onClick={() => deleteSessionMutation.mutate(sess.id)}
-                        >
-                          <TrashIcon size={16} />
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      ) : null}
+            <button
+              type="button"
+              className={`nataj-composer-pill-btn${effectiveGovernorateId > 0 ? ' is-active' : ''}`}
+              aria-label="اختيار المنطقة الجغرافية"
+              aria-expanded={isLocationOpen}
+              onClick={() => setIsLocationOpen((prev) => !prev)}
+            >
+              <span className="nataj-composer-pin-icon" aria-hidden="true">
+                <PinIcon size={16} />
+              </span>
+              <span>{locationSummary || 'الموقع'}</span>
+            </button>
+          </form>
+        </footer>
+      </div>
 
       {/* Swap Modal */}
       {swapState ? (

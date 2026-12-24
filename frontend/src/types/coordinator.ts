@@ -110,6 +110,15 @@ export type CoordinatorChatContext = {
   current_plan_items?: CoordinatorCurrentPlanItem[];
 };
 
+export type CoordinatorBudgetOption = {
+  tier?: 'economic' | 'balanced' | 'complete';
+  label: string;
+  budget: string;
+  currency?: Currency;
+  description?: string;
+  prompt?: string;
+};
+
 export type CoordinatorChatPayload = {
   session_id?: number | string | null;
   message: string;
@@ -121,6 +130,7 @@ export type CoordinatorChatPayload = {
   clear_location?: boolean;
   locked_product_ids?: number[];
   excluded_product_ids?: number[];
+  inspiration_image?: File | null;
 };
 
 export type CoordinatorChatAction = 'chat' | 'plan';
@@ -132,7 +142,13 @@ export type CoordinatorChatResponse = {
   extracted_context?: CoordinatorChatContext | null;
   plan: CoordinatorPlanResponse | null;
   suggested_replies?: string[];
+  budget_options?: CoordinatorBudgetOption[];
   source: string;
+};
+
+export type CoordinatorTranscribeResponse = {
+  text: string;
+  language?: string;
 };
 
 export type CoordinatorSessionMessage = {

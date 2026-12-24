@@ -267,7 +267,9 @@ describe('CoordinatorPage & campaign 409 regression', () => {
 
     renderApp('/coordinator?occasion=%D8%AE%D8%B7%D9%88%D8%A8%D8%A9');
 
-    expect(screen.getByText('أريد تنسيق مناسبة خطوبة')).toBeTruthy();
+    expect(
+      screen.getAllByText('أريد تنسيق مناسبة خطوبة').length,
+    ).toBeGreaterThan(0);
     expect(
       await screen.findByText(/خدمة المنسّق الذكي غير متاحة مؤقتًا/),
     ).toBeTruthy();
@@ -514,12 +516,9 @@ describe('CoordinatorPage & campaign 409 regression', () => {
       await screen.findByText('تم حفظ الباقة في المفضلة'),
     ).toBeTruthy();
 
-    // فتح «تنسيقاتي السابقة» وفتح الجلسة المحفوظة
-    fireEvent.click(
-      await screen.findByRole('button', { name: /تنسيقاتي السابقة/ }),
-    );
-    expect(await screen.findByText('باقة خطوبة محفوظة')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'فتح' }));
+    // النقر على الجلسة المحفوظة مباشرة من الشريط الجانبي الدائم
+    const savedSessionTitle = await screen.findByText('باقة خطوبة محفوظة');
+    fireEvent.click(savedSessionTitle);
     expect(await screen.findByText('هذه باقتك المحفوظة!')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: /أضف هدية بسيطة/ }),

@@ -435,7 +435,51 @@ export async function updateSupervisorPermission(
   return normalizeSupervisorPermission(response);
 }
 
+export type AdminUserListItem = {
+  id: number;
+  email: string;
+  full_name: string;
+  is_active: boolean;
+  is_superuser: boolean;
+  admin_permissions?: AdminPermissionCode[];
+  created_at?: string;
+};
+
 export async function listAuditLogs(): Promise<AuditLogItem[]> {
   const response = await apiClient<unknown>('/api/v1/admin/audit-logs');
   return unwrapList<unknown>(response).map(normalizeAuditLog);
+}
+
+export async function listAdminUsers(
+  search?: string,
+): Promise<AdminUserListItem[]> {
+  const path =
+    search && search.trim()
+      ? `/api/v1/admin/users?search=${encodeURIComponent(search.trim())}`
+      : '/api/v1/admin/users';
+  const response = await apiClient<unknown>(path);
+  return unwrapList<unknown>(response).map((entry) => {
+    const raw = unwrapObject(entry);
+    const rawPerms = raw.active_permissions ?? raw.admin_permissions;
+    const perms = Array.isArray(rawPerms)
+      ? rawPerms.filter((p): p is AdminPermissionCode =>
+          (VALID_ADMIN_PERMISSIONS as readonly string[]).includes(String(p)),
+        )
+      : [];
+    return {
+      id: typeof raw.id === 'number' ? raw.id : 0,
+      email: typeof raw.email === 'string' ? raw.email : '',
+      full_name:
+        typeof raw.full_name === 'string'
+          ? raw.full_name
+          : typeof raw.name === 'string'
+            ? raw.name
+            : '',
+      is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
+      is_superuser: Boolean(raw.is_superuser),
+      admin_permissions: perms,
+      created_at:
+        typeof raw.created_at === 'string' ? raw.created_at : undefined,
+    };
+  });
 }
