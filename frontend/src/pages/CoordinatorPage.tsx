@@ -30,6 +30,7 @@ import {
   deleteCoordinatorSession,
   getCoordinatorSession,
   listCoordinatorSessions,
+  speakCoordinatorText,
   swapCoordinatorItem,
   transcribeCoordinatorAudio,
 } from '../services/coordinatorService';
@@ -668,6 +669,9 @@ export function CoordinatorPage() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeAudioUrlRef = useRef<string | null>(null);
+  const speakAbortRef = useRef<AbortController | null>(null);
   const liveCallActiveRef = useRef(false);
   const initialAutoSentRef = useRef(false);
   const autoRestoredRef = useRef(false);
@@ -836,7 +840,7 @@ export function CoordinatorPage() {
       setBudgetOptions([]);
       setMessages(hydrateSessionMessages(detail));
     },
-    [user?.id],
+    [user],
   );
 
   // استرجاع الجلسة المحفوظة تلقائيًا عند فتح /coordinator للمستخدم المسجّل
@@ -1038,24 +1042,43 @@ export function CoordinatorPage() {
     });
   }
 
-  function speakArabicText(
-    text: string,
-    msgId?: string,
-    onDone?: () => void,
-  ) {
+  function stopSpeakingAudio() {
+    if (speakAbortRef.current) {
+      speakAbortRef.current.abort();
+      speakAbortRef.current = null;
+    }
+    if (activeAudioRef.current) {
+      try {
+        activeAudioRef.current.pause();
+        activeAudioRef.current.src = '';
+      } catch {
+        // ignore
+      }
+      activeAudioRef.current = null;
+    }
+    if (activeAudioUrlRef.current) {
+      try {
+        URL.revokeObjectURL(activeAudioUrlRef.current);
+      } catch {
+        // ignore
+      }
+      activeAudioUrlRef.current = null;
+    }
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function speakWithBrowserFallback(text: string, onDone?: () => void) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setSpeakingMsgId(null);
       onDone?.();
       return;
     }
     window.speechSynthesis.cancel();
-    if (msgId && speakingMsgId === msgId) {
-      setSpeakingMsgId(null);
-      return;
-    }
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'ar-SA';
     utterance.rate = 1.02;
-    if (msgId) setSpeakingMsgId(msgId);
     utterance.onend = () => {
       setSpeakingMsgId(null);
       onDone?.();
@@ -1065,6 +1088,71 @@ export function CoordinatorPage() {
       onDone?.();
     };
     window.speechSynthesis.speak(utterance);
+  }
+
+  function speakArabicText(
+    text: string,
+    msgId?: string,
+    onDone?: () => void,
+  ) {
+    const cleanText = text.trim();
+    if (!cleanText) {
+      onDone?.();
+      return;
+    }
+
+    const targetId = msgId ?? '__live__';
+    if (msgId && speakingMsgId === msgId) {
+      stopSpeakingAudio();
+      setSpeakingMsgId(null);
+      return;
+    }
+
+    stopSpeakingAudio();
+    setSpeakingMsgId(targetId);
+
+    const controller = new AbortController();
+    speakAbortRef.current = controller;
+
+    void speakCoordinatorText(cleanText, controller.signal)
+      .then((audioBlob) => {
+        if (controller.signal.aborted) return;
+        const objectUrl = URL.createObjectURL(audioBlob);
+        activeAudioUrlRef.current = objectUrl;
+        const audio = new Audio(objectUrl);
+        activeAudioRef.current = audio;
+
+        const finish = () => {
+          if (activeAudioRef.current === audio) {
+            activeAudioRef.current = null;
+          }
+          if (activeAudioUrlRef.current === objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            activeAudioUrlRef.current = null;
+          }
+          setSpeakingMsgId((prev) => (prev === targetId ? null : prev));
+          onDone?.();
+        };
+
+        audio.onended = finish;
+        audio.onerror = () => {
+          if (activeAudioUrlRef.current === objectUrl) {
+            URL.revokeObjectURL(objectUrl);
+            activeAudioUrlRef.current = null;
+          }
+          activeAudioRef.current = null;
+          speakWithBrowserFallback(cleanText, onDone);
+        };
+
+        void audio.play().catch(() => {
+          if (controller.signal.aborted) return;
+          speakWithBrowserFallback(cleanText, onDone);
+        });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        speakWithBrowserFallback(cleanText, onDone);
+      });
   }
 
   async function executeChatRequest(
@@ -1468,9 +1556,8 @@ export function CoordinatorPage() {
       }
       recognitionRef.current = null;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopSpeakingAudio();
+    setSpeakingMsgId(null);
   }
 
   function startLiveCallTurn() {
@@ -1544,9 +1631,7 @@ export function CoordinatorPage() {
           // ignore
         }
       }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeakingAudio();
     };
   }, []);
 

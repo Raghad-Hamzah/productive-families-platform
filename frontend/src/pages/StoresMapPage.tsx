@@ -174,7 +174,27 @@ export function StoresMapPage() {
     markersLayerRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
 
+    const handleResize = () => {
+      map.invalidateSize();
+    };
+    window.addEventListener('resize', handleResize);
+
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 200);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
     return () => {
+      window.removeEventListener('resize', handleResize);
+      window.clearTimeout(resizeTimer);
+      resizeObserver?.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       markersLayerRef.current = null;
@@ -324,6 +344,7 @@ export function StoresMapPage() {
               <div
                 ref={mapContainerRef}
                 className="nataj-stores-map-canvas"
+                style={{ width: '100%', minHeight: '420px' }}
                 aria-label="خريطة المتاجر التفاعلية"
               />
 
@@ -407,8 +428,16 @@ export function StoresMapPage() {
 
               {filteredStores.length === 0 ? (
                 <EmptyState
-                  title="لا توجد متاجر مطابقة على الخريطة"
-                  description="جرّبي تغيير البحث أو المحافظة لعرض المزيد من المتاجر."
+                  title={
+                    (storesMapQuery.data?.length ?? 0) === 0
+                      ? 'لا توجد متاجر مثبّتة الإحداثيات على الخريطة بعد'
+                      : 'لا توجد متاجر مطابقة على الخريطة'
+                  }
+                  description={
+                    (storesMapQuery.data?.length ?? 0) === 0
+                      ? 'ستظهر المتاجر هنا تلقائيًا بمجرد قيام أصحابها بتحديد موقع المتجر وتفعيل الظهور على الخريطة.'
+                      : 'جرّبي تغيير البحث أو المحافظة لعرض المزيد من المتاجر.'
+                  }
                 />
               ) : (
                 <div className="nataj-map-sidebar-list">

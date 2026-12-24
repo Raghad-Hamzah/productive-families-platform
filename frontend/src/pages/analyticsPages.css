@@ -241,3 +241,72 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Sub-tabs bar for Admin Analytics */
+.nataj-analytics-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  background-color: #faf7f0;
+  border: 1px solid #dfd8ca;
+  border-radius: 16px;
+  padding: 0.45rem;
+}
+
+.nataj-analytics-subtab-btn {
+  padding: 0.52rem 1rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #465043;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.nataj-analytics-subtab-btn:hover {
+  background-color: #eef5ea;
+  color: #264a28;
+}
+
+.nataj-analytics-subtab-btn.is-active {
+  background-color: #3d6e4c;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(47, 94, 62, 0.22);
+}
+
+/* Separated SAR / YER Sales Summary Cards */
+.nataj-analytics-sales-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.9rem;
+}
+
+.nataj-analytics-sales-card {
+  background: linear-gradient(135deg, #f3f8ef 0%, #ffffff 100%);
+  border: 1px solid #c9d9be;
+  border-radius: 18px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.nataj-analytics-sales-card.is-sar {
+  background: linear-gradient(135deg, #faf3e4 0%, #ffffff 100%);
+  border-color: #dfd0b6;
+}
+
+.nataj-analytics-sales-card span {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #555c50;
+}
+
+.nataj-analytics-sales-card strong {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #244b22;
+}

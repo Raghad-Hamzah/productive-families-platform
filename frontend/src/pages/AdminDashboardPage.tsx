@@ -137,6 +137,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   review_product_report: 'مراجعة بلاغ',
   create_seasonal_campaign: 'إنشاء حملة موسمية',
   update_seasonal_campaign: 'تعديل حملة موسمية',
+  setup_admin_password: 'إعداد كلمة مرور الإدارة',
   verify_admin_password_success: 'تحقق ناجح من كلمة مرور الإدارة',
   verify_admin_password_failed: 'محاولة فاشلة لكلمة مرور الإدارة',
   change_admin_password: 'تغيير كلمة مرور الإدارة',
@@ -144,14 +145,27 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   request_admin_password_reset: 'طلب استعادة كلمة مرور الإدارة',
   reset_admin_password: 'إعادة تعيين كلمة مرور الإدارة',
   reset_admin_password_failed: 'محاولة فاشلة لإعادة تعيين كلمة مرور الإدارة',
+  setup_2fa: 'إعداد المصادقة الثنائية',
+  enable_2fa: 'تفعيل المصادقة الثنائية',
+  create_2fa_challenge: 'إنشاء تحدي المصادقة الثنائية',
+  verify_2fa_success: 'تحقق ناجح من المصادقة الثنائية',
+  verify_2fa_failed: 'محاولة فاشلة للمصادقة الثنائية',
   admin_2fa_verified: 'تفعيل/التحقق من المصادقة الثنائية',
   admin_2fa_failed: 'محاولة فاشلة للمصادقة الثنائية',
+  approve_store: 'اعتماد متجر',
+  reject_store: 'رفض متجر',
+  suspend_store: 'إيقاف متجر',
   store_reviewed: 'مراجعة المتجر',
   store_approved: 'اعتماد المتجر',
   store_rejected: 'رفض المتجر',
   store_suspended: 'إيقاف المتجر',
+  approve_verification_document: 'قبول وثيقة تحقق',
+  reject_verification_document: 'رفض وثيقة تحقق',
   document_reviewed: 'مراجعة وثيقة تحقق',
   verification_document_reviewed: 'مراجعة وثيقة تحقق',
+  grant_supervisor_permission: 'منح صلاحية مشرف',
+  enable_supervisor_permission: 'تفعيل صلاحية مشرف',
+  disable_supervisor_permission: 'تعطيل صلاحية مشرف',
   permission_granted: 'منح صلاحية مشرف',
   permission_updated: 'تحديث صلاحية مشرف',
   permission_revoked: 'تعطيل صلاحية مشرف',
@@ -2001,8 +2015,10 @@ export function AdminDashboardPage() {
                         </td>
                         <td>
                           <strong>
-                            {translateAuditAction(log.action)} —{' '}
-                            {translateAuditTarget(log.target_type)}
+                            {log.action_label || translateAuditAction(log.action)}{' '}
+                            —{' '}
+                            {log.target_label ||
+                              translateAuditTarget(log.target_type)}
                             {log.target_id !== null ? ` #${log.target_id}` : ''}
                           </strong>
                         </td>
@@ -2011,7 +2027,9 @@ export function AdminDashboardPage() {
                             {log.actor_email ??
                               log.actor_name ??
                               `#${log.actor_id ?? '-'}`}
-                            {log.ip_address ? ` • IP: ${log.ip_address}` : ''}
+                            {log.ip_address
+                              ? ` • عنوان الشبكة: ${log.ip_address}`
+                              : ''}
                           </span>
                         </td>
                         <td className="tabular-nums">
