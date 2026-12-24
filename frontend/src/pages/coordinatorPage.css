@@ -1,210 +1,676 @@
-/* Full-page Coordinator Chat Shell */
-.nataj-coord-page-shell {
+/* ==========================================================================
+   Coordinator Minimalist Unified Window (Matches 3 Reference Mockups)
+   ========================================================================== */
+
+.nataj-coord-outer {
+  position: relative;
   width: 100%;
-  min-height: calc(100vh - 88px);
-  display: flex;
-  flex-direction: column;
-  background-color: #faf9f5;
-  border-radius: 20px;
+  padding: 0.65rem 1.25rem 1.25rem;
   overflow: hidden;
-  border: 1px solid #e7e1d5;
-  box-shadow: 0 8px 28px rgba(45, 58, 40, 0.06);
 }
 
-/* Top Hero Banner (soft sage-olive gradient + botanical leaves + robot mascot) */
-.nataj-coord-hero-banner {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(
-    115deg,
-    #f9ebed 0%,
-    #f3f8ec 28%,
-    #ebf4e2 68%,
-    #e5f0d9 100%
-  );
-  border-bottom: 1px solid #dce6d2;
-  padding: 1.45rem 2.2rem 1.35rem;
+.nataj-coord-outer-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 110px;
+  pointer-events: none;
+  opacity: 0.52;
+  z-index: 0;
+}
+
+.nataj-coord-outer-leaf.is-right {
+  right: -18px;
+}
+
+.nataj-coord-outer-leaf.is-left {
+  left: -18px;
 }
 
 .nataj-coord-banner-leaf {
-  position: absolute;
-  width: 112px;
-  height: 150px;
+  width: 115px;
+  height: 155px;
   pointer-events: none;
-  opacity: 0.9;
-  z-index: 1;
 }
 
-.nataj-coord-hero-banner .nataj-coord-banner-leaf.is-right {
-  right: -12px;
-  top: -8px;
+.nataj-coord-outer-leaf.is-right .nataj-coord-banner-leaf {
   transform: scaleX(-1);
 }
 
-.nataj-coord-hero-banner .nataj-coord-banner-leaf.is-left {
-  left: -12px;
-  top: -8px;
-}
-
-.nataj-coord-hero-inner {
+/* Unified Rounded Window */
+.nataj-coord-window {
   position: relative;
   z-index: 2;
-  max-width: 1120px;
+  max-width: 1220px;
   margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.5rem;
+  height: calc(100vh - 118px);
+  min-height: 580px;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  background-color: #faf9f4;
+  border: 1.5px solid #cbd6c6;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(45, 58, 40, 0.05);
 }
 
-.nataj-coord-hero-content {
-  flex: 1;
-  max-width: 780px;
+/* ==========================================================================
+   Right Sessions Sidebar
+   ========================================================================== */
+
+.nataj-coord-sidebar {
+  background-color: #faf9f4;
+  border-left: 1px solid #e4e1d7;
+  padding: 1rem 0.9rem;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 1rem;
+  gap: 0.85rem;
+  min-height: 0;
 }
 
-/* Rounded translucent sage/cream welcome card */
-.nataj-coord-welcome-card {
-  width: 100%;
-  text-align: center;
-  background: rgba(249, 252, 245, 0.78);
-  border: 1.5px solid #aac098;
-  border-radius: 20px;
-  padding: 1.05rem 1.75rem 1.15rem;
-  box-shadow: 0 4px 16px rgba(67, 102, 54, 0.06);
-}
-
-.nataj-coord-welcome-card h1 {
-  margin: 0 0 0.35rem;
-  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
-  font-weight: 800;
-  color: #1f4d1e;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-}
-
-.nataj-welcome-leaf-emoji {
-  font-size: 1.25em;
-  line-height: 1;
-}
-
-.nataj-coord-welcome-card p {
-  margin: 0;
-  color: #2e3b2c;
-  font-size: 0.98rem;
-  font-weight: 600;
-  line-height: 1.6;
-}
-
-/* 5 Warm-Beige Quick Suggestion Chips */
-.nataj-coord-hero-chips {
+.nataj-coord-sidebar-top {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 0.65rem;
-  width: 100%;
+  gap: 0.5rem;
 }
 
-.nataj-coord-beige-chip {
+.nataj-coord-sidebar-new-btn {
+  flex: 1;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.5rem 1.15rem;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.68rem 1.1rem;
   border-radius: 9999px;
-  background: linear-gradient(180deg, #f7efe0 0%, #f1e4ce 100%);
-  border: 1px solid #d7c4a5;
-  color: #362e23;
+  border: none;
+  background-color: #3d6e4c;
+  color: #ffffff;
   font-family: inherit;
-  font-size: 0.92rem;
+  font-size: 0.95rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(102, 82, 52, 0.08);
-  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  box-shadow: 0 3px 10px rgba(47, 94, 62, 0.2);
+  transition: background-color 150ms ease, transform 150ms ease;
 }
 
-.nataj-coord-beige-chip:hover:not(:disabled) {
+.nataj-coord-sidebar-new-btn:hover {
+  background-color: #315c3e;
   transform: translateY(-1px);
-  border-color: #6b8f4e;
-  background: linear-gradient(180deg, #f3f7ec 0%, #e5f0d9 100%);
-  color: #1f4d1e;
 }
 
-.nataj-coord-beige-chip:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.nataj-chip-icon {
-  font-size: 1.05rem;
-  line-height: 1;
-}
-
-/* Robot Mascot on the left side of the banner */
-.nataj-coord-hero-mascot {
-  flex-shrink: 0;
-  width: 148px;
-  height: 152px;
-  display: flex;
-  align-items: flex-end;
+.nataj-coord-new-plus-ring {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.6px solid rgba(255, 255, 255, 0.9);
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  font-size: 1rem;
+  line-height: 1;
+  font-weight: 600;
 }
 
-.nataj-robot-hero-svg {
-  width: 148px;
-  height: 152px;
-  filter: drop-shadow(0 6px 12px rgba(45, 76, 38, 0.14));
+.nataj-coord-sidebar-close-mobile {
+  display: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #dfdcd2;
+  background-color: #ffffff;
+  color: #3a4a3a;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
-/* Main Chat Stage */
-.nataj-coord-chat-stage {
-  position: relative;
+.nataj-coord-sidebar-list {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 1.35rem 1.75rem 1.25rem;
+  gap: 0.6rem;
+  padding-inline-end: 0.15rem;
+}
+
+.nataj-coord-sidebar-empty {
+  font-size: 0.85rem;
+  color: #778073;
+  text-align: center;
+  padding: 1.25rem 0.5rem;
+  margin: 0;
+  line-height: 1.55;
+}
+
+.nataj-coord-sidebar-error {
+  font-size: 0.82rem;
+  color: #9e1c1c;
+  background-color: #fdeeee;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  margin: 0;
+}
+
+.nataj-coord-sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #e1ded4;
   background-color: #faf9f5;
+  border-radius: 14px;
+  padding: 0.65rem 0.75rem;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.nataj-coord-sidebar-item:hover {
+  border-color: #b7cbb8;
+  background-color: #f4f8f1;
+}
+
+.nataj-coord-sidebar-item.is-current {
+  border-color: #7da184;
+  background-color: #edf5ea;
+}
+
+.nataj-coord-sidebar-item-main {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: inherit;
+  padding: 0;
+}
+
+.nataj-coord-sidebar-bubble-icon {
+  color: #3d6e4c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nataj-coord-sidebar-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.nataj-coord-sidebar-item-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1f2b1f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nataj-coord-sidebar-item-meta {
+  font-size: 0.76rem;
+  color: #778073;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nataj-coord-sidebar-del {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #9e2a25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.55;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.nataj-coord-sidebar-item:hover .nataj-coord-sidebar-del,
+.nataj-coord-sidebar-del:focus-visible {
+  opacity: 1;
+}
+
+.nataj-coord-sidebar-del:hover {
+  background-color: #fee4e2;
+}
+
+/* Sidebar Bottom Live Call Indicator (Image 1) */
+.nataj-coord-sidebar-live-status {
+  margin-top: auto;
+  padding: 0.85rem 0.6rem 0.25rem;
+  border-top: 1px solid #e6e3da;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.nataj-coord-sidebar-wave-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 24px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.nataj-coord-sidebar-wave-icon span {
+  width: 2.5px;
+  border-radius: 9999px;
+  background-color: #467855;
+  animation: natajWavePulse 1.1s ease-in-out infinite;
+}
+
+.nataj-coord-sidebar-wave-icon span:nth-child(1) {
+  height: 8px;
+  animation-delay: 0s;
+}
+.nataj-coord-sidebar-wave-icon span:nth-child(2) {
+  height: 15px;
+  animation-delay: 0.15s;
+}
+.nataj-coord-sidebar-wave-icon span:nth-child(3) {
+  height: 22px;
+  animation-delay: 0.3s;
+}
+.nataj-coord-sidebar-wave-icon span:nth-child(4) {
+  height: 14px;
+  animation-delay: 0.45s;
+}
+.nataj-coord-sidebar-wave-icon span:nth-child(5) {
+  height: 9px;
+  animation-delay: 0.6s;
+}
+
+.nataj-coord-sidebar-live-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.nataj-coord-sidebar-live-copy strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #1f2b1f;
+}
+
+.nataj-coord-sidebar-live-copy span {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #364536;
+}
+
+.nataj-coord-sidebar-live-copy small {
+  font-size: 0.76rem;
+  color: #778073;
+}
+
+.nataj-coord-sidebar-backdrop {
+  display: none;
+}
+
+/* ==========================================================================
+   Left Main Panel + Minimal Top Bar
+   ========================================================================== */
+
+.nataj-coord-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background-color: #faf9f4;
+  position: relative;
+}
+
+.nataj-coord-topbar {
+  height: 54px;
+  flex-shrink: 0;
+  border-bottom: 1px solid #e6e3da;
+  padding: 0 1rem;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  background-color: #faf9f4;
+}
+
+.nataj-coord-topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.nataj-coord-topbar-center {
+  text-align: center;
+  min-width: 0;
+}
+
+.nataj-coord-topbar-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #2f3b2e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.nataj-coord-topbar-left {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.nataj-coord-mobile-menu-btn {
+  display: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #e2dfd5;
+  background-color: #ffffff;
+  color: #3a4a3a;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nataj-coord-back-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid #e6e3da;
+  background-color: #ffffff;
+  color: #3a4a3a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(40, 50, 40, 0.06);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.nataj-coord-back-circle:hover {
+  background-color: #f1f6ee;
+  transform: translateX(-1px);
+}
+
+/* ==========================================================================
+   State B: Empty / New Chat Stage (Image 2)
+   ========================================================================== */
+
+.nataj-coord-chat-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.35rem 0.65rem;
   overflow: hidden;
 }
 
-.nataj-coord-chat-stage .nataj-coord-banner-leaf.is-right {
-  right: -18px;
-  bottom: -14px;
-  opacity: 0.45;
-  transform: scaleX(-1);
-}
-
-.nataj-coord-chat-stage .nataj-coord-banner-leaf.is-left {
-  left: -18px;
-  bottom: -14px;
-  opacity: 0.45;
-}
-
-.nataj-coord-chat-feed {
-  position: relative;
-  z-index: 2;
-  max-width: 1120px;
-  width: 100%;
-  margin: 0 auto;
+.nataj-coord-empty-stage {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.95rem;
-  flex: 1;
-  overflow-y: auto;
-  max-height: 56vh;
-  padding: 0.25rem 0.25rem 0.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  text-align: center;
+  padding: 1rem;
 }
 
-/* Chat Rows: in RTL, flex-start = RIGHT (user), flex-end = LEFT (assistant) */
+.nataj-coord-empty-avatar {
+  width: 152px;
+  height: 152px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #eef6ea 0%, #e1efdb 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(61, 110, 76, 0.08);
+}
+
+.nataj-robot-hero-svg {
+  width: 136px;
+  height: 140px;
+}
+
+.nataj-coord-empty-heading {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.5vw, 1.85rem);
+  font-weight: 800;
+  color: #3c483c;
+}
+
+/* ==========================================================================
+   State A: Live Voice Call Stage (Image 1)
+   ========================================================================== */
+
+.nataj-coord-live-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4rem;
+  padding: 1.5rem 1rem;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(210, 232, 208, 0.5) 0%,
+    rgba(250, 249, 244, 0) 62%
+  );
+}
+
+.nataj-live-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #2b382b;
+}
+
+.nataj-live-status-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background-color: #6ea377;
+  box-shadow: 0 0 0 5px rgba(110, 163, 119, 0.25);
+}
+
+.nataj-live-status-dot.is-analyzing {
+  background-color: #d97706;
+  box-shadow: 0 0 0 5px rgba(217, 119, 6, 0.22);
+}
+
+.nataj-live-stage-transcript {
+  margin: -0.6rem 0 0;
+  font-size: 0.92rem;
+  color: #465f48;
+  max-width: 480px;
+  text-align: center;
+}
+
+.nataj-live-orb-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+.nataj-live-rings {
+  position: relative;
+  width: 244px;
+  height: 244px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nataj-live-ring {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.nataj-live-ring.is-outer {
+  inset: 0;
+  border: 2px solid rgba(114, 158, 122, 0.34);
+  background: radial-gradient(
+    circle,
+    rgba(196, 224, 198, 0.26) 0%,
+    rgba(196, 224, 198, 0.04) 72%
+  );
+  animation: natajRingPulse 2.4s ease-in-out infinite;
+}
+
+.nataj-live-ring.is-mid {
+  inset: 22px;
+  border: 2px solid rgba(114, 158, 122, 0.48);
+  background-color: rgba(203, 228, 205, 0.28);
+  animation: natajRingPulse 2.4s ease-in-out infinite 0.35s;
+}
+
+.nataj-live-ring.is-inner {
+  width: 158px;
+  height: 158px;
+  border: 5px solid #ffffff;
+  background: radial-gradient(circle at 50% 42%, #eef6ea 0%, #dfeed8 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(61, 110, 76, 0.14);
+}
+
+.nataj-live-wave-bars {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 60px;
+}
+
+.nataj-live-wave-bars span {
+  width: 3px;
+  border-radius: 9999px;
+  background-color: #88a88e;
+  animation: natajWavePulse 1.25s ease-in-out infinite;
+}
+
+.nataj-live-wave-bars span:nth-child(1) {
+  height: 10px;
+  animation-delay: 0s;
+}
+.nataj-live-wave-bars span:nth-child(2) {
+  height: 18px;
+  animation-delay: 0.1s;
+}
+.nataj-live-wave-bars span:nth-child(3) {
+  height: 30px;
+  animation-delay: 0.2s;
+}
+.nataj-live-wave-bars span:nth-child(4) {
+  height: 46px;
+  animation-delay: 0.3s;
+}
+.nataj-live-wave-bars span:nth-child(5) {
+  height: 28px;
+  animation-delay: 0.4s;
+}
+.nataj-live-wave-bars span:nth-child(6) {
+  height: 16px;
+  animation-delay: 0.5s;
+}
+.nataj-live-wave-bars span:nth-child(7) {
+  height: 8px;
+  animation-delay: 0.6s;
+}
+
+.nataj-live-orb-wrap.is-idle .nataj-live-wave-bars span,
+.nataj-live-orb-wrap.is-idle .nataj-live-ring {
+  animation-play-state: paused;
+}
+
+.nataj-live-stage-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 0.35rem;
+}
+
+.nataj-live-end-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  background-color: #e04848;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(224, 72, 72, 0.35);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.nataj-live-end-circle:hover {
+  background-color: #c83737;
+  transform: scale(1.05);
+}
+
+@keyframes natajRingPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes natajWavePulse {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1.15);
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   State C: Active Chat Feed (Image 3)
+   ========================================================================== */
+
+.nataj-coord-chat-feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.05rem;
+  padding: 0.45rem 0.35rem 0.75rem;
+}
+
+/* In RTL: flex-start = RIGHT (User), flex-end = LEFT (Assistant) */
 .nataj-chat-row {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 0.65rem;
   width: 100%;
 }
@@ -217,31 +683,44 @@
   justify-content: flex-end;
 }
 
+.nataj-chat-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: min(76%, 640px);
+}
+
+.nataj-chat-col.is-user {
+  align-items: flex-end;
+}
+
+.nataj-chat-col.is-assistant {
+  align-items: flex-start;
+}
+
 .nataj-chat-user-avatar {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background-color: #e2eed9;
-  color: #2c5b27;
+  background-color: #dce7d8;
+  color: #5b785f;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border: 1px solid #c6ddb8;
 }
 
 .nataj-chat-bot-avatar {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background-color: #f4f8ee;
-  border: 1px solid #d2e0c8;
+  background-color: #f0f6ec;
+  border: 1px solid #d4e2ce;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
-  box-shadow: 0 2px 6px rgba(45, 76, 38, 0.1);
 }
 
 .nataj-robot-mini-svg {
@@ -249,29 +728,24 @@
   height: 40px;
 }
 
-/* Chat Bubbles */
 .nataj-chat-bubble {
-  max-width: min(76%, 680px);
-  border-radius: 20px;
-  padding: 0.78rem 1.15rem;
+  border-radius: 16px;
+  padding: 0.8rem 1.15rem;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
 .nataj-chat-bubble.is-user {
-  background-color: #e6f4da;
-  border: 1px solid #cfe5be;
+  background-color: #e2efd9;
   color: #1f2b1e;
-  border-top-right-radius: 6px;
 }
 
 .nataj-chat-bubble.is-assistant {
   background-color: #ffffff;
-  border: 1px solid #e9e4d9;
+  border: 1px solid #e1ded5;
   color: #232620;
-  border-top-left-radius: 6px;
-  box-shadow: 0 3px 12px rgba(45, 53, 45, 0.05);
+  box-shadow: 0 2px 10px rgba(45, 53, 45, 0.04);
 }
 
 .nataj-chat-bubble.is-loading {
@@ -292,37 +766,79 @@
 }
 
 .nataj-chat-bubble.is-plan {
-  max-width: min(92%, 860px);
+  max-width: min(96%, 820px);
   width: 100%;
-  padding: 1.15rem 1.35rem 1rem;
-  border-radius: 22px;
-  gap: 0.95rem;
+  padding: 1.1rem 1.25rem 0.95rem;
+  border-radius: 20px;
+  gap: 0.9rem;
 }
 
 .nataj-chat-text {
   margin: 0;
   font-size: 0.96rem;
   font-weight: 600;
-  line-height: 1.6;
+  line-height: 1.65;
+  white-space: pre-line;
 }
 
-.nataj-chat-time {
-  align-self: flex-end;
-  font-size: 0.74rem;
+.nataj-chat-meta-under {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-inline: 0.25rem;
+  color: #778073;
+  font-size: 0.75rem;
+}
+
+.nataj-chat-copy-mini {
+  border: none;
+  background: transparent;
   color: #778073;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  justify-content: center;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.nataj-chat-copy-mini:hover {
+  color: #2e5339;
+}
+
+.nataj-chat-time {
+  font-size: 0.74rem;
+  color: #778073;
   direction: ltr;
 }
 
-.nataj-chat-checks {
-  color: #3a7c34;
-  font-weight: 800;
-  letter-spacing: -2px;
+.nataj-chat-listen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 9999px;
+  border: 1px solid #dfdcd2;
+  background-color: #ffffff;
+  color: #3e4f37;
+  font-family: inherit;
+  font-size: 0.74rem;
+  cursor: pointer;
 }
 
-/* Loading Spinner */
+.nataj-chat-listen-btn.is-speaking {
+  background-color: #e6f4da;
+  border-color: #465f48;
+}
+
+.nataj-chat-user-thumb {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 0.35rem;
+  border: 1px solid #c6ddb8;
+}
+
 .nataj-chat-loading-line {
   display: inline-flex;
   align-items: center;
@@ -354,32 +870,418 @@
   margin-top: 0.25rem;
 }
 
-/* Plan Card inside Assistant Bubble */
+/* ==========================================================================
+   Stacked Suggested Replies (Image 3) & Budget Options
+   ========================================================================== */
+
+.nataj-coord-suggested-replies {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.45rem 0.25rem 0.2rem;
+  flex-shrink: 0;
+}
+
+.nataj-suggested-reply-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.44rem 1rem;
+  border-radius: 9999px;
+  border: 1px solid #d5d7cf;
+  background-color: #ffffff;
+  color: #2c352c;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(40, 50, 40, 0.04);
+  transition: border-color 140ms ease, background-color 140ms ease, transform 140ms ease;
+}
+
+.nataj-suggested-reply-pill:hover:not(:disabled) {
+  border-color: #4b7a57;
+  background-color: #f1f7ef;
+  color: #1f4d28;
+  transform: translateX(-2px);
+}
+
+.nataj-suggested-reply-pill:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nataj-suggested-reply-arrow {
+  color: #5b785f;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.nataj-coord-budget-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.5rem;
+  padding: 0.4rem 0.25rem;
+  flex-shrink: 0;
+}
+
+.nataj-budget-option-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid #c9d9be;
+  background-color: #ffffff;
+  color: #1f4d1e;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: right;
+}
+
+.nataj-budget-option-card:hover:not(:disabled) {
+  border-color: #377a35;
+  background-color: #eef6e9;
+}
+
+.nataj-budget-option-card strong {
+  font-size: 0.9rem;
+}
+
+.nataj-budget-option-card span {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #a63232;
+}
+
+.nataj-budget-option-card small {
+  font-size: 0.74rem;
+  color: #5b6157;
+}
+
+/* ==========================================================================
+   Bottom Minimalist Composer Dock + (+) Popover Menu (Images 2 & 3)
+   ========================================================================== */
+
+.nataj-coord-composer-dock {
+  position: relative;
+  z-index: 5;
+  border-top: 1px solid #e6e3da;
+  background-color: #faf9f4;
+  padding: 0.75rem 1.15rem 0.9rem;
+  flex-shrink: 0;
+}
+
+.nataj-coord-active-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+}
+
+.nataj-coord-active-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.65rem;
+  border-radius: 9999px;
+  border: 1px solid #c9d7c6;
+  background-color: #eef5eb;
+  color: #2c4a30;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-coord-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+}
+
+/* 1) Circular + Button (Right) */
+.nataj-composer-plus-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid #4d624f;
+  background-color: #ffffff;
+  color: #4d624f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.nataj-composer-plus-btn:hover,
+.nataj-composer-plus-btn.is-open {
+  background-color: #edf5ea;
+  transform: rotate(45deg);
+}
+
+/* Floating + Popover Menu (Image, Location, Currency) */
+.nataj-coord-plus-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 1.15rem;
+  z-index: 30;
+  min-width: 235px;
+  padding: 0.45rem;
+  border-radius: 16px;
+  border: 1px solid #d8d5cc;
+  background-color: #ffffff;
+  box-shadow: 0 12px 28px rgba(34, 48, 34, 0.13);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.nataj-coord-plus-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border-radius: 11px;
+  border: none;
+  background: transparent;
+  color: #233023;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: right;
+  cursor: pointer;
+  transition: background-color 130ms ease;
+}
+
+.nataj-coord-plus-item:hover:not(:disabled) {
+  background-color: #f1f6ee;
+  color: #214e2a;
+}
+
+.nataj-coord-plus-icon {
+  width: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #3d6e4c;
+  flex-shrink: 0;
+}
+
+/* 2) Rounded White Pill Input with Mic + Live Waveform */
+.nataj-composer-pill-wrap {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.55rem;
+  border-radius: 9999px;
+  border: 1px solid #d8d5cc;
+  background-color: #ffffff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.nataj-composer-pill-wrap:focus-within {
+  border-color: #4d7857;
+  box-shadow: 0 0 0 2px rgba(77, 120, 87, 0.12);
+}
+
+.nataj-composer-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0 0.35rem;
+  font-family: inherit;
+  font-size: 0.94rem;
+  color: #1c1c18;
+}
+
+.nataj-composer-input:focus {
+  outline: none;
+}
+
+.nataj-composer-input::placeholder {
+  color: #8b9288;
+}
+
+.nataj-composer-inner-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #3a4a3a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.nataj-composer-inner-btn:hover:not(:disabled) {
+  background-color: #eef5ea;
+  color: #2a5c39;
+}
+
+.nataj-composer-inner-btn.is-wave {
+  color: #5e7a62;
+}
+
+.nataj-composer-inner-btn.is-recording {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+/* 3) Circular Olive-Green Send Button (Far Left) */
+.nataj-composer-send-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  background-color: #6c8c73;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(84, 118, 91, 0.25);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.nataj-composer-send-circle:hover:not(:disabled) {
+  background-color: #4f7357;
+  transform: scale(1.04);
+}
+
+.nataj-composer-send-circle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nataj-flag-svg {
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+
+.nataj-pending-image-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 10px;
+  border: 1px solid #d7d0c0;
+  background-color: #ffffff;
+  font-size: 0.78rem;
+}
+
+.nataj-pending-image-chip img {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.nataj-pending-image-chip button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #9e2a25;
+  display: inline-flex;
+}
+
+.nataj-voice-notice {
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  color: #92400e;
+  background-color: #fef3c7;
+  padding: 0.35rem 0.75rem;
+  border-radius: 10px;
+}
+
+/* Floating Location Picker Popover */
+.nataj-chat-location-popover {
+  margin-bottom: 0.7rem;
+  background-color: #ffffff;
+  border: 1px solid #d8cebc;
+  border-radius: 16px;
+  padding: 0.9rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  box-shadow: 0 8px 22px rgba(45, 53, 45, 0.09);
+}
+
+.nataj-chat-location-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: #2f4329;
+  font-size: 0.92rem;
+}
+
+.nataj-chat-location-popover-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+}
+
+.nataj-coord-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+/* ==========================================================================
+   Plan Card inside Assistant Bubble (Preserved Rich Bundle UI)
+   ========================================================================== */
+
 .nataj-plan-header {
   text-align: center;
 }
 
+.nataj-plan-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
 .nataj-plan-header h2 {
   margin: 0 0 0.2rem;
-  font-size: 1.15rem;
+  font-size: 1.1rem;
   font-weight: 800;
   color: #1f4d1e;
 }
 
 .nataj-plan-summary-copy {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: #51584d;
 }
 
-/* 4-Metric Horizontal Bar with Dividers */
 .nataj-plan-metrics-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem 0;
-  padding: 0.55rem 0.75rem;
+  gap: 0.45rem 0;
+  padding: 0.5rem 0.7rem;
   border-radius: 14px;
   background-color: #faf9f5;
   border: 1px solid #ece6da;
@@ -389,8 +1291,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.15rem 1rem;
-  font-size: 0.9rem;
+  padding: 0.15rem 0.9rem;
+  font-size: 0.88rem;
   color: #2b3228;
   border-left: 1px solid #dcd5c7;
 }
@@ -422,11 +1324,10 @@
   color: #ba1a1a;
 }
 
-/* Product Cards Grid inside Plan Bubble */
 .nataj-coord-items-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
-  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 0.85rem;
 }
 
 .nataj-coord-item-card {
@@ -439,9 +1340,39 @@
   box-shadow: 0 2px 8px rgba(45, 53, 45, 0.04);
 }
 
+.nataj-coord-item-card.is-locked {
+  border-color: #4b7a3d;
+  box-shadow: 0 0 0 2px rgba(75, 122, 61, 0.16);
+}
+
+.nataj-coord-card-slot-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  background-color: #f4f7ef;
+  border-bottom: 1px solid #e4ebd9;
+}
+
+.nataj-coord-slot-pill {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #265023;
+}
+
+.nataj-coord-locked-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #2b5e25;
+  background-color: #dcefd3;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+}
+
 .nataj-coord-item-media {
   position: relative;
-  height: 148px;
+  height: 142px;
   background-color: #f6f2ea;
   overflow: hidden;
 }
@@ -454,16 +1385,16 @@
 }
 
 .nataj-coord-item-body {
-  padding: 0.75rem 0.85rem 0.85rem;
+  padding: 0.7rem 0.8rem 0.8rem;
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.38rem;
   flex: 1;
 }
 
 .nataj-coord-item-title {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 0.95rem;
   font-weight: 800;
 }
 
@@ -476,6 +1407,16 @@
   color: #2f6c2f;
 }
 
+.nataj-coord-match-reason {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #555c50;
+  line-height: 1.45;
+  background-color: #faf8f2;
+  border-radius: 8px;
+  padding: 0.3rem 0.5rem;
+}
+
 .nataj-coord-price-box {
   display: flex;
   flex-wrap: wrap;
@@ -484,7 +1425,7 @@
 }
 
 .nataj-coord-effective-price {
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 800;
   color: #a63232;
 }
@@ -497,7 +1438,7 @@
   border-radius: 9999px;
   background-color: #fef3c7;
   color: #92400e;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
 }
 
@@ -514,7 +1455,7 @@
   align-items: center;
   gap: 0.25rem;
   color: #555b50;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   text-decoration: none;
 }
@@ -523,9 +1464,9 @@
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  padding: 0.12rem 0.5rem;
+  padding: 0.12rem 0.48rem;
   border-radius: 9999px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
 }
 
@@ -544,11 +1485,10 @@
   color: #55594f;
 }
 
-/* Warm-Beige Card Buttons matching mockup */
 .nataj-coord-item-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.45rem;
+  gap: 0.4rem;
   margin-top: auto;
   padding-top: 0.35rem;
 }
@@ -557,14 +1497,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.3rem;
-  padding: 0.42rem 0.5rem;
+  gap: 0.28rem;
+  padding: 0.4rem 0.45rem;
   border-radius: 10px;
   background-color: #f5ebd9;
   border: 1px solid #dfd0b6;
   color: #3a3226;
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
@@ -582,13 +1522,31 @@
   cursor: not-allowed;
 }
 
+.nataj-coord-card-btn.is-locked-active {
+  background-color: #e2f1d8;
+  border-color: #4b7a3d;
+  color: #1f4d1e;
+}
+
+.nataj-coord-card-btn.is-exclude-btn {
+  background-color: #fdf3f2;
+  border-color: #ecc6c3;
+  color: #9e2a25;
+}
+
+.nataj-coord-card-btn.is-exclude-btn:hover:not(:disabled) {
+  background-color: #fbe4e2;
+  border-color: #d9827c;
+  color: #7d1a16;
+}
+
 .nataj-coord-unfilled-box {
   background-color: #fdf6e9;
   border: 1px solid #e7d1a7;
   border-radius: 14px;
-  padding: 0.75rem 1rem;
+  padding: 0.7rem 0.95rem;
   color: #6b4715;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   line-height: 1.5;
 }
 
@@ -601,184 +1559,74 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.65rem;
   padding-top: 0.45rem;
   border-top: 1px solid #efeae0;
+}
+
+.nataj-coord-save-fav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.48rem 1.05rem;
+  border-radius: 9999px;
+  border: 1px solid #598548;
+  background-color: #eef6e8;
+  color: #1f4d1e;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.nataj-coord-save-fav-btn:hover,
+.nataj-coord-save-fav-btn.is-saved {
+  background-color: #356f32;
+  border-color: #356f32;
+  color: #ffffff;
+}
+
+.nataj-coord-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.48rem 0.95rem;
+  border-radius: 9999px;
+  border: 1px solid #d6cbb7;
+  background-color: #f7efe0;
+  color: #3b3226;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nataj-coord-copy-btn:hover {
+  background-color: #efe2cb;
 }
 
 .nataj-coord-order-disabled-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.52rem 1.2rem;
+  gap: 0.38rem;
+  padding: 0.48rem 1.1rem;
   border-radius: 9999px;
   border: 1px solid #c5c8b5;
   background-color: #e6eae0;
   color: #465f48;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 800;
   cursor: not-allowed;
   opacity: 0.85;
-}
-
-.nataj-coord-order-hint {
-  font-size: 0.84rem;
-  color: #5b6157;
-  font-weight: 600;
 }
 
 .nataj-plan-time {
   margin-inline-start: auto;
 }
 
-/* Bottom Single-Row Chat Composer Dock matching Mockup */
-.nataj-coord-composer-dock {
-  position: relative;
-  z-index: 3;
-  background-color: #ffffff;
-  border-top: 1px solid #e4dfd4;
-  padding: 0.85rem 1.25rem;
-}
-
-.nataj-coord-composer-bar {
-  max-width: 1120px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-}
-
-.nataj-composer-send-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0.72rem 1.45rem;
-  border-radius: 14px;
-  border: none;
-  background: linear-gradient(180deg, #377a35 0%, #2a6328 100%);
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 0.96rem;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 3px 10px rgba(42, 99, 40, 0.25);
-  transition: filter 140ms ease, transform 140ms ease;
-  flex-shrink: 0;
-}
-
-.nataj-composer-send-btn:hover:not(:disabled) {
-  filter: brightness(1.06);
-  transform: translateY(-1px);
-}
-
-.nataj-composer-send-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.nataj-composer-input {
-  flex: 1;
-  min-width: 220px;
-  border-radius: 14px;
-  border: 1px solid #d9d3c6;
-  background-color: #fcfbf9;
-  padding: 0.74rem 1.1rem;
-  font-family: inherit;
-  font-size: 0.95rem;
-  color: #1c1c18;
-}
-
-.nataj-composer-input:focus {
-  outline: 2px solid #3c7a33;
-  outline-offset: 1px;
-  background-color: #ffffff;
-}
-
-.nataj-composer-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.68rem 1rem;
-  border-radius: 14px;
-  border: 1px solid #d9d3c6;
-  background-color: #ffffff;
-  color: #2c3129;
-  font-family: inherit;
-  font-size: 0.88rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.nataj-composer-pill-btn:hover,
-.nataj-composer-pill-btn.is-active {
-  background-color: #f0f7ea;
-  border-color: #5c8a47;
-  color: #1f4d1e;
-}
-
-.nataj-composer-pill-btn.is-new-chat {
-  border-radius: 9999px;
-}
-
-.nataj-composer-pin-icon {
-  color: #2f6c2f;
-  display: inline-flex;
-  align-items: center;
-}
-
-.nataj-flag-svg {
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
-  flex-shrink: 0;
-}
-
-.nataj-composer-divider {
-  width: 1px;
-  height: 28px;
-  background-color: #e0dad0;
-  flex-shrink: 0;
-}
-
-/* Floating Location Popover above Composer */
-.nataj-chat-location-popover {
-  max-width: 700px;
-  margin: 0 auto 0.75rem;
-  background-color: #faf6ee;
-  border: 1px solid #d8cebc;
-  border-radius: 16px;
-  padding: 0.95rem 1.15rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  box-shadow: 0 6px 18px rgba(45, 53, 45, 0.08);
-}
-
-.nataj-chat-location-popover-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  color: #2f4329;
-  font-size: 0.94rem;
-}
-
-.nataj-chat-location-popover-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.55rem;
-}
-
-.nataj-coord-row-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
-}
+/* ==========================================================================
+   Swap Modal & Error Box
+   ========================================================================== */
 
 .nataj-coord-error-box {
   display: flex;
@@ -794,7 +1642,6 @@
   font-weight: 600;
 }
 
-/* Swap Modal */
 .nataj-coord-swap-modal {
   max-width: 640px;
   width: 100%;
@@ -845,636 +1692,26 @@
   color: #5b6157;
 }
 
-/* Saved Sessions Trigger & Modal («تنسيقاتي السابقة») */
-.nataj-coord-sessions-trigger-wrap {
-  position: relative;
-  z-index: 3;
-  max-width: 1120px;
-  margin: 0 auto 0.65rem;
-  display: flex;
-  justify-content: flex-start;
-}
-
-.nataj-coord-sessions-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 1rem;
-  border-radius: 9999px;
-  border: 1px solid #b5caaa;
-  background-color: rgba(255, 255, 255, 0.86);
-  color: #244b22;
-  font-family: inherit;
-  font-size: 0.88rem;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(45, 76, 38, 0.08);
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-.nataj-coord-sessions-btn:hover {
-  background-color: #ffffff;
-  border-color: #465f48;
-}
-
-.nataj-coord-sessions-modal {
-  max-width: 560px;
-  width: 100%;
-}
-
-.nataj-coord-sessions-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  margin-top: 0.75rem;
-  max-height: 55vh;
-  overflow-y: auto;
-}
-
-.nataj-coord-session-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.75rem 0.95rem;
-  border-radius: 14px;
-  border: 1px solid #e1d9ca;
-  background-color: #faf7f0;
-}
-
-.nataj-coord-session-row.is-current {
-  border-color: #465f48;
-  background-color: #eef5e9;
-}
-
-.nataj-coord-session-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  min-width: 0;
-}
-
-.nataj-coord-session-info strong {
-  color: #1f331e;
-  font-size: 0.95rem;
-}
-
-.nataj-coord-session-meta {
-  font-size: 0.82rem;
-  color: #5b6157;
-}
-
-.nataj-coord-session-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-shrink: 0;
-}
-
-.nataj-session-delete-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  border: 1px solid #efc2c0;
-  background-color: #fff5f5;
-  color: #b42318;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.nataj-session-delete-btn:hover:not(:disabled) {
-  background-color: #fee4e2;
-}
-
-/* Plan Card Slot Header, Match Reason, Lock & Exclude Controls */
-.nataj-coord-item-card.is-locked {
-  border-color: #4b7a3d;
-  box-shadow: 0 0 0 2px rgba(75, 122, 61, 0.16);
-}
-
-.nataj-coord-card-slot-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-  padding: 0.42rem 0.75rem;
-  background-color: #f4f7ef;
-  border-bottom: 1px solid #e4ebd9;
-}
-
-.nataj-coord-slot-pill {
-  font-size: 0.78rem;
-  font-weight: 800;
-  color: #265023;
-}
-
-.nataj-coord-locked-tag {
-  font-size: 0.74rem;
-  font-weight: 800;
-  color: #2b5e25;
-  background-color: #dcefd3;
-  padding: 0.12rem 0.5rem;
-  border-radius: 9999px;
-}
-
-.nataj-coord-match-reason {
-  margin: 0;
-  font-size: 0.8rem;
-  color: #555c50;
-  line-height: 1.45;
-  background-color: #faf8f2;
-  border-radius: 8px;
-  padding: 0.32rem 0.55rem;
-}
-
-.nataj-coord-card-btn.is-locked-active {
-  background-color: #e2f1d8;
-  border-color: #4b7a3d;
-  color: #1f4d1e;
-}
-
-.nataj-coord-card-btn.is-exclude-btn {
-  background-color: #fdf3f2;
-  border-color: #ecc6c3;
-  color: #9e2a25;
-}
-
-.nataj-coord-card-btn.is-exclude-btn:hover:not(:disabled) {
-  background-color: #fbe4e2;
-  border-color: #d9827c;
-  color: #7d1a16;
-}
-
-/* Save Bundle to Favorites Button */
-.nataj-coord-save-fav-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.52rem 1.15rem;
-  border-radius: 9999px;
-  border: 1px solid #598548;
-  background-color: #eef6e8;
-  color: #1f4d1e;
-  font-family: inherit;
-  font-size: 0.88rem;
-  font-weight: 800;
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.nataj-coord-save-fav-btn:hover,
-.nataj-coord-save-fav-btn.is-saved {
-  background-color: #356f32;
-  border-color: #356f32;
-  color: #ffffff;
-}
-
-/* Smart Suggested Replies Strip above Composer */
-.nataj-coord-suggested-replies {
-  max-width: 1120px;
-  margin: 0 auto 0.65rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.nataj-suggested-reply-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.4rem 0.95rem;
-  border-radius: 9999px;
-  border: 1px solid #c9d9be;
-  background-color: #f4f9ef;
-  color: #214e1f;
-  font-family: inherit;
-  font-size: 0.86rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
-}
-
-.nataj-suggested-reply-pill:hover:not(:disabled) {
-  background-color: #377a35;
-  border-color: #377a35;
-  color: #ffffff;
-  transform: translateY(-1px);
-}
-
-.nataj-suggested-reply-pill:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* Workspace Layout with Permanent Desktop Sidebar & Mobile Drawer */
-.nataj-coord-workspace {
-  display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
-  gap: 1rem;
-  width: 100%;
-  align-items: stretch;
-}
-
-.nataj-coord-sidebar {
-  background-color: #ffffff;
-  border: 1px solid #e4ddd0;
-  border-radius: 20px;
-  padding: 1rem 0.85rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  max-height: calc(100vh - 88px);
-  box-shadow: 0 6px 20px rgba(45, 58, 40, 0.05);
-}
-
-.nataj-coord-sidebar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #1f4d1e;
-  font-size: 1rem;
-  padding-inline: 0.25rem;
-}
-
-.nataj-coord-sidebar-close-mobile {
-  display: none;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  color: #4b5046;
-}
-
-.nataj-coord-sidebar-new-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  width: 100%;
-  padding: 0.65rem 1rem;
-  border-radius: 14px;
-  border: none;
-  background: linear-gradient(180deg, #377a35 0%, #2a6328 100%);
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 0.92rem;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.nataj-coord-sidebar-list {
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.nataj-coord-sidebar-empty {
-  font-size: 0.85rem;
-  color: #6b7166;
-  text-align: center;
-  padding: 1rem 0.5rem;
-  margin: 0;
-}
-
-.nataj-coord-sidebar-error {
-  font-size: 0.82rem;
-  color: #9e1c1c;
-  background-color: #fdeeee;
-  padding: 0.5rem 0.7rem;
-  border-radius: 10px;
-  margin: 0;
-}
-
-.nataj-coord-sidebar-item {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  border: 1px solid #e6dfd2;
-  background-color: #faf8f3;
-  border-radius: 12px;
-  padding: 0.45rem 0.55rem;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.nataj-coord-sidebar-item.is-current {
-  border-color: #465f48;
-  background-color: #ecf4e6;
-}
-
-.nataj-coord-sidebar-item-main {
-  flex: 1;
-  min-width: 0;
-  text-align: right;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  font-family: inherit;
-  padding: 0;
-}
-
-.nataj-coord-sidebar-item-title {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #1f331e;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nataj-coord-sidebar-item-meta {
-  font-size: 0.75rem;
-  color: #676d62;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.nataj-coord-sidebar-del {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  border: none;
-  background: transparent;
-  color: #9e2a25;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.nataj-coord-sidebar-del:hover {
-  background-color: #fee4e2;
-}
-
-.nataj-coord-sidebar-backdrop {
-  display: none;
-}
-
-/* Hero Toolbar (Mobile Drawer Button + Live Call Button) */
-.nataj-coord-hero-toolbar {
-  position: relative;
-  z-index: 3;
-  max-width: 1120px;
-  margin: 0 auto 0.65rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.nataj-coord-mobile-drawer-btn {
-  display: none;
-}
-
-.nataj-coord-live-call-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.45rem 1.05rem;
-  border-radius: 9999px;
-  border: 1px solid #3c7a33;
-  background-color: #ffffff;
-  color: #1f4d1e;
-  font-family: inherit;
-  font-size: 0.88rem;
-  font-weight: 800;
-  cursor: pointer;
-  margin-inline-start: auto;
-  box-shadow: 0 2px 8px rgba(42, 99, 40, 0.12);
-}
-
-.nataj-coord-live-call-btn:hover {
-  background-color: #eef7e8;
-}
-
-/* Live Call Banner */
-.nataj-live-call-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  padding: 0.85rem 1.35rem;
-  background: linear-gradient(90deg, #244b22 0%, #376d34 100%);
-  color: #ffffff;
-}
-
-.nataj-live-call-status {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.nataj-live-call-pulse {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background-color: #86efac;
-  box-shadow: 0 0 0 6px rgba(134, 239, 172, 0.28);
-}
-
-.nataj-live-call-transcript {
-  margin: 0.2rem 0 0;
-  font-size: 0.86rem;
-  color: #dcfce7;
-}
-
-.nataj-live-call-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.nataj-live-call-end-btn {
-  padding: 0.48rem 1rem;
-  border-radius: 9999px;
-  border: none;
-  background-color: #dc2626;
-  color: #ffffff;
-  font-family: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-/* Voice, Listen, Inspiration Image, Budget Options, Copy Summary */
-.nataj-chat-user-thumb {
-  width: 120px;
-  height: 120px;
-  object-fit: cover;
-  border-radius: 12px;
-  margin-bottom: 0.35rem;
-  border: 1px solid #c6ddb8;
-}
-
-.nataj-chat-bubble-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.65rem;
-}
-
-.nataj-chat-listen-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.18rem 0.55rem;
-  border-radius: 9999px;
-  border: 1px solid #d9d3c6;
-  background-color: #faf8f3;
-  color: #3e4f37;
-  font-family: inherit;
-  font-size: 0.76rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.nataj-chat-listen-btn.is-speaking {
-  background-color: #e6f4da;
-  border-color: #465f48;
-}
-
-.nataj-plan-header-top {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.nataj-coord-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.38rem;
-  padding: 0.52rem 1.05rem;
-  border-radius: 9999px;
-  border: 1px solid #d6cbb7;
-  background-color: #f7efe0;
-  color: #3b3226;
-  font-family: inherit;
-  font-size: 0.86rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.nataj-coord-copy-btn:hover {
-  background-color: #efe2cb;
-}
-
-.nataj-coord-budget-options {
-  max-width: 1120px;
-  margin: 0 auto 0.65rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 0.6rem;
-}
-
-.nataj-budget-option-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.15rem;
-  padding: 0.6rem 0.9rem;
-  border-radius: 14px;
-  border: 1px solid #c9d9be;
-  background-color: #f4f9ef;
-  color: #1f4d1e;
-  font-family: inherit;
-  cursor: pointer;
-  text-align: right;
-}
-
-.nataj-budget-option-card:hover:not(:disabled) {
-  border-color: #377a35;
-  background-color: #e7f4de;
-}
-
-.nataj-budget-option-card strong {
-  font-size: 0.92rem;
-}
-
-.nataj-budget-option-card span {
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: #a63232;
-}
-
-.nataj-budget-option-card small {
-  font-size: 0.76rem;
-  color: #5b6157;
-}
-
-.nataj-pending-image-chip {
-  max-width: 1120px;
-  margin: 0 auto 0.6rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0.65rem;
-  border-radius: 12px;
-  border: 1px solid #d7d0c0;
-  background-color: #faf6ee;
-  font-size: 0.84rem;
-}
-
-.nataj-pending-image-chip img {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  object-fit: cover;
-}
-
-.nataj-pending-image-chip button {
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  color: #9e2a25;
-  display: inline-flex;
-}
-
-.nataj-composer-icon-btn {
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-  border: 1px solid #d9d3c6;
-  background-color: #ffffff;
-  color: #2f6c2f;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  font-size: 1.05rem;
-}
-
-.nataj-composer-icon-btn.is-recording {
-  background-color: #fee2e2;
-  border-color: #ef4444;
-  color: #b91c1c;
-}
-
-.nataj-voice-notice {
-  max-width: 1120px;
-  margin: 0 auto 0.5rem;
-  font-size: 0.84rem;
-  color: #92400e;
-  background-color: #fef3c7;
-  padding: 0.4rem 0.75rem;
-  border-radius: 10px;
-}
-
-@media (max-width: 980px) {
-  .nataj-coord-workspace {
-    grid-template-columns: 1fr;
+/* ==========================================================================
+   Responsive (Tablet & Mobile Drawer)
+   ========================================================================== */
+
+@media (max-width: 960px) {
+  .nataj-coord-outer {
+    padding: 0.45rem 0.5rem 0.75rem;
   }
 
-  .nataj-coord-mobile-drawer-btn {
+  .nataj-coord-outer-leaf {
+    display: none;
+  }
+
+  .nataj-coord-window {
+    grid-template-columns: 1fr;
+    height: calc(100vh - 96px);
+    border-radius: 18px;
+  }
+
+  .nataj-coord-mobile-menu-btn {
     display: inline-flex;
   }
 
@@ -1483,13 +1720,13 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: 290px;
+    width: 285px;
     max-width: 85vw;
-    max-height: 100vh;
     z-index: 60;
-    border-radius: 0;
+    border-left: 1px solid #d8d5cc;
     transform: translateX(105%);
     transition: transform 220ms ease;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12);
   }
 
   .nataj-coord-sidebar.is-open {
@@ -1509,42 +1746,9 @@
   }
 }
 
-@media (max-width: 900px) {
-  .nataj-coord-hero-inner {
-    flex-direction: column-reverse;
-    gap: 0.75rem;
-  }
-
-  .nataj-coord-hero-mascot {
-    width: 112px;
-    height: 115px;
-  }
-
-  .nataj-robot-hero-svg {
-    width: 112px;
-    height: 115px;
-  }
-
-  .nataj-chat-bubble {
-    max-width: 92%;
-  }
-
-  .nataj-chat-bubble.is-plan {
-    max-width: 100%;
-  }
-
-  .nataj-composer-divider {
-    display: none;
-  }
-}
-
 @media (max-width: 640px) {
-  .nataj-coord-hero-banner {
-    padding: 1rem 0.9rem;
-  }
-
   .nataj-coord-chat-stage {
-    padding: 0.9rem 0.75rem;
+    padding: 0.75rem 0.65rem 0.5rem;
   }
 
   .nataj-chat-user-avatar,
@@ -1552,13 +1756,21 @@
     display: none;
   }
 
-  .nataj-chat-bubble {
+  .nataj-chat-col {
+    max-width: 96%;
+  }
+
+  .nataj-chat-bubble.is-plan {
     max-width: 100%;
+  }
+
+  .nataj-live-wave-bars {
+    display: none;
   }
 
   .nataj-plan-metric {
     border-left: none;
-    padding: 0.2rem 0.6rem;
+    padding: 0.2rem 0.55rem;
   }
 
   .nataj-coord-row-2 {

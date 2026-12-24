@@ -308,8 +308,9 @@ describe('CoordinatorPage & campaign 409 regression', () => {
 
     renderApp('/coordinator');
 
+    fireEvent.click(screen.getByRole('button', { name: 'خيارات إضافية' }));
     fireEvent.click(
-      screen.getByRole('button', { name: 'اختيار المنطقة الجغرافية' }),
+      screen.getByRole('menuitem', { name: 'اختيار المنطقة الجغرافية' }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'مسح المنطقة' }));
 
@@ -517,8 +518,10 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     ).toBeTruthy();
 
     // النقر على الجلسة المحفوظة مباشرة من الشريط الجانبي الدائم
-    const savedSessionTitle = await screen.findByText('باقة خطوبة محفوظة');
-    fireEvent.click(savedSessionTitle);
+    const savedSessionButton = await screen.findByRole('button', {
+      name: /^باقة خطوبة محفوظة/,
+    });
+    fireEvent.click(savedSessionButton);
     expect(await screen.findByText('هذه باقتك المحفوظة!')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: /أضف هدية بسيطة/ }),
