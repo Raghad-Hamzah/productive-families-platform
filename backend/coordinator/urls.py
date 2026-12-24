@@ -6,6 +6,7 @@ from .views import (
     CoordinatorPlanView,
     CoordinatorSessionDetailDeleteView,
     CoordinatorSessionListView,
+    CoordinatorSpeakView,
     CoordinatorSwapView,
     CoordinatorTranscribeView,
 )
@@ -15,6 +16,11 @@ urlpatterns = [
         "coordinator/transcribe",
         CoordinatorTranscribeView.as_view(),
         name="coordinator-transcribe",
+    ),
+    path(
+        "coordinator/speak",
+        CoordinatorSpeakView.as_view(),
+        name="coordinator-speak",
     ),
     path(
         "coordinator/chat",

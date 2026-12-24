@@ -60,6 +60,18 @@ class CoordinatorTranscribeResponseSerializer(serializers.Serializer):
     source = serializers.CharField()
 
 
+class CoordinatorSpeakRequestSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=4000)
+
+    def validate_text(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError(
+                "النص مطلوب لتحويله إلى صوت ولا يمكن أن يكون فارغاً."
+            )
+        return cleaned
+
+
 class CoordinatorPlanRequestSerializer(serializers.Serializer):
     occasion = serializers.CharField(
         required=False,

@@ -10,7 +10,8 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.tokens import issue_tokens_for_user
-from interactions.models import StoreFollow
+from catalog.models import Category, Product
+from interactions.models import ProductLike, StoreFollow
 from locations.models import District, Governorate
 from security.models import SupervisorPermission, TwoFactorAuth
 
@@ -612,3 +613,67 @@ class StoreV04UpgradesAPITests(APITestCase):
         owner_resp = self.client.get(followers_url)
         self.assertEqual(owner_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(owner_resp.data["count"], 1)
+
+    def test_store_list_my_detail_and_map_include_social_counts(self):
+        cat = Category.objects.create(name="حرف يدوية", is_active=True)
+        product = Product.objects.create(
+            store=self.store,
+            category=cat,
+            name="سلة خزف",
+            price=Decimal("40.00"),
+            currency=Product.Currency.SAR,
+            quantity=5,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        StoreFollow.objects.create(store=self.store, user=self.follower_user)
+        StoreFollow.objects.create(store=self.store, user=self.other_user)
+        ProductLike.objects.create(product=product, user=self.follower_user)
+        ProductLike.objects.create(product=product, user=self.other_user)
+        ProductLike.objects.create(product=product, user=self.emp_allowed)
+
+        # Public StoreListCreateView
+        self.client.force_authenticate(user=None)
+        list_res = self.client.get(reverse("store-list-create"))
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        list_row = next(
+            row for row in list_res.data["results"] if row["id"] == self.store.id
+        )
+        self.assertEqual(list_row["followers_count"], 2)
+        self.assertEqual(list_row["likes_count"], 3)
+
+        # Public StoreDetailView
+        detail_res = self.client.get(
+            reverse("store-detail", kwargs={"store_id": self.store.id})
+        )
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_res.data["followers_count"], 2)
+        self.assertEqual(detail_res.data["likes_count"], 3)
+
+        # Authenticated MyStoresListView
+        self.client.force_authenticate(user=self.owner)
+        my_res = self.client.get(reverse("store-my-list"))
+        self.assertEqual(my_res.status_code, status.HTTP_200_OK)
+        my_row = next(
+            row for row in my_res.data["results"] if row["id"] == self.store.id
+        )
+        self.assertEqual(my_row["followers_count"], 2)
+        self.assertEqual(my_row["likes_count"], 3)
+
+        # Public StoreMapListView (with show_on_map + coordinates enabled)
+        self.store.latitude = Decimal("13.966700")
+        self.store.longitude = Decimal("44.183300")
+        self.store.show_on_map = True
+        self.store.save(
+            update_fields=["latitude", "longitude", "show_on_map", "updated_at"]
+        )
+        self.client.force_authenticate(user=None)
+        map_res = self.client.get(reverse("store-map-list"))
+        self.assertEqual(map_res.status_code, status.HTTP_200_OK)
+        map_row = next(
+            row for row in map_res.data["results"] if row["id"] == self.store.id
+        )
+        self.assertEqual(map_row["followers_count"], 2)
+        self.assertEqual(map_row["likes_count"], 3)
+        self.assertEqual(map_row["governorate_id"], self.district.governorate_id)
+        self.assertEqual(map_row["district_id"], self.district.id)

@@ -345,6 +345,39 @@ class AdminAnalyticsTopStoreItemSerializer(serializers.Serializer):
     active_products = serializers.IntegerField()
 
 
+class AdminUsersStatsSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    active = serializers.IntegerField()
+    owners = serializers.IntegerField()
+    customers = serializers.IntegerField()
+    supervisors = serializers.IntegerField()
+
+
+class AdminStoresStatsSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    approved = serializers.IntegerField()
+    pending = serializers.IntegerField()
+    rejected = serializers.IntegerField()
+    suspended = serializers.IntegerField()
+    verified = serializers.IntegerField()
+
+
+class AdminProductsStatsSerializer(serializers.Serializer):
+    active = serializers.IntegerField()
+    inactive = serializers.IntegerField()
+    active_offers = serializers.IntegerField()
+    active_campaigns = serializers.IntegerField()
+
+
+class AdminEngagementStatsSerializer(serializers.Serializer):
+    total_follows = serializers.IntegerField()
+    total_likes = serializers.IntegerField()
+    total_orders = serializers.IntegerField()
+    completed_orders = serializers.IntegerField()
+    total_coordinator_sessions = serializers.IntegerField()
+    open_reports = serializers.IntegerField()
+
+
 class AdminPlatformMetricsSerializer(serializers.Serializer):
     total_stores = serializers.IntegerField()
     approved_stores = serializers.IntegerField()
@@ -357,6 +390,10 @@ class AdminPlatformMetricsSerializer(serializers.Serializer):
     total_users = serializers.IntegerField()
     open_reports = serializers.IntegerField()
     total_coordinator_sessions = serializers.IntegerField()
+    users_stats = AdminUsersStatsSerializer()
+    stores_stats = AdminStoresStatsSerializer()
+    products_stats = AdminProductsStatsSerializer()
+    engagement_stats = AdminEngagementStatsSerializer()
     stores_by_governorate = AdminAnalyticsGovernorateItemSerializer(many=True)
     products_by_category = StoreAnalyticsCategoryCountSerializer(many=True)
     top_stores = AdminAnalyticsTopStoreItemSerializer(many=True)

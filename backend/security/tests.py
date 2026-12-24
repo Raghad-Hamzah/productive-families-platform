@@ -637,6 +637,39 @@ class AdminSecurityAPITests(APITestCase):
         self.assertEqual(m["total_users"], User.objects.count())
         self.assertEqual(m["open_reports"], 1)
         self.assertEqual(m["total_coordinator_sessions"], 1)
+        self.assertEqual(
+            set(m["users_stats"].keys()),
+            {"total", "active", "owners", "customers", "supervisors"},
+        )
+        self.assertEqual(m["users_stats"]["total"], User.objects.count())
+        self.assertEqual(m["users_stats"]["owners"], 2)
+        self.assertEqual(
+            m["stores_stats"],
+            {
+                "total": 2,
+                "approved": 1,
+                "pending": 1,
+                "rejected": 0,
+                "suspended": 0,
+                "verified": 0,
+            },
+        )
+        self.assertEqual(
+            set(m["products_stats"].keys()),
+            {"active", "inactive", "active_offers", "active_campaigns"},
+        )
+        self.assertEqual(m["products_stats"]["active"], 1)
+        self.assertEqual(
+            m["engagement_stats"],
+            {
+                "total_follows": 1,
+                "total_likes": 1,
+                "total_orders": 0,
+                "completed_orders": 0,
+                "total_coordinator_sessions": 1,
+                "open_reports": 1,
+            },
+        )
         self.assertEqual(len(m["stores_by_governorate"]), 1)
         self.assertEqual(len(m["products_by_category"]), 1)
         self.assertEqual(m["top_stores"][0]["store_id"], approved_store.id)

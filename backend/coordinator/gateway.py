@@ -128,6 +128,54 @@ def request_coordinator_transcribe(audio_file):
     )
 
 
+def request_coordinator_speak(text):
+    """Forward text-to-speech synthesis request to coordinator-service /speak."""
+    request_kwargs = {
+        "json": {"text": text},
+        "timeout": _get_request_timeout(),
+    }
+    headers = get_ai_internal_headers()
+    if headers:
+        request_kwargs["headers"] = headers
+
+    path = "/api/v1/coordinator/speak"
+    try:
+        response = requests.post(_build_url(path), **request_kwargs)
+    except requests.Timeout as exc:
+        logger.warning("Coordinator request timed out on path=%s", path)
+        raise GatewayTimeoutError(
+            "انتهت المهلة الزمنية أثناء توليد الصوت في خدمة المنسّق الذكي."
+        ) from exc
+    except requests.RequestException as exc:
+        logger.warning("Coordinator request failed on path=%s", path)
+        raise ServiceUnavailableError(
+            "خدمة المنسّق الذكي غير متاحة حالياً لتوليد الصوت."
+        ) from exc
+
+    if response.status_code == status.HTTP_504_GATEWAY_TIMEOUT:
+        raise GatewayTimeoutError(
+            "انتهت المهلة الزمنية لاستجابة توليد الصوت من خدمة المنسّق الذكي."
+        )
+    if response.status_code >= status.HTTP_400_BAD_REQUEST:
+        raise ServiceUnavailableError(
+            f"تعذرت معالجة طلب الصوت في خدمة المنسّق الذكي (HTTP {response.status_code})."
+        )
+    if not response.content:
+        raise ServiceUnavailableError(
+            "استجابة صوتية فارغة من خدمة المنسّق الذكي."
+        )
+
+    raw_content_type = (
+        response.headers.get("Content-Type") or "audio/mpeg"
+    ).split(";")[0].strip()
+    content_type = (
+        raw_content_type
+        if raw_content_type.lower().startswith("audio/")
+        else "audio/mpeg"
+    )
+    return response.content, content_type
+
+
 def check_coordinator_health():
     """Verify readiness of coordinator-service without exposing internal secrets."""
     request_kwargs = {

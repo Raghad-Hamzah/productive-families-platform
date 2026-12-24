@@ -1,6 +1,8 @@
 from django.db import transaction
 from django.db.models import Count, OuterRef, Subquery
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import NotAuthenticated, PermissionDenied
@@ -15,6 +17,7 @@ from .gateway import (
     check_coordinator_health,
     request_coordinator_chat,
     request_coordinator_plan,
+    request_coordinator_speak,
     request_coordinator_swap,
     request_coordinator_transcribe,
 )
@@ -27,6 +30,7 @@ from .serializers import (
     CoordinatorPlanResponseSerializer,
     CoordinatorSessionDetailSerializer,
     CoordinatorSessionSummarySerializer,
+    CoordinatorSpeakRequestSerializer,
     CoordinatorSwapRequestSerializer,
     CoordinatorSwapResponseSerializer,
     CoordinatorTranscribeRequestSerializer,
@@ -203,6 +207,28 @@ class CoordinatorTranscribeView(APIView):
                 "source": str(ai_response.get("source") or "gemini").strip()
                 or "gemini",
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+class CoordinatorSpeakView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Coordinator"],
+        summary="تحويل نص المنسق الذكي إلى صوت عبر خدمة الذكاء الاصطناعي",
+        request=CoordinatorSpeakRequestSerializer,
+        responses={(200, "audio/mpeg"): OpenApiTypes.BINARY},
+    )
+    def post(self, request):
+        serializer = CoordinatorSpeakRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        audio_bytes, content_type = request_coordinator_speak(
+            serializer.validated_data["text"]
+        )
+        return HttpResponse(
+            audio_bytes,
+            content_type=content_type,
             status=status.HTTP_200_OK,
         )
 
