@@ -1,6 +1,8 @@
 from datetime import timedelta
+from unittest.mock import MagicMock, patch
 
 import pyotp
+import requests
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
@@ -12,7 +14,11 @@ from rest_framework.test import APITestCase
 
 from accounts.tokens import issue_tokens_for_user
 from audit.models import AuditLog
+from catalog.models import Category, Product
+from coordinator.models import CoordinatorSession
+from interactions.models import ProductLike, StoreFollow
 from locations.models import District, Governorate
+from stores.models import Store
 
 from .models import (
     SupervisorPermission,
@@ -509,3 +515,140 @@ class AdminSecurityAPITests(APITestCase):
                 target_id=perm_id,
             ).exists()
         )
+
+    @patch("stores.analytics.requests.post")
+    def test_admin_platform_analytics_and_users_list_endpoints(self, mock_post):
+        analytics_url = reverse("admin-analytics")
+        users_url = reverse("admin-user-list")
+
+        TwoFactorAuth.objects.create(
+            user=self.superuser,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+        TwoFactorAuth.objects.create(
+            user=self.supervisor,
+            secret="JBSWY3DPEHPK3PXP",
+            is_enabled=True,
+        )
+        SupervisorPermission.objects.create(
+            user=self.supervisor,
+            permission_code=SupervisorPermission.PermissionCode.VIEW_PLATFORM_ANALYTICS,
+            granted_by=self.superuser,
+            is_active=True,
+        )
+
+        # Unauthenticated rejected (401)
+        self.assertEqual(
+            self.client.get(analytics_url).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.assertEqual(
+            self.client.get(users_url).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        # Without 2FA verified -> 403
+        self._auth_as(self.supervisor, admin_2fa_verified=False)
+        self.assertEqual(
+            self.client.get(analytics_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Supervisor with 2FA can access analytics but NOT /admin/users
+        self._auth_as(self.supervisor, admin_2fa_verified=True)
+        self.assertEqual(
+            self.client.get(users_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Create real platform data
+        cat = Category.objects.create(name="حلويات", is_active=True)
+        approved_store = Store.objects.create(
+            owner=self.customer,
+            name="مخبز الأصالة",
+            username="asala_bakery",
+            district=self.customer.district,
+            status=Store.Status.APPROVED,
+            is_active=True,
+        )
+        Store.objects.create(
+            owner=self.supervisor,
+            name="متجر معلق",
+            district=self.supervisor.district,
+            status=Store.Status.PENDING,
+            is_active=True,
+        )
+        prod = Product.objects.create(
+            store=approved_store,
+            category=cat,
+            name="كنافة",
+            price="50.00",
+            currency=Product.Currency.SAR,
+            quantity=3,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        ProductLike.objects.create(product=prod, user=self.supervisor)
+        StoreFollow.objects.create(store=approved_store, user=self.supervisor)
+        CoordinatorSession.objects.create(
+            user=self.customer,
+            title="تنسيق عيد",
+            context={},
+        )
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "summary": "ملخص المنصة الذكي.",
+            "recommendations": [
+                {
+                    "recommendation": "تفعيل حملات إضافية",
+                    "reason": "نمو التفاعل",
+                    "priority": "medium",
+                    "based_on": ["total_likes"],
+                }
+            ],
+        }
+        mock_post.return_value = mock_resp
+
+        analytics_res = self.client.get(analytics_url)
+        self.assertEqual(analytics_res.status_code, status.HTTP_200_OK)
+        m = analytics_res.data["metrics"]
+        self.assertEqual(m["total_stores"], 2)
+        self.assertEqual(m["approved_stores"], 1)
+        self.assertEqual(m["pending_stores"], 1)
+        self.assertEqual(m["rejected_stores"], 0)
+        self.assertEqual(m["active_products"], 1)
+        self.assertEqual(m["total_likes"], 1)
+        self.assertEqual(m["total_follows"], 1)
+        self.assertEqual(m["total_coordinator_sessions"], 1)
+        self.assertEqual(len(m["stores_by_governorate"]), 1)
+        self.assertEqual(len(m["products_by_category"]), 1)
+        self.assertEqual(m["top_stores"][0]["store_id"], approved_store.id)
+        self.assertEqual(
+            analytics_res.data["insights"]["summary"],
+            "ملخص المنصة الذكي.",
+        )
+
+        # Fallback works when analytics-service fails
+        mock_post.side_effect = requests.ConnectionError("down")
+        fallback_analytics = self.client.get(analytics_url)
+        self.assertEqual(fallback_analytics.status_code, status.HTTP_200_OK)
+        self.assertTrue(fallback_analytics.data["insights"]["summary"])
+        self.assertGreater(
+            len(fallback_analytics.data["insights"]["recommendations"]),
+            0,
+        )
+
+        # Superuser with 2FA can search /api/v1/admin/users
+        self._auth_as(self.superuser, admin_2fa_verified=True)
+        users_res = self.client.get(f"{users_url}?search={self.supervisor.email}")
+        self.assertEqual(users_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(users_res.data["count"], 1)
+        row = users_res.data["results"][0]
+        self.assertEqual(row["id"], self.supervisor.id)
+        self.assertEqual(row["email"], self.supervisor.email)
+        self.assertIsNone(row["phone"])
+        self.assertEqual(row["district_name"], self.supervisor.district.name)
+        self.assertEqual(row["active_permissions"], ["view_platform_analytics"])

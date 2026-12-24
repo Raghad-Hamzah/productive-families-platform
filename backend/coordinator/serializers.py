@@ -1,12 +1,63 @@
+import json
+import os
 from decimal import Decimal
 
+from django.http import QueryDict
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from catalog.models import Product
 from catalog.serializers import ProductSerializer
+from config.uploads import validate_image_file
 
 from .services import resolve_target_location
+
+
+MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+ALLOWED_AUDIO_EXTENSIONS = {
+    ".webm",
+    ".ogg",
+    ".oga",
+    ".opus",
+    ".mp3",
+    ".mpeg",
+    ".mp4",
+    ".m4a",
+    ".wav",
+    ".aac",
+    ".flac",
+}
+
+
+class CoordinatorTranscribeRequestSerializer(serializers.Serializer):
+    audio = serializers.FileField(required=True)
+
+    def validate_audio(self, uploaded_file):
+        if uploaded_file.size <= 0:
+            raise serializers.ValidationError("الملف الصوتي فارغ.")
+        if uploaded_file.size > MAX_AUDIO_UPLOAD_BYTES:
+            raise serializers.ValidationError(
+                "حجم الملف الصوتي يجب ألا يتجاوز 10 ميجابايت."
+            )
+
+        ext = os.path.splitext(getattr(uploaded_file, "name", "") or "")[1].lower()
+        content_type = (
+            getattr(uploaded_file, "content_type", "") or ""
+        ).lower()
+        is_allowed_mime = (
+            content_type.startswith("audio/")
+            or content_type == "video/webm"
+        )
+        if ext and ext not in ALLOWED_AUDIO_EXTENSIONS and not is_allowed_mime:
+            raise serializers.ValidationError(
+                "صيغة الملف الصوتي غير مدعومة."
+            )
+        return uploaded_file
+
+
+class CoordinatorTranscribeResponseSerializer(serializers.Serializer):
+    text = serializers.CharField(allow_blank=True)
+    source = serializers.CharField()
 
 
 class CoordinatorPlanRequestSerializer(serializers.Serializer):
@@ -321,6 +372,12 @@ class CoordinatorChatContextSerializer(serializers.Serializer):
         allow_null=True,
         default="balanced",
     )
+    guest_count = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
 
     def validate(self, attrs):
         occasion = (attrs.get("occasion") or "").strip() or None
@@ -357,7 +414,12 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         allow_null=True,
         default=None,
     )
-    message = serializers.CharField(max_length=4000)
+    message = serializers.CharField(
+        max_length=4000,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
     history = CoordinatorChatHistoryItemSerializer(
         many=True,
         required=False,
@@ -398,12 +460,58 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         required=False,
         default=list,
     )
+    guest_count = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    image = serializers.ImageField(
+        required=False,
+        allow_null=True,
+        validators=[validate_image_file],
+    )
 
-    def validate_message(self, value):
-        cleaned = (value or "").strip()
-        if not cleaned:
-            raise serializers.ValidationError("الرسالة مطلوبة ولا يمكن أن تكون فارغة.")
-        return cleaned
+    def to_internal_value(self, data):
+        if isinstance(data, QueryDict):
+            normalized = {key: data.get(key) for key in data.keys()}
+        elif isinstance(data, dict):
+            normalized = dict(data)
+        else:
+            return super().to_internal_value(data)
+
+        json_fields = {
+            "history": [],
+            "context": None,
+            "excluded_product_ids": [],
+            "locked_product_ids": [],
+        }
+        for field_name, empty_default in json_fields.items():
+            raw_val = normalized.get(field_name)
+            if isinstance(raw_val, str):
+                stripped = raw_val.strip()
+                if not stripped:
+                    normalized[field_name] = empty_default
+                else:
+                    try:
+                        normalized[field_name] = json.loads(stripped)
+                    except ValueError as exc:
+                        raise serializers.ValidationError(
+                            {field_name: "تنسيق JSON المرسل غير صالح."}
+                        ) from exc
+
+        for nullable_scalar in (
+            "session_id",
+            "currency",
+            "governorate_id",
+            "district_id",
+            "guest_count",
+            "image",
+        ):
+            if normalized.get(nullable_scalar) in ("", "null"):
+                normalized[nullable_scalar] = None
+
+        return super().to_internal_value(normalized)
 
     def validate_history(self, value):
         if len(value) > 20:
@@ -413,6 +521,17 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
+        cleaned_message = (attrs.get("message") or "").strip()
+        uploaded_image = attrs.get("image")
+        if not cleaned_message and uploaded_image is None:
+            raise serializers.ValidationError(
+                {"message": "الرسالة مطلوبة ولا يمكن أن تكون فارغة."}
+            )
+        attrs["message"] = (
+            cleaned_message
+            or "أرفقت صورة للبحث عن منتجات مناسبة أو مشابهة."
+        )
+
         context_data = dict(attrs.get("context") or {})
         if context_data.get("currency") is None and attrs.get("currency"):
             context_data["currency"] = (attrs["currency"] or "").strip() or None
@@ -426,6 +545,11 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
             and attrs.get("district_id") is not None
         ):
             context_data["district_id"] = attrs["district_id"]
+        if (
+            context_data.get("guest_count") is None
+            and attrs.get("guest_count") is not None
+        ):
+            context_data["guest_count"] = attrs["guest_count"]
         for key in ("excluded_product_ids", "locked_product_ids"):
             if attrs.get(key):
                 merged = list(context_data.get(key) or [])
@@ -437,6 +561,7 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         context_data.setdefault("current_plan_items", [])
         context_data.setdefault("single_store_preferred", False)
         context_data.setdefault("price_mode", "balanced")
+        context_data.setdefault("guest_count", None)
 
         clear_location = bool(
             attrs.get("clear_location") or context_data.get("clear_location")
@@ -495,6 +620,11 @@ class CoordinatorChatExtractedContextSerializer(serializers.Serializer):
         required=False,
         default=None,
     )
+    guest_count = serializers.IntegerField(
+        allow_null=True,
+        required=False,
+        default=None,
+    )
 
 
 class CoordinatorChatResponseSerializer(serializers.Serializer):
@@ -503,6 +633,16 @@ class CoordinatorChatResponseSerializer(serializers.Serializer):
     reply = serializers.CharField()
     extracted_context = CoordinatorChatExtractedContextSerializer()
     suggested_replies = serializers.ListField(child=serializers.CharField())
+    budget_options = serializers.JSONField(
+        allow_null=True,
+        required=False,
+        default=None,
+    )
+    guest_count = serializers.IntegerField(
+        allow_null=True,
+        required=False,
+        default=None,
+    )
     plan = CoordinatorPlanResponseSerializer(allow_null=True)
     source = serializers.ChoiceField(choices=["gemini", "fallback"])
 
@@ -514,6 +654,7 @@ class CoordinatorSessionSummarySerializer(serializers.Serializer):
     budget = serializers.SerializerMethodField()
     currency = serializers.SerializerMethodField()
     messages_count = serializers.IntegerField()
+    last_message_preview = serializers.SerializerMethodField()
     updated_at = serializers.DateTimeField()
 
     def _ctx(self, obj):
@@ -536,6 +677,20 @@ class CoordinatorSessionSummarySerializer(serializers.Serializer):
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_currency(self, obj):
         return self._ctx(obj).get("currency")
+
+    @extend_schema_field(serializers.CharField())
+    def get_last_message_preview(self, obj):
+        raw = getattr(obj, "_last_message_preview", None)
+        if raw is None and hasattr(obj, "messages"):
+            raw = (
+                obj.messages.order_by("-created_at", "-id")
+                .values_list("message", flat=True)
+                .first()
+            )
+        cleaned = " ".join(str(raw or "").split())
+        if len(cleaned) > 120:
+            return f"{cleaned[:117]}..."
+        return cleaned
 
 
 class CoordinatorSessionMessageSerializer(serializers.Serializer):

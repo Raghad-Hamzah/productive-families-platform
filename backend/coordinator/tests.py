@@ -1,12 +1,16 @@
+import io
+import json
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 import requests
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -1281,4 +1285,231 @@ class CoordinatorPhase1APITests(APITestCase):
         self.assertEqual(
             detail_res.data["excluded_product_ids"],
             [self.prod_alt_sweets_yer.id],
+        )
+
+    @patch("coordinator.gateway.requests.post")
+    def test_transcribe_endpoint_success_validation_and_upstream_errors(
+        self,
+        mock_post,
+    ):
+        transcribe_url = reverse("coordinator-transcribe")
+
+        # Valid audio upload succeeds with AllowAny
+        audio_file = SimpleUploadedFile(
+            "voice.webm",
+            b"RIFF....WEBM_FAKE_AUDIO",
+            content_type="audio/webm",
+        )
+        mock_post.return_value = self._mock_response(
+            200,
+            {"text": "أريد باقة خطوبة بـ 50000 يمني", "source": "gemini"},
+        )
+        ok_res = self.client.post(
+            transcribe_url,
+            {"audio": audio_file},
+            format="multipart",
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok_res.data["text"], "أريد باقة خطوبة بـ 50000 يمني")
+        self.assertEqual(ok_res.data["source"], "gemini")
+        self.assertIn("audio", mock_post.call_args.kwargs["files"])
+
+        # Non-audio extension is rejected cleanly
+        bad_file = SimpleUploadedFile(
+            "malware.exe",
+            b"MZ...",
+            content_type="application/octet-stream",
+        )
+        bad_res = self.client.post(
+            transcribe_url,
+            {"audio": bad_file},
+            format="multipart",
+        )
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Oversized audio (> 10 MB) is rejected
+        big_audio = SimpleUploadedFile(
+            "too-big.wav",
+            b"0" * ((10 * 1024 * 1024) + 1),
+            content_type="audio/wav",
+        )
+        big_res = self.client.post(
+            transcribe_url,
+            {"audio": big_audio},
+            format="multipart",
+        )
+        self.assertEqual(big_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Upstream outage returns 503 safely
+        mock_post.side_effect = requests.ConnectionError("upstream down")
+        down_res = self.client.post(
+            transcribe_url,
+            {
+                "audio": SimpleUploadedFile(
+                    "voice.ogg",
+                    b"OggS....",
+                    content_type="audio/ogg",
+                )
+            },
+            format="multipart",
+        )
+        self.assertEqual(down_res.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    @patch("coordinator.services.search_similar_product_images")
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_multipart_image_visual_fallback_cost_estimation_and_session_preview(
+        self,
+        mock_post,
+        mock_visual_search,
+    ):
+        # Image-search outage must NOT break coordinator chat
+        mock_visual_search.side_effect = [
+            RuntimeError("image-search down"),
+            [{"product_id": self.prod_gift_yer.id, "score": 0.92}],
+        ]
+        budget_tiers = [
+            {
+                "label": "اقتصادية",
+                "budget": "25000.00",
+                "currency": "YER",
+            },
+            {
+                "label": "متوسطة",
+                "budget": "45000.00",
+                "currency": "YER",
+            },
+        ]
+        mock_post.side_effect = [
+            self._mock_response(
+                200,
+                {
+                    "action": "chat",
+                    "reply": "هذه تقديرات التكلفة المناسبة لـ 50 ضيفاً بناءً على منتجاتنا:",
+                    "extracted_context": {
+                        "occasion": "خطوبة",
+                        "budget": None,
+                        "currency": None,
+                        "preferences": ["حلويات"],
+                        "governorate_name": None,
+                        "district_name": None,
+                        "wants_reset_occasion": False,
+                        "guest_count": 50,
+                    },
+                    "suggested_replies": ["اعتماد الباقة الاقتصادية"],
+                    "budget_options": budget_tiers,
+                    "guest_count": 50,
+                    "plan": None,
+                    "source": "gemini",
+                },
+            ),
+            self._mock_response(
+                200,
+                {
+                    "action": "chat",
+                    "reply": "وجدت منتجات مشابهة للصورة المرفقة.",
+                    "extracted_context": {
+                        "occasion": "خطوبة",
+                        "budget": None,
+                        "currency": None,
+                        "preferences": [],
+                        "governorate_name": None,
+                        "district_name": None,
+                        "wants_reset_occasion": False,
+                    },
+                    "suggested_replies": [],
+                    "budget_options": None,
+                    "plan": None,
+                    "source": "gemini",
+                },
+            ),
+        ]
+
+        img_buf = io.BytesIO()
+        Image.new("RGB", (30, 30), color=(200, 120, 80)).save(
+            img_buf, format="PNG"
+        )
+        img_buf.seek(0)
+        uploaded_img = SimpleUploadedFile(
+            "inspo.png",
+            img_buf.getvalue(),
+            content_type="image/png",
+        )
+
+        # Turn 1: multipart chat with image + JSON-encoded context + cost estimation without budget
+        self._auth(self.customer)
+        turn1 = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "message": "كم تقدير تكلفة مناسبة خطوبة لعدد 50 ضيف مثل هذه الصورة؟",
+                "history": json.dumps([]),
+                "context": json.dumps({"occasion": "خطوبة"}),
+                "image": uploaded_img,
+            },
+            format="multipart",
+        )
+        self.assertEqual(turn1.status_code, status.HTTP_200_OK)
+        self.assertEqual(turn1.data["budget_options"], budget_tiers)
+        self.assertEqual(turn1.data["guest_count"], 50)
+
+        sent_1 = mock_post.call_args_list[0].kwargs["json"]
+        self.assertTrue(sent_1["image_base64"])
+        self.assertEqual(sent_1["image_mime_type"], "image/png")
+        self.assertEqual(sent_1["visually_matched_product_ids"], [])
+        # Cost estimation sample candidates (YER default) should be non-empty!
+        self.assertGreater(len(sent_1["candidates"]), 0)
+
+        session_id = turn1.data["session_id"]
+
+        # Turn 2: working visual search passes visually_matched_product_ids
+        img_buf_2 = io.BytesIO()
+        Image.new("RGB", (24, 24), color=(100, 150, 210)).save(
+            img_buf_2, format="JPEG"
+        )
+        img_buf_2.seek(0)
+        turn2 = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "session_id": session_id,
+                "message": "وهذه صورة أخرى للهدية",
+                "image": SimpleUploadedFile(
+                    "gift.jpg",
+                    img_buf_2.getvalue(),
+                    content_type="image/jpeg",
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(turn2.status_code, status.HTTP_200_OK)
+        sent_2 = mock_post.call_args_list[1].kwargs["json"]
+        self.assertEqual(sent_2["image_mime_type"], "image/jpeg")
+        self.assertEqual(
+            sent_2["visually_matched_product_ids"],
+            [self.prod_gift_yer.id],
+        )
+
+        # Reopen session details -> metadata retains budget_options, guest_count, has_image & image_note
+        detail_res = self.client.get(
+            reverse(
+                "coordinator-session-detail",
+                kwargs={"session_id": session_id},
+            )
+        )
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        first_user_msg = detail_res.data["messages"][0]
+        first_assistant_msg = detail_res.data["messages"][1]
+        self.assertTrue(first_user_msg["metadata"]["has_image"])
+        self.assertTrue(first_user_msg["metadata"]["image_note"])
+        self.assertEqual(
+            first_assistant_msg["metadata"]["budget_options"],
+            budget_tiers,
+        )
+        self.assertEqual(first_assistant_msg["metadata"]["guest_count"], 50)
+        self.assertTrue(first_assistant_msg["metadata"]["has_image"])
+
+        # Sessions sidebar list includes last_message_preview
+        list_res = self.client.get(reverse("coordinator-session-list"))
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            list_res.data["results"][0]["last_message_preview"],
+            "وجدت منتجات مشابهة للصورة المرفقة.",
         )

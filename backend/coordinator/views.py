@@ -1,20 +1,24 @@
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, OuterRef, Subquery
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import NotAuthenticated, PermissionDenied
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from catalog.models import Product
 
 from .gateway import (
     check_coordinator_health,
     request_coordinator_chat,
     request_coordinator_plan,
     request_coordinator_swap,
+    request_coordinator_transcribe,
 )
-from .models import CoordinatorSession
+from .models import CoordinatorMessage, CoordinatorSession
 from .serializers import (
     CoordinatorChatRequestSerializer,
     CoordinatorChatResponseSerializer,
@@ -25,18 +29,24 @@ from .serializers import (
     CoordinatorSessionSummarySerializer,
     CoordinatorSwapRequestSerializer,
     CoordinatorSwapResponseSerializer,
+    CoordinatorTranscribeRequestSerializer,
+    CoordinatorTranscribeResponseSerializer,
 )
 from .services import (
     enrich_extracted_context,
     get_active_categories_payload,
     get_candidate_products,
     infer_currency_from_message,
+    normalize_budget_options,
     parse_positive_decimal,
+    parse_positive_int,
     parse_positive_int_list,
     persist_chat_turn,
+    prepare_chat_image_payload,
     rebuild_session_messages,
     resolve_location_from_names,
     save_coordinator_plan_history,
+    should_send_candidate_sample_for_cost_estimation,
     verify_and_build_plan_response,
     verify_and_build_swap_response,
 )
@@ -171,8 +181,35 @@ class CoordinatorHealthView(APIView):
         return Response(safe_payload, status=status.HTTP_200_OK)
 
 
+class CoordinatorTranscribeView(APIView):
+    permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        tags=["Coordinator"],
+        summary="تفريغ الصوت إلى نص للمنسق الذكي عبر خدمة الذكاء الاصطناعي",
+        request=CoordinatorTranscribeRequestSerializer,
+        responses={200: CoordinatorTranscribeResponseSerializer},
+    )
+    def post(self, request):
+        serializer = CoordinatorTranscribeRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ai_response = request_coordinator_transcribe(
+            serializer.validated_data["audio"]
+        )
+        return Response(
+            {
+                "text": str(ai_response.get("text") or "").strip(),
+                "source": str(ai_response.get("source") or "gemini").strip()
+                or "gemini",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
 class CoordinatorChatView(APIView):
     permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     @extend_schema(
         tags=["Coordinator"],
@@ -223,17 +260,42 @@ class CoordinatorChatView(APIView):
         )
         active_categories = get_active_categories_payload()
 
+        uploaded_image = data.get("image")
+        has_image = uploaded_image is not None
+        image_base64 = None
+        image_mime_type = None
+        visually_matched_product_ids = []
+        image_note = None
+        if has_image:
+            (
+                image_base64,
+                image_mime_type,
+                visually_matched_product_ids,
+                cleaned_filename,
+            ) = prepare_chat_image_payload(uploaded_image)
+            image_note = cleaned_filename or "تم إرفاق صورة للبحث والاستشارة."
+
         candidates_payload = []
         candidate_map = {}
-        if known_currency is not None:
+        candidates_currency = None
+        if (
+            known_currency is not None
+            or should_send_candidate_sample_for_cost_estimation(
+                message,
+                ctx,
+                has_image=has_image,
+            )
+        ):
+            candidates_currency = known_currency or Product.Currency.YER
             candidates_payload, candidate_map = get_candidate_products(
-                currency=known_currency,
+                currency=candidates_currency,
                 governorate_id=resolved_gov_id,
                 district_id=resolved_dist_id,
                 excluded_product_ids=req_excluded_ids,
             )
 
         ctx_budget = parse_positive_decimal(ctx.get("budget"))
+        req_guest_count = parse_positive_int(ctx.get("guest_count"))
         ai_context = {
             "occasion": ctx.get("occasion"),
             "budget": f"{ctx_budget}" if ctx_budget is not None else None,
@@ -246,16 +308,24 @@ class CoordinatorChatView(APIView):
             "single_store_preferred": req_single_store,
             "price_mode": req_price_mode,
         }
+        if req_guest_count is not None:
+            ai_context["guest_count"] = req_guest_count
 
-        ai_response = request_coordinator_chat(
-            {
-                "message": message,
-                "history": history,
-                "context": ai_context,
-                "active_categories": active_categories,
-                "candidates": candidates_payload,
-            }
-        )
+        chat_request_payload = {
+            "message": message,
+            "history": history,
+            "context": ai_context,
+            "active_categories": active_categories,
+            "candidates": candidates_payload,
+        }
+        if has_image:
+            chat_request_payload["image_base64"] = image_base64
+            chat_request_payload["image_mime_type"] = image_mime_type
+            chat_request_payload["visually_matched_product_ids"] = (
+                visually_matched_product_ids
+            )
+
+        ai_response = request_coordinator_chat(chat_request_payload)
 
         extracted_context = enrich_extracted_context(
             ai_response.get("extracted_context")
@@ -272,6 +342,16 @@ class CoordinatorChatView(APIView):
             if isinstance(raw_suggestions, list)
             else []
         )
+        budget_options = normalize_budget_options(
+            ai_response.get("budget_options")
+        )
+        guest_count = (
+            parse_positive_int(ai_response.get("guest_count"))
+            or extracted_context.get("guest_count")
+            or req_guest_count
+        )
+        if ai_response.get("image_note"):
+            image_note = str(ai_response["image_note"]).strip() or image_note
 
         plan_gov_id = resolved_gov_id
         plan_dist_id = resolved_dist_id
@@ -339,7 +419,7 @@ class CoordinatorChatView(APIView):
                 needs_plan_call = (
                     not candidates_payload
                     or ai_response.get("plan") is None
-                    or plan_currency != known_currency
+                    or plan_currency != candidates_currency
                     or (plan_gov_id, plan_dist_id)
                     != (resolved_gov_id, resolved_dist_id)
                     or set(merged_excluded_ids) != set(req_excluded_ids)
@@ -423,6 +503,7 @@ class CoordinatorChatView(APIView):
             "current_plan_items": next_plan_items,
             "single_store_preferred": merged_single_store,
             "price_mode": merged_price_mode,
+            "guest_count": guest_count,
         }
 
         persisted_session_id = persist_chat_turn(
@@ -436,6 +517,10 @@ class CoordinatorChatView(APIView):
             source=source,
             session_context=updated_session_context,
             verified_plan=verified_plan,
+            budget_options=budget_options,
+            guest_count=guest_count,
+            has_image=has_image,
+            image_note=image_note,
         )
 
         return Response(
@@ -445,6 +530,8 @@ class CoordinatorChatView(APIView):
                 "reply": reply,
                 "extracted_context": extracted_context,
                 "suggested_replies": suggested_replies,
+                "budget_options": budget_options,
+                "guest_count": guest_count,
                 "plan": verified_plan,
                 "source": source,
             },
@@ -461,9 +548,17 @@ class CoordinatorSessionListView(generics.ListAPIView):
     serializer_class = CoordinatorSessionSummarySerializer
 
     def get_queryset(self):
+        last_message_subquery = (
+            CoordinatorMessage.objects.filter(session_id=OuterRef("pk"))
+            .order_by("-created_at", "-id")
+            .values("message")[:1]
+        )
         return (
             CoordinatorSession.objects.filter(user=self.request.user)
-            .annotate(messages_count=Count("messages"))
+            .annotate(
+                messages_count=Count("messages"),
+                _last_message_preview=Subquery(last_message_subquery),
+            )
             .order_by("-updated_at", "-id")
         )
 

@@ -3,6 +3,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers, status
@@ -18,10 +19,16 @@ from accounts.tokens import issue_tokens_for_user
 from audit.services import record_audit_log
 from config.exceptions import ConflictError
 from notifications.models import Notification
+from stores.analytics import (
+    compute_platform_analytics_metrics,
+    fetch_platform_insights,
+)
+from stores.serializers import AnalyticsInsightsSerializer
 
 from .models import AdminPanelSecurity, SupervisorPermission, TwoFactorAuth
 from .permissions import (
     has_admin_permission,
+    has_admin_permission_with_2fa,
     is_two_factor_verified_for_request,
 )
 from .serializers import (
@@ -32,6 +39,9 @@ from .serializers import (
     AdminPasswordStatusSerializer,
     AdminPasswordVerifyResponseSerializer,
     AdminPasswordVerifySerializer,
+    AdminPlatformAnalyticsResponseSerializer,
+    AdminPlatformMetricsSerializer,
+    AdminUserListSerializer,
     SupervisorPermissionCreateSerializer,
     SupervisorPermissionSerializer,
     SupervisorPermissionUpdateSerializer,
@@ -823,3 +833,68 @@ class AdminSupervisorPermissionDetailUpdateView(APIView):
             SupervisorPermissionSerializer(updated_permission).data,
             status=status.HTTP_200_OK,
         )
+
+
+class AdminPlatformAnalyticsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Analytics"],
+        summary="عرض تحليلات وتوصيات المنصة الكاملة (view_platform_analytics + 2FA)",
+        responses={200: AdminPlatformAnalyticsResponseSerializer},
+    )
+    def get(self, request):
+        if not has_admin_permission_with_2fa(
+            request,
+            SupervisorPermission.PermissionCode.VIEW_PLATFORM_ANALYTICS,
+        ):
+            raise PermissionDenied(
+                "يتطلب هذا المسار صلاحية view_platform_analytics مع إتمام المصادقة الثنائية (2FA)."
+            )
+
+        metrics = compute_platform_analytics_metrics()
+        insights = fetch_platform_insights(metrics)
+        return Response(
+            {
+                "metrics": AdminPlatformMetricsSerializer(metrics).data,
+                "insights": AnalyticsInsightsSerializer(insights).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+@extend_schema(
+    tags=["Admin Permissions"],
+    summary="عرض قائمة المستخدمين لترقية المشرفين (للمدير الرئيسي + 2FA فقط)",
+    parameters=[
+        OpenApiParameter(
+            name="search",
+            type=str,
+            required=False,
+            description="بحث بالاسم الكامل أو البريد الإلكتروني",
+        ),
+    ],
+    responses={200: AdminUserListSerializer(many=True)},
+)
+class AdminUserListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = AdminUserListSerializer
+
+    def get_queryset(self):
+        _require_superuser_with_2fa(self.request)
+        active_perms_prefetch = Prefetch(
+            "supervisor_permissions",
+            queryset=SupervisorPermission.objects.filter(is_active=True).order_by(
+                "permission_code"
+            ),
+            to_attr="_active_supervisor_permissions",
+        )
+        queryset = User.objects.select_related("district").prefetch_related(
+            active_perms_prefetch
+        )
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(full_name__icontains=search) | Q(email__icontains=search)
+            )
+        return queryset.order_by("-created_at", "-id")

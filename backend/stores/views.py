@@ -24,7 +24,11 @@ from interactions.models import (
 )
 from security.permissions import has_admin_permission_with_2fa
 
-from .analytics import can_view_store_analytics, compute_store_analytics_metrics
+from .analytics import (
+    can_view_store_analytics,
+    compute_store_analytics_metrics,
+    fetch_merchant_insights,
+)
 from .models import (
     Store,
     StoreBlockedUser,
@@ -265,7 +269,7 @@ class StoreMapListView(generics.ListAPIView):
     serializer_class = StoreMapSerializer
 
     def get_queryset(self):
-        queryset = (
+        queryset = _prefetched_stores_queryset(
             Store.objects.filter(
                 status=Store.Status.APPROVED,
                 is_active=True,
@@ -273,8 +277,6 @@ class StoreMapListView(generics.ListAPIView):
                 latitude__isnull=False,
                 longitude__isnull=False,
             )
-            .select_related("district__governorate")
-            .prefetch_related("verification_documents")
         )
 
         district_id = _parse_positive_int_query_param(
@@ -1142,5 +1144,6 @@ class StoreAnalyticsMetricsView(APIView):
             )
 
         metrics = compute_store_analytics_metrics(store)
+        metrics["insights"] = fetch_merchant_insights(metrics)
         serializer = StoreAnalyticsMetricsSerializer(metrics)
         return Response(serializer.data, status=status.HTTP_200_OK)
