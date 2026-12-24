@@ -65,29 +65,38 @@ def _handle_upstream_response(response):
     return payload
 
 
-def _post_coordinator(path, payload):
+def _send_coordinator_request(method, path, *, timeout=None, timeout_msg=None, fail_msg=None, **kwargs):
     request_kwargs = {
-        "json": payload,
-        "timeout": _get_request_timeout(),
+        "timeout": timeout or _get_request_timeout(),
+        **kwargs,
     }
     headers = get_ai_internal_headers()
     if headers:
-        request_kwargs["headers"] = headers
+        request_kwargs["headers"] = {
+            **headers,
+            **(request_kwargs.get("headers") or {}),
+        }
 
     try:
-        response = requests.post(_build_url(path), **request_kwargs)
+        http_func = requests.post if method.upper() == "POST" else requests.get
+        response = http_func(_build_url(path), **request_kwargs)
     except requests.Timeout as exc:
         logger.warning("Coordinator request timed out on path=%s", path)
         raise GatewayTimeoutError(
-            "انتهت المهلة الزمنية أثناء انتظار رد خدمة المنسّق الذكي."
+            timeout_msg
+            or "انتهت المهلة الزمنية أثناء انتظار رد خدمة المنسّق الذكي."
         ) from exc
     except requests.RequestException as exc:
         logger.warning("Coordinator request failed on path=%s", path)
         raise ServiceUnavailableError(
-            "خدمة المنسّق الذكي غير متاحة حالياً."
+            fail_msg or "خدمة المنسّق الذكي غير متاحة حالياً."
         ) from exc
 
     return _handle_upstream_response(response)
+
+
+def _post_coordinator(path, payload):
+    return _send_coordinator_request("POST", path, json=payload)
 
 
 def request_coordinator_plan(payload):
@@ -103,6 +112,20 @@ def request_coordinator_swap(payload):
 def request_coordinator_chat(payload):
     """Send interactive chat message, context, and candidates to /chat."""
     return _post_coordinator("/api/v1/coordinator/chat", payload)
+
+
+def request_coordinator_transcribe(audio_file):
+    """Forward uploaded audio file to coordinator-service /transcribe."""
+    filename = getattr(audio_file, "name", "") or "recording.webm"
+    content_type = getattr(audio_file, "content_type", None) or "audio/webm"
+    audio_file.seek(0)
+    audio_bytes = audio_file.read()
+    audio_file.seek(0)
+    return _send_coordinator_request(
+        "POST",
+        "/api/v1/coordinator/transcribe",
+        files={"audio": (filename, audio_bytes, content_type)},
+    )
 
 
 def check_coordinator_health():

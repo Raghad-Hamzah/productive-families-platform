@@ -7,12 +7,14 @@ from .views import (
     AdminPasswordSetupView,
     AdminPasswordStatusView,
     AdminPasswordVerifyView,
+    AdminPlatformAnalyticsView,
     AdminSupervisorPermissionDetailUpdateView,
     AdminSupervisorPermissionListCreateView,
     AdminTwoFactorChallengeView,
     AdminTwoFactorEnableView,
     AdminTwoFactorSetupView,
     AdminTwoFactorVerifyView,
+    AdminUserListView,
 )
 
 urlpatterns = [
@@ -75,5 +77,15 @@ urlpatterns = [
         "admin/supervisor-permissions/<int:permission_id>",
         AdminSupervisorPermissionDetailUpdateView.as_view(),
         name="admin-supervisor-permission-detail",
+    ),
+    path(
+        "admin/analytics",
+        AdminPlatformAnalyticsView.as_view(),
+        name="admin-analytics",
+    ),
+    path(
+        "admin/users",
+        AdminUserListView.as_view(),
+        name="admin-user-list",
     ),
 ]

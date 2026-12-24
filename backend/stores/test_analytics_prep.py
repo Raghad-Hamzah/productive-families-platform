@@ -3,7 +3,9 @@ import shutil
 import tempfile
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import MagicMock, patch
 
+import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -16,6 +18,7 @@ from rest_framework.test import APITestCase
 from accounts.tokens import issue_tokens_for_user
 from catalog.ai_gateway import get_ai_internal_headers
 from catalog.models import Category, Product
+from interactions.models import ProductLike, StoreFollow
 from locations.models import District, Governorate
 from orders.models import Order, OrderItem
 from promotions.models import CampaignProduct, Offer, SeasonalCampaign
@@ -289,4 +292,87 @@ class StoreAnalyticsPrepTests(APITestCase):
                 "campaign_id"
             ],
             campaign.id,
+        )
+        # Safe fallback insights still present even without live analytics-service
+        self.assertIn("insights", metrics_res.data)
+        self.assertTrue(metrics_res.data["insights"]["summary"])
+        self.assertGreater(len(metrics_res.data["insights"]["recommendations"]), 0)
+        self.assertEqual(metrics_res.data["followers_count"], 0)
+        self.assertEqual(metrics_res.data["total_likes"], 0)
+        self.assertEqual(
+            metrics_res.data["products_by_category"],
+            [
+                {
+                    "category_id": self.category.id,
+                    "category_name": self.category.name,
+                    "products_count": 2,
+                }
+            ],
+        )
+
+    @override_settings(AI_INTERNAL_TOKEN="analytics-token")
+    @patch("stores.analytics.requests.post")
+    def test_store_analytics_social_metrics_and_upstream_insights_and_fallback(
+        self,
+        mock_post,
+    ):
+        StoreFollow.objects.create(store=self.store, user=self.outsider)
+        ProductLike.objects.create(product=self.product_a, user=self.outsider)
+        ProductLike.objects.create(product=self.product_a, user=self.analyst)
+        ProductLike.objects.create(product=self.product_b, user=self.outsider)
+
+        url = f"/api/v1/stores/{self.store.id}/analytics/metrics"
+        self._auth(self.owner)
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "summary": "أداء المتجر ممتاز في فئة المخبوزات.",
+            "recommendations": [
+                {
+                    "recommendation": "روّج لكعك بلدي نظراً لارتفاع الإعجابات.",
+                    "reason": "سجّل المنتج أعلى إعجابات.",
+                    "priority": "medium",
+                    "based_on": ["top_liked_products"],
+                }
+            ],
+        }
+        mock_post.return_value = mock_resp
+
+        ok_res = self.client.get(url)
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok_res.data["followers_count"], 1)
+        self.assertEqual(ok_res.data["total_likes"], 3)
+        self.assertEqual(
+            ok_res.data["top_liked_products"][0]["product_id"],
+            self.product_a.id,
+        )
+        self.assertEqual(
+            ok_res.data["top_liked_products"][0]["likes_count"],
+            2,
+        )
+        self.assertEqual(
+            ok_res.data["insights"]["summary"],
+            "أداء المتجر ممتاز في فئة المخبوزات.",
+        )
+        self.assertEqual(
+            mock_post.call_args.kwargs["headers"]["X-Internal-Service-Key"],
+            "analytics-token",
+        )
+        sent_payload = mock_post.call_args.kwargs["json"]
+        self.assertEqual(set(sent_payload.keys()), {"store_id", "metrics"})
+        self.assertEqual(sent_payload["store_id"], self.store.id)
+        self.assertEqual(sent_payload["metrics"]["total_likes"], 3)
+        self.assertEqual(sent_payload["metrics"]["followers_count"], 1)
+
+        # Outage must still return 200 with Django fallback insights
+        mock_post.side_effect = requests.ConnectionError("analytics down")
+        fallback_res = self.client.get(url)
+        self.assertEqual(fallback_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(fallback_res.data["followers_count"], 1)
+        self.assertEqual(fallback_res.data["total_likes"], 3)
+        self.assertTrue(fallback_res.data["insights"]["summary"])
+        self.assertGreater(
+            len(fallback_res.data["insights"]["recommendations"]),
+            0,
         )

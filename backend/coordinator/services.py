@@ -1,4 +1,6 @@
+import base64
 import logging
+import os
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -17,9 +19,11 @@ from django.db.models import (
 from django.utils import timezone
 from rest_framework import serializers
 
+from catalog.ai_gateway import search_similar_product_images
 from catalog.models import Category, Product
 from catalog.permissions import get_public_products_queryset_filter
 from catalog.serializers import ProductSerializer
+from catalog.thumbnails import sanitize_product_image
 from locations.models import District, Governorate
 from promotions.models import Offer
 from stores.models import VerificationDocument
@@ -206,20 +210,112 @@ def parse_positive_decimal(value):
     return _quantize(parsed)
 
 
+def parse_positive_int(value):
+    if isinstance(value, bool) or value in (None, ""):
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 else None
+
+
 def parse_positive_int_list(raw_values):
     if not isinstance(raw_values, (list, tuple, set)):
         return []
     parsed_ids = []
     for item in raw_values:
-        if isinstance(item, bool):
-            continue
-        try:
-            parsed = int(item)
-        except (TypeError, ValueError):
-            continue
-        if parsed > 0:
+        parsed = parse_positive_int(item)
+        if parsed is not None:
             parsed_ids.append(parsed)
     return list(dict.fromkeys(parsed_ids))
+
+
+COST_ESTIMATION_REGEX = re.compile(
+    r"(?:^|[\s،؟?!.])(?:"
+    r"تقدير|التكلفة|تكلفة|تكلفت|تكلف|يكلف|السعر|الاسعار|الأسعار|اسعار|أسعار"
+    r"|كم\s+(?:يكلف|تكلف|سعر|تكلفت|السعر|الاسعار|الأسعار|الميزانية|الميزانيه)"
+    r"|خيارات\s*(?:الميزانية|الميزانيه|التكلفة|الأسعار|الاسعار)"
+    r"|ضيوف|اشخاص|أشخاص|نفر"
+    r"|estimate|cost|how\s+much|budget\s+options?|price\s+range|guests?"
+    r")(?:$|[\s،؟?!.])",
+    re.IGNORECASE,
+)
+
+
+def should_send_candidate_sample_for_cost_estimation(
+    message,
+    ctx,
+    has_image=False,
+):
+    if has_image:
+        return True
+    if isinstance(ctx, dict) and parse_positive_decimal(ctx.get("budget")) is None:
+        if (ctx.get("occasion") or "").strip():
+            return True
+        if parse_positive_int(ctx.get("guest_count")) is not None:
+            return True
+    return bool(COST_ESTIMATION_REGEX.search(message or ""))
+
+
+def normalize_budget_options(raw_options):
+    if isinstance(raw_options, (list, dict)):
+        return raw_options
+    return None
+
+
+def prepare_chat_image_payload(uploaded_image):
+    """Sanitize uploaded image, base64 encode, and fetch safe visual matches."""
+    clean_image = sanitize_product_image(uploaded_image)
+    ext = os.path.splitext(clean_image.name or "")[1].lower()
+    mime_map = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+    }
+    image_mime_type = mime_map.get(ext, "image/jpeg")
+
+    clean_image.seek(0)
+    image_bytes = clean_image.read()
+    clean_image.seek(0)
+    image_base64 = base64.b64encode(image_bytes).decode("ascii")
+
+    visually_matched_product_ids = []
+    try:
+        raw_matches = search_similar_product_images(clean_image, top_k=10)
+        ordered_candidate_ids = parse_positive_int_list(
+            [
+                match.get("product_id")
+                for match in (raw_matches or [])
+                if isinstance(match, dict)
+            ]
+        )
+        if ordered_candidate_ids:
+            valid_ids = set(
+                Product.objects.filter(
+                    get_public_products_queryset_filter(),
+                    pk__in=ordered_candidate_ids,
+                    availability_status=Product.AvailabilityStatus.ACTIVE,
+                    quantity__gt=0,
+                ).values_list("id", flat=True)
+            )
+            visually_matched_product_ids = [
+                pid for pid in ordered_candidate_ids if pid in valid_ids
+            ]
+    except Exception as exc:
+        logger.warning(
+            "Coordinator visual search fallback triggered: %s",
+            type(exc).__name__,
+        )
+
+    clean_image.seek(0)
+    return (
+        image_base64,
+        image_mime_type,
+        visually_matched_product_ids,
+        clean_image.name,
+    )
 
 
 def enrich_extracted_context(raw_extracted):
@@ -291,6 +387,7 @@ def enrich_extracted_context(raw_extracted):
         ),
         "single_store_preferred": single_store_value,
         "price_mode": price_mode_value,
+        "guest_count": parse_positive_int(data.get("guest_count")),
     }
 
 
@@ -780,6 +877,10 @@ def persist_chat_turn(
     source,
     session_context,
     verified_plan=None,
+    budget_options=None,
+    guest_count=None,
+    has_image=False,
+    image_note=None,
 ):
     """Persist chat turn and updated context in an ongoing or new session."""
     if not user or not user.is_authenticated:
@@ -800,6 +901,14 @@ def persist_chat_turn(
         if verified_plan is not None
         else []
     )
+    user_metadata = (
+        {
+            "has_image": bool(has_image),
+            "image_note": image_note,
+        }
+        if (has_image or image_note)
+        else None
+    )
     assistant_metadata = {
         "action": action,
         "extracted_context": extracted_context,
@@ -807,6 +916,10 @@ def persist_chat_turn(
         "source": source,
         "product_ids": product_ids,
         "plan": _compact_plan_snapshot(verified_plan),
+        "budget_options": budget_options,
+        "guest_count": guest_count,
+        "has_image": bool(has_image),
+        "image_note": image_note,
     }
 
     with transaction.atomic():
@@ -826,6 +939,7 @@ def persist_chat_turn(
             session=session,
             sender_type=CoordinatorMessage.SenderType.USER,
             message=user_message,
+            metadata=user_metadata,
         )
         CoordinatorMessage.objects.create(
             session=session,
@@ -921,6 +1035,13 @@ def rebuild_session_messages(session, request):
     serialized_messages = []
     for msg in messages:
         raw_meta = dict(msg.metadata) if isinstance(msg.metadata, dict) else None
+        if raw_meta is not None:
+            if "budget_options" in raw_meta:
+                raw_meta["budget_options"] = normalize_budget_options(
+                    raw_meta.get("budget_options")
+                )
+            if "has_image" in raw_meta:
+                raw_meta["has_image"] = bool(raw_meta.get("has_image"))
         rebuilt_plan = None
         if raw_meta and isinstance(raw_meta.get("plan"), dict):
             snap = raw_meta["plan"]

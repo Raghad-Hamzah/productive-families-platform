@@ -230,16 +230,23 @@ class AdminStoreSerializer(StoreSerializer):
 
 
 class StoreMapSerializer(serializers.ModelSerializer):
+    governorate_id = serializers.IntegerField(
+        source="district.governorate_id",
+        read_only=True,
+    )
     governorate_name = serializers.CharField(
         source="district.governorate.name",
         read_only=True,
     )
+    district_id = serializers.IntegerField(read_only=True)
     district_name = serializers.CharField(
         source="district.name",
         read_only=True,
     )
     share_path = serializers.SerializerMethodField()
     is_verified_store = serializers.SerializerMethodField()
+    followers_count = serializers.SerializerMethodField()
+    likes_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Store
@@ -248,12 +255,17 @@ class StoreMapSerializer(serializers.ModelSerializer):
             "name",
             "username",
             "logo",
+            "description",
+            "governorate_id",
             "governorate_name",
+            "district_id",
             "district_name",
             "latitude",
             "longitude",
             "share_path",
             "is_verified_store",
+            "followers_count",
+            "likes_count",
         ]
 
     @extend_schema_field(serializers.CharField())
@@ -1042,6 +1054,24 @@ class StoreAnalyticsTopProductSerializer(serializers.Serializer):
     likes_count = serializers.IntegerField()
 
 
+class StoreAnalyticsTopLikedProductSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    likes_count = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+
+
+class StoreAnalyticsCategoryCountSerializer(serializers.Serializer):
+    category_id = serializers.IntegerField()
+    category_name = serializers.CharField()
+    products_count = serializers.IntegerField()
+
+
+class AnalyticsInsightsSerializer(serializers.Serializer):
+    summary = serializers.CharField(allow_blank=True)
+    recommendations = serializers.ListField(child=serializers.JSONField())
+
+
 class StoreAnalyticsLowDemandProductSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     product_name = serializers.CharField()
@@ -1070,11 +1100,16 @@ class StoreAnalyticsMetricsSerializer(serializers.Serializer):
         max_digits=14,
         decimal_places=2,
     )
+    followers_count = serializers.IntegerField()
+    total_likes = serializers.IntegerField()
     top_products = StoreAnalyticsTopProductSerializer(many=True)
+    top_liked_products = StoreAnalyticsTopLikedProductSerializer(many=True)
+    products_by_category = StoreAnalyticsCategoryCountSerializer(many=True)
     active_offers = serializers.IntegerField()
     low_demand_products = StoreAnalyticsLowDemandProductSerializer(many=True)
     participating_campaigns = serializers.IntegerField()
     participating_campaigns_details = StoreAnalyticsCampaignItemSerializer(
         many=True
     )
+    insights = AnalyticsInsightsSerializer()
     generated_at = serializers.DateTimeField()

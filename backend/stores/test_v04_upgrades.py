@@ -261,13 +261,29 @@ class StoreV04UpgradesAPITests(APITestCase):
                 "name",
                 "username",
                 "logo",
+                "description",
+                "governorate_id",
                 "governorate_name",
+                "district_id",
                 "district_name",
                 "latitude",
                 "longitude",
                 "share_path",
                 "is_verified_store",
+                "followers_count",
+                "likes_count",
             },
+        )
+        map_res = map_resp.data["results"][0]
+        self.assertEqual(map_res["governorate_id"], self.district.governorate_id)
+        self.assertEqual(map_res["district_id"], self.district.id)
+        self.assertEqual(map_res["followers_count"], 0)
+        self.assertEqual(map_res["likes_count"], 0)
+        self.assertEqual(
+            self.client.get(
+                f"{reverse('store-map-list')}?search=@{self.store.username}"
+            ).data["count"],
+            1,
         )
 
     def test_payment_accounts_owner_management_and_public_hiding(self):

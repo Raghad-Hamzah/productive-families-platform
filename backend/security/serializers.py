@@ -1,6 +1,7 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import User
@@ -9,6 +10,10 @@ from accounts.serializers import (
     _reject_forbidden_fields,
 )
 from config.exceptions import ConflictError
+from stores.serializers import (
+    AnalyticsInsightsSerializer,
+    StoreAnalyticsCategoryCountSerializer,
+)
 
 from .models import SupervisorPermission, TwoFactorChallenge
 
@@ -322,3 +327,81 @@ class AdminPasswordVerifyResponseSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()
     user = UserSessionSerializer()
+
+
+class AdminAnalyticsGovernorateItemSerializer(serializers.Serializer):
+    governorate_id = serializers.IntegerField()
+    governorate_name = serializers.CharField()
+    stores_count = serializers.IntegerField()
+
+
+class AdminAnalyticsTopStoreItemSerializer(serializers.Serializer):
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+    username = serializers.CharField(allow_null=True)
+    governorate_name = serializers.CharField()
+    followers_count = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+    active_products = serializers.IntegerField()
+
+
+class AdminPlatformMetricsSerializer(serializers.Serializer):
+    total_stores = serializers.IntegerField()
+    approved_stores = serializers.IntegerField()
+    pending_stores = serializers.IntegerField()
+    rejected_stores = serializers.IntegerField()
+    active_products = serializers.IntegerField()
+    active_offers = serializers.IntegerField()
+    total_likes = serializers.IntegerField()
+    total_follows = serializers.IntegerField()
+    total_users = serializers.IntegerField()
+    open_reports = serializers.IntegerField()
+    total_coordinator_sessions = serializers.IntegerField()
+    stores_by_governorate = AdminAnalyticsGovernorateItemSerializer(many=True)
+    products_by_category = StoreAnalyticsCategoryCountSerializer(many=True)
+    top_stores = AdminAnalyticsTopStoreItemSerializer(many=True)
+    generated_at = serializers.DateTimeField()
+
+
+class AdminPlatformAnalyticsResponseSerializer(serializers.Serializer):
+    metrics = AdminPlatformMetricsSerializer()
+    insights = AnalyticsInsightsSerializer()
+
+
+class AdminUserListSerializer(serializers.ModelSerializer):
+    district_name = serializers.CharField(
+        source="district.name",
+        read_only=True,
+        allow_null=True,
+    )
+    phone = serializers.SerializerMethodField()
+    active_permissions = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "full_name",
+            "email",
+            "phone",
+            "district_name",
+            "is_active",
+            "is_superuser",
+            "created_at",
+            "active_permissions",
+        ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_phone(self, obj):
+        return getattr(obj, "phone", None)
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_active_permissions(self, obj):
+        prefetched = getattr(obj, "_active_supervisor_permissions", None)
+        if prefetched is not None:
+            return [perm.permission_code for perm in prefetched]
+        return list(
+            obj.supervisor_permissions.filter(is_active=True)
+            .order_by("permission_code")
+            .values_list("permission_code", flat=True)
+        )
