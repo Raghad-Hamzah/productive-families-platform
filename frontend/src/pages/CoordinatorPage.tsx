@@ -8,7 +8,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import { useFavorites } from '../app/useFavorites';
 import {
@@ -54,18 +54,6 @@ import type {
 import { extractSubmissionError } from '../utils/formErrors';
 import './catalogPages.css';
 import './coordinatorPage.css';
-
-const QUICK_CHIPS: Array<{ label: string; icon: string; prompt: string }> = [
-  { label: 'خطوبة', icon: '💍', prompt: 'أريد تنسيق حفلة خطوبة' },
-  { label: 'هدية لشخص مميز', icon: '🎁', prompt: 'أريد هدية لشخص مميز' },
-  {
-    label: 'ضيافة ورق عنب ومعمول',
-    icon: '🌿',
-    prompt: 'ضيافة ورق عنب ومعمول',
-  },
-  { label: 'حفلة تخرج', icon: '🎓', prompt: 'أريد تنسيق حفلة تخرج' },
-  { label: 'مناسبة أخرى', icon: '✨', prompt: 'أريد تنسيق مناسبة خاصة' },
-];
 
 const GEO_PRIORITY_META: Record<
   GeoPriority,
@@ -584,6 +572,7 @@ export function CoordinatorPage() {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const routeState = (location.state as CoordinatorLocationState) ?? null;
 
   const initialOccasion =
@@ -652,6 +641,8 @@ export function CoordinatorPage() {
     null,
   );
   const [isLocationOpen, setIsLocationOpen] = useState(false);
+  const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  const [copiedTextMsgId, setCopiedTextMsgId] = useState<string | null>(null);
   const [locationClearedByUser, setLocationClearedByUser] = useState(false);
   const [isSidebarDrawerOpen, setIsSidebarDrawerOpen] = useState(false);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
@@ -1775,1000 +1766,1525 @@ export function CoordinatorPage() {
       ? `${selectedGovName} - ${selectedDistName}`
       : selectedGovName;
 
-  const serverSessions = sessionsQuery.data ?? [];
+  const serverSessions = useMemo(
+    () => sessionsQuery.data ?? [],
+    [sessionsQuery.data],
+  );
+
+  const activeChatTitle = useMemo(() => {
+    if (isAuthenticated && sessionId !== null) {
+      const found = serverSessions.find(
+        (s) => String(s.id) === String(sessionId),
+      );
+      if (found?.title) return found.title;
+      if (found?.occasion) return found.occasion;
+    }
+    if (!isAuthenticated && activeGuestId) {
+      const found = guestSessions.find((g) => g.id === activeGuestId);
+      if (found?.title && found.title !== 'محادثة جديدة') return found.title;
+    }
+    if (context.occasion) return context.occasion;
+    const firstUserMsg = messages.find((m) => m.kind === 'user');
+    if (firstUserMsg && firstUserMsg.kind === 'user') {
+      return firstUserMsg.text.slice(0, 36);
+    }
+    return 'المنسّق الذكي — نتاج AI';
+  }, [
+    isAuthenticated,
+    sessionId,
+    serverSessions,
+    activeGuestId,
+    guestSessions,
+    context.occasion,
+    messages,
+  ]);
+
+  function handleCopyMessageText(msgId: string, text: string) {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text);
+    }
+    setCopiedTextMsgId(msgId);
+    window.setTimeout(() => {
+      setCopiedTextMsgId((prev) => (prev === msgId ? null : prev));
+    }, 1800);
+  }
 
   return (
-    <div className="nataj-coord-workspace">
-      {/* Permanent Sessions Sidebar (Desktop) & Slide-over Drawer (Mobile) */}
-      <aside
-        className={`nataj-coord-sidebar${isSidebarDrawerOpen ? ' is-open' : ''}`}
-        aria-label="سجل المحادثات والتنسيقات السابقة"
-      >
-        <div className="nataj-coord-sidebar-head">
-          <strong>تنسيقاتي السابقة</strong>
-          <button
-            type="button"
-            className="nataj-coord-sidebar-close-mobile"
-            aria-label="إغلاق قائمة المحادثات"
-            onClick={() => setIsSidebarDrawerOpen(false)}
-          >
-            <CloseIcon size={16} />
-          </button>
-        </div>
+    <div className="nataj-coord-outer">
+      <div className="nataj-coord-outer-leaf is-right" aria-hidden="true">
+        <BannerLeaves side="right" />
+      </div>
+      <div className="nataj-coord-outer-leaf is-left" aria-hidden="true">
+        <BannerLeaves side="left" />
+      </div>
 
-        <button
-          type="button"
-          className="nataj-coord-sidebar-new-btn"
-          onClick={handleResetConversation}
+      <div className="nataj-coord-window">
+        {/* Right Sessions Sidebar (Desktop) & Slide-over Drawer (Mobile) */}
+        <aside
+          className={`nataj-coord-sidebar${isSidebarDrawerOpen ? ' is-open' : ''}`}
+          aria-label="سجل المحادثات والتنسيقات السابقة"
         >
-          <span aria-hidden="true">+</span>
-          <span>محادثة جديدة</span>
-        </button>
+          <div className="nataj-coord-sidebar-top">
+            <button
+              type="button"
+              className="nataj-coord-sidebar-new-btn"
+              onClick={() => {
+                setIsPlusMenuOpen(false);
+                handleResetConversation();
+              }}
+            >
+              <span className="nataj-coord-new-plus-ring" aria-hidden="true">
+                +
+              </span>
+              <span>محادثة جديدة</span>
+            </button>
 
-        {sessionsError ? (
-          <p className="nataj-coord-sidebar-error" role="alert">
-            {sessionsError}
-          </p>
-        ) : null}
+            <button
+              type="button"
+              className="nataj-coord-sidebar-close-mobile"
+              aria-label="إغلاق قائمة المحادثات"
+              onClick={() => setIsSidebarDrawerOpen(false)}
+            >
+              <CloseIcon size={18} />
+            </button>
+          </div>
 
-        <div className="nataj-coord-sidebar-list">
-          {isAuthenticated ? (
-            sessionsQuery.isPending ? (
-              <p className="nataj-coord-sidebar-empty">جارٍ تحميل التنسيقات...</p>
-            ) : serverSessions.length === 0 ? (
+          {sessionsError ? (
+            <p className="nataj-coord-sidebar-error" role="alert">
+              {sessionsError}
+            </p>
+          ) : null}
+
+          <div className="nataj-coord-sidebar-list">
+            {isAuthenticated ? (
+              sessionsQuery.isPending ? (
+                <p className="nataj-coord-sidebar-empty">
+                  جارٍ تحميل التنسيقات...
+                </p>
+              ) : serverSessions.length === 0 ? (
+                <p className="nataj-coord-sidebar-empty">
+                  لا توجد محادثات محفوظة بعد. ابدأ تنسيقك الأول الآن!
+                </p>
+              ) : (
+                serverSessions.map((sess) => {
+                  const isCurrent =
+                    sessionId !== null && String(sessionId) === String(sess.id);
+                  const label =
+                    sess.title || sess.occasion || `تنسيق #${sess.id}`;
+                  const subtitle = sess.budget
+                    ? `${formatNumericAmount(sess.budget)} ${sess.currency ? formatShortCurrency(sess.currency) : ''}`
+                    : sess.updated_at
+                      ? formatSessionDate(sess.updated_at)
+                      : 'محادثة جارية';
+                  return (
+                    <div
+                      key={sess.id}
+                      className={`nataj-coord-sidebar-item${isCurrent ? ' is-current' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="nataj-coord-sidebar-item-main"
+                        disabled={openSessionMutation.isPending}
+                        onClick={() => {
+                          setIsPlusMenuOpen(false);
+                          void handleOpenSavedSession(sess.id);
+                        }}
+                      >
+                        <span
+                          className="nataj-coord-sidebar-bubble-icon"
+                          aria-hidden="true"
+                        >
+                          <svg
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                          </svg>
+                        </span>
+                        <span className="nataj-coord-sidebar-item-text">
+                          <span className="nataj-coord-sidebar-item-title">
+                            {label}
+                          </span>
+                          <span className="nataj-coord-sidebar-item-meta">
+                            {subtitle}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className="nataj-coord-sidebar-del"
+                        aria-label={`حذف ${label}`}
+                        disabled={deleteSessionMutation.isPending}
+                        onClick={() => deleteSessionMutation.mutate(sess.id)}
+                      >
+                        <TrashIcon size={14} />
+                      </button>
+                    </div>
+                  );
+                })
+              )
+            ) : guestSessions.length === 0 ? (
               <p className="nataj-coord-sidebar-empty">
-                لا توجد محادثات محفوظة بعد. ابدأ تنسيقك الأول الآن!
+                تُحفظ محادثاتك تلقائيًا على هذا الجهاز.
               </p>
             ) : (
-              serverSessions.map((sess) => {
-                const isCurrent =
-                  sessionId !== null && String(sessionId) === String(sess.id);
-                const label = sess.title || sess.occasion || `تنسيق #${sess.id}`;
+              guestSessions.map((gs) => {
+                const isCurrent = activeGuestId === gs.id;
                 return (
                   <div
-                    key={sess.id}
+                    key={gs.id}
                     className={`nataj-coord-sidebar-item${isCurrent ? ' is-current' : ''}`}
                   >
                     <button
                       type="button"
                       className="nataj-coord-sidebar-item-main"
-                      disabled={openSessionMutation.isPending}
-                      onClick={() => void handleOpenSavedSession(sess.id)}
+                      onClick={() => {
+                        setIsPlusMenuOpen(false);
+                        handleOpenGuestSession(gs);
+                      }}
                     >
-                      <span className="nataj-coord-sidebar-item-title">
-                        {label}
+                      <span
+                        className="nataj-coord-sidebar-bubble-icon"
+                        aria-hidden="true"
+                      >
+                        <svg
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                        </svg>
                       </span>
-                      <span className="nataj-coord-sidebar-item-meta">
-                        {sess.budget
-                          ? `${formatNumericAmount(sess.budget)} ${sess.currency ? formatShortCurrency(sess.currency) : ''}`
-                          : 'محادثة جارية'}
-                        {sess.updated_at
-                          ? ` • ${formatSessionDate(sess.updated_at)}`
-                          : ''}
+                      <span className="nataj-coord-sidebar-item-text">
+                        <span className="nataj-coord-sidebar-item-title">
+                          {gs.title}
+                        </span>
+                        <span className="nataj-coord-sidebar-item-meta">
+                          {gs.preview || formatSessionDate(gs.updated_at)}
+                        </span>
                       </span>
                     </button>
                     <button
                       type="button"
                       className="nataj-coord-sidebar-del"
-                      aria-label={`حذف ${label}`}
-                      disabled={deleteSessionMutation.isPending}
-                      onClick={() => deleteSessionMutation.mutate(sess.id)}
+                      aria-label={`حذف ${gs.title}`}
+                      onClick={() => handleDeleteGuestSession(gs.id)}
                     >
                       <TrashIcon size={14} />
                     </button>
                   </div>
                 );
               })
-            )
-          ) : guestSessions.length === 0 ? (
-            <p className="nataj-coord-sidebar-empty">
-              تُحفظ محادثاتك تلقائيًا على هذا الجهاز حتى لو أغلقت المتصفح.
-            </p>
-          ) : (
-            guestSessions.map((gs) => {
-              const isCurrent = activeGuestId === gs.id;
-              return (
-                <div
-                  key={gs.id}
-                  className={`nataj-coord-sidebar-item${isCurrent ? ' is-current' : ''}`}
-                >
-                  <button
-                    type="button"
-                    className="nataj-coord-sidebar-item-main"
-                    onClick={() => handleOpenGuestSession(gs)}
-                  >
-                    <span className="nataj-coord-sidebar-item-title">
-                      {gs.title}
-                    </span>
-                    <span className="nataj-coord-sidebar-item-meta">
-                      {gs.preview || formatSessionDate(gs.updated_at)}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="nataj-coord-sidebar-del"
-                    aria-label={`حذف ${gs.title}`}
-                    onClick={() => handleDeleteGuestSession(gs.id)}
-                  >
-                    <TrashIcon size={14} />
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </aside>
-
-      {isSidebarDrawerOpen ? (
-        <div
-          className="nataj-coord-sidebar-backdrop"
-          role="presentation"
-          onClick={() => setIsSidebarDrawerOpen(false)}
-        />
-      ) : null}
-
-      {/* Main Coordinator Chat Shell */}
-      <div className="nataj-coord-page-shell">
-        <section
-          className="nataj-coord-hero-banner"
-          aria-label="ترحيب المنسّق الذكي"
-        >
-          <BannerLeaves side="right" />
-          <BannerLeaves side="left" />
-
-          <div className="nataj-coord-hero-toolbar">
-            <button
-              type="button"
-              className="nataj-coord-sessions-btn nataj-coord-mobile-drawer-btn"
-              onClick={() => setIsSidebarDrawerOpen(true)}
-            >
-              <span aria-hidden="true">🗂️</span>
-              <span>تنسيقاتي السابقة</span>
-            </button>
-
-            <button
-              type="button"
-              className="nataj-coord-live-call-btn"
-              onClick={handleStartLiveCall}
-            >
-              <span aria-hidden="true">📞</span>
-              <span>مكالمة صوتية حية</span>
-            </button>
+            )}
           </div>
 
-          <div className="nataj-coord-hero-inner">
-            <div className="nataj-coord-hero-content">
-              <div className="nataj-coord-welcome-card">
-                <h1>
-                  <span className="nataj-welcome-leaf-emoji" aria-hidden="true">
-                    🌿
-                  </span>
-                  <span>مرحبًا بك في المنسّق الذكي — نتاج AI</span>
-                </h1>
-                <p>
-                  أخبرني بمناسبتك، وميزانيتك، ومنطقتك، وسأنسّق لك باقة من أسر
-                  قريبة فورًا
-                </p>
-              </div>
-
-              <div
-                className="nataj-coord-hero-chips"
-                role="group"
-                aria-label="اقتراحات سريعة للمحادثة"
-              >
-                {QUICK_CHIPS.map((chip) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    className="nataj-coord-beige-chip"
-                    disabled={chatMutation.isPending}
-                    onClick={() => void handleSendMessage(chip.prompt)}
-                  >
-                    <span className="nataj-chip-icon" aria-hidden="true">
-                      {chip.icon}
-                    </span>
-                    <span>{chip.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="nataj-coord-hero-mascot">
-              <NatajRobotMascot />
-            </div>
-          </div>
-        </section>
-
-        {/* Live Voice Call Banner / Overlay */}
-        {liveCallOpen ? (
-          <div
-            className="nataj-live-call-bar"
-            role="status"
-            aria-label="مكالمة صوتية حية مع المنسّق الذكي"
-          >
-            <div className="nataj-live-call-status">
+          {liveCallOpen ? (
+            <div className="nataj-coord-sidebar-live-status" role="status">
               <span
-                className={`nataj-live-call-pulse is-${liveCallPhase}`}
+                className="nataj-coord-sidebar-wave-icon"
                 aria-hidden="true"
-              />
-              <div>
+              >
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </span>
+              <div className="nataj-coord-sidebar-live-copy">
                 <strong>
                   {liveCallPhase === 'listening'
-                    ? '🎤 يستمع الآن... تفضل بالكلام'
+                    ? 'جاري التحدث...'
                     : liveCallPhase === 'analyzing'
-                      ? '🧠 يحلل طلبك وينسّق الباقة...'
+                      ? 'جاري التحليل...'
                       : liveCallPhase === 'speaking'
-                        ? '🔊 المنسّق يتحدث...'
-                        : '📞 المكالمة جاهزة'}
+                        ? 'المنسّق يرد الآن...'
+                        : 'المكالمة جاهزة'}
                 </strong>
-                {liveCallTranscript ? (
-                  <p className="nataj-live-call-transcript">
-                    «{liveCallTranscript}»
-                  </p>
-                ) : null}
+                <span>
+                  {liveCallPhase === 'listening'
+                    ? 'استمع إليك الآن'
+                    : liveCallPhase === 'speaking'
+                      ? 'استمع للرد الصوتي'
+                      : 'اضغط للتحدث مجددًا'}
+                </span>
+                <small>محادثة صوتية حية</small>
               </div>
             </div>
-            <div className="nataj-live-call-actions">
-              {liveCallPhase === 'idle' ? (
-                <button
-                  type="button"
-                  className="nataj-olive-pill"
-                  onClick={startLiveCallTurn}
-                >
-                  تحدث مجددًا
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="nataj-live-call-end-btn"
-                onClick={stopLiveCall}
-              >
-                إنهاء المكالمة
-              </button>
-            </div>
-          </div>
+          ) : null}
+        </aside>
+
+        {isSidebarDrawerOpen ? (
+          <div
+            className="nataj-coord-sidebar-backdrop"
+            role="presentation"
+            onClick={() => setIsSidebarDrawerOpen(false)}
+          />
         ) : null}
 
-        {/* Main Chat Conversation Area */}
-        <main
-          className="nataj-coord-chat-stage"
-          aria-label="محادثة المُنسّق الذكي للمناسبات"
-        >
-          <BannerLeaves side="right" />
-          <BannerLeaves side="left" />
+        {/* Left Main Coordinator Stage */}
+        <div className="nataj-coord-main">
+          {/* Minimal Top Header Bar */}
+          <header className="nataj-coord-topbar">
+            <div className="nataj-coord-topbar-right">
+              <button
+                type="button"
+                className="nataj-coord-mobile-menu-btn"
+                aria-label="عرض المحادثات السابقة"
+                onClick={() => setIsSidebarDrawerOpen(true)}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <line x1="4" y1="7" x2="20" y2="7" />
+                  <line x1="4" y1="12" x2="20" y2="12" />
+                  <line x1="4" y1="17" x2="20" y2="17" />
+                </svg>
+              </button>
+            </div>
 
-          <div className="nataj-coord-chat-feed" aria-live="polite">
-            {messages.length === 0 ? (
-              <div className="nataj-chat-row is-assistant">
-                <article className="nataj-chat-bubble is-assistant">
-                  <p className="nataj-chat-text">
-                    أهلًا بك! يمكنك الدردشة معي بالكتابة أو الصوت 🎤 أو إرسال
-                    صورة إلهام 📷 مثل:{' '}
-                    <strong>
-                      «أريد تنسيق خطوبة بـ 50000 ريال يمني في إب الظهار»
-                    </strong>
-                    .
-                  </p>
-                </article>
-                <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                  <NatajRobotMascot compact />
+            <div className="nataj-coord-topbar-center">
+              {activeChatTitle === 'المنسّق الذكي — نتاج AI' ? (
+                <h1 className="nataj-coord-topbar-title">
+                  المنسّق الذكي — نتاج AI
+                </h1>
+              ) : (
+                <>
+                  <h1 className="visually-hidden">المنسّق الذكي — نتاج AI</h1>
+                  <span className="nataj-coord-topbar-title">
+                    {activeChatTitle}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="nataj-coord-topbar-left">
+              <button
+                type="button"
+                className="nataj-coord-back-circle"
+                aria-label={liveCallOpen ? 'العودة للمحادثة النصية' : 'رجوع'}
+                title={liveCallOpen ? 'العودة للمحادثة النصية' : 'رجوع'}
+                onClick={() => {
+                  if (liveCallOpen) {
+                    stopLiveCall();
+                  } else {
+                    navigate(-1);
+                  }
+                }}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          {/* Main Body: Live Call Mode OR Empty Welcome Mode OR Active Chat Feed */}
+          {liveCallOpen ? (
+            <main
+              className="nataj-coord-live-stage"
+              role="status"
+              aria-label="مكالمة صوتية حية مع المنسّق الذكي"
+            >
+              <div className="nataj-live-status-pill">
+                <span
+                  className={`nataj-live-status-dot is-${liveCallPhase}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {liveCallPhase === 'listening'
+                    ? 'جاري الاستماع...'
+                    : liveCallPhase === 'analyzing'
+                      ? 'جاري تحليل طلبك...'
+                      : liveCallPhase === 'speaking'
+                        ? 'المنسّق يتحدث الآن...'
+                        : 'المكالمة جاهزة — اضغط للتحدث'}
+                </span>
+              </div>
+
+              {liveCallTranscript ? (
+                <p className="nataj-live-stage-transcript">
+                  «{liveCallTranscript}»
+                </p>
+              ) : null}
+
+              <div
+                className={`nataj-live-orb-wrap is-${liveCallPhase}`}
+                aria-hidden="true"
+              >
+                <div className="nataj-live-wave-bars">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </div>
+
+                <div className="nataj-live-rings">
+                  <div className="nataj-live-ring is-outer" />
+                  <div className="nataj-live-ring is-mid" />
+                  <div className="nataj-live-ring is-inner">
+                    <NatajRobotMascot />
+                  </div>
+                </div>
+
+                <div className="nataj-live-wave-bars">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                  <span />
                 </div>
               </div>
-            ) : null}
 
-            {messages.map((msg) => {
-              if (msg.kind === 'user') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-user">
-                    <div className="nataj-chat-user-avatar" aria-hidden="true">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
-                      </svg>
-                    </div>
-                    <article className="nataj-chat-bubble is-user">
-                      {msg.imagePreviewUrl ? (
-                        <img
-                          src={msg.imagePreviewUrl}
-                          alt="صورة إلهام مرفقة"
-                          className="nataj-chat-user-thumb"
-                        />
-                      ) : null}
-                      <p className="nataj-chat-text">{msg.text}</p>
-                      <span className="nataj-chat-time is-user-time">
-                        <span>{msg.time}</span>
-                        <span className="nataj-chat-checks" aria-hidden="true">
-                          ✓✓
-                        </span>
-                      </span>
-                    </article>
-                  </div>
-                );
-              }
+              <div className="nataj-live-stage-controls">
+                {liveCallPhase === 'idle' ? (
+                  <button
+                    type="button"
+                    className="nataj-olive-pill"
+                    onClick={startLiveCallTurn}
+                  >
+                    تحدث مجددًا
+                  </button>
+                ) : null}
 
-              if (msg.kind === 'assistant_text') {
-                const isSpeaking = speakingMsgId === msg.id;
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-assistant">
-                    <article
-                      className={`nataj-chat-bubble is-assistant${msg.subtle ? ' is-confirmation' : ''}`}
-                    >
-                      <p className="nataj-chat-text">{msg.text}</p>
-                      <div className="nataj-chat-bubble-foot">
-                        <button
-                          type="button"
-                          className={`nataj-chat-listen-btn${isSpeaking ? ' is-speaking' : ''}`}
-                          aria-label={isSpeaking ? 'إيقاف الاستماع' : 'استماع للرد'}
-                          title={isSpeaking ? 'إيقاف الاستماع' : 'استماع للرد صوتيًا'}
-                          onClick={() => speakArabicText(msg.text, msg.id)}
-                        >
-                          <span aria-hidden="true">{isSpeaking ? '⏹️' : '🔊'}</span>
-                          <span>{isSpeaking ? 'إيقاف' : 'استماع'}</span>
-                        </button>
-                        <span className="nataj-chat-time">{msg.time}</span>
-                      </div>
-                    </article>
-                    <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                      <NatajRobotMascot compact />
-                    </div>
-                  </div>
-                );
-              }
-
-              if (msg.kind === 'assistant_loading') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-assistant">
-                    <article
-                      className="nataj-chat-bubble is-assistant is-loading"
-                      role="status"
-                    >
-                      <div className="nataj-chat-loading-line">
-                        <span>{msg.text}</span>
-                        <span className="nataj-chat-spinner" aria-hidden="true" />
-                      </div>
-                      <span className="nataj-chat-time">{msg.time}</span>
-                    </article>
-                    <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                      <NatajRobotMascot compact />
-                    </div>
-                  </div>
-                );
-              }
-
-              if (msg.kind === 'assistant_error') {
-                return (
-                  <div key={msg.id} className="nataj-chat-row is-assistant">
-                    <article
-                      className="nataj-chat-bubble is-assistant is-error"
-                      role="alert"
-                    >
-                      <p className="nataj-chat-text">{msg.text}</p>
-                      <div className="nataj-chat-error-footer">
-                        <button
-                          type="button"
-                          className="btn-secondary nataj-chat-retry-btn"
-                          disabled={chatMutation.isPending}
-                          onClick={() => void executeChatRequest(msg.retryPayload)}
-                        >
-                          إعادة المحاولة
-                        </button>
-                        <span className="nataj-chat-time">{msg.time}</span>
-                      </div>
-                    </article>
-                    <div className="nataj-chat-bot-avatar" aria-hidden="true">
-                      <NatajRobotMascot compact />
-                    </div>
-                  </div>
-                );
-              }
-
-              // assistant_plan
-              const { plan, reply } = msg;
-              const shortCur = formatShortCurrency(plan.currency);
-              const totalSavingsNum = Number(plan.total_savings) || 0;
-              const allInFavorites =
-                plan.items.length > 0 &&
-                plan.items.every((entry) => isFavorited(entry.product.id));
-              const bundleSaved = Boolean(
-                savedBundleMsgIds[msg.id] || allInFavorites,
-              );
-              const bundleCopied = Boolean(copiedBundleMsgIds[msg.id]);
-              const isSpeakingPlan = speakingMsgId === msg.id;
-
-              return (
-                <div
-                  key={msg.id}
-                  className="nataj-chat-row is-assistant is-plan-row"
+                <button
+                  type="button"
+                  className="nataj-live-end-circle"
+                  aria-label="إنهاء المكالمة الصوتية"
+                  title="إنهاء المكالمة الصوتية"
+                  onClick={stopLiveCall}
                 >
-                  <article className="nataj-chat-bubble is-assistant is-plan">
-                    <div className="nataj-plan-header">
-                      <div className="nataj-plan-header-top">
-                        <h2>{reply || 'تم تجهيز باقة رائعة لك!'}</h2>
-                        <button
-                          type="button"
-                          className={`nataj-chat-listen-btn${isSpeakingPlan ? ' is-speaking' : ''}`}
-                          aria-label="استماع لملخص الباقة"
-                          onClick={() =>
-                            speakArabicText(
-                              `${reply || ''} ${plan.summary || ''}`.trim(),
-                              msg.id,
-                            )
-                          }
-                        >
-                          <span aria-hidden="true">
-                            {isSpeakingPlan ? '⏹️' : '🔊'}
-                          </span>
-                        </button>
-                      </div>
-                      {plan.summary && plan.summary !== reply ? (
-                        <p className="nataj-plan-summary-copy">{plan.summary}</p>
-                      ) : null}
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  >
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+            </main>
+          ) : (
+            <>
+              <main
+                className="nataj-coord-chat-stage"
+                aria-label="محادثة المُنسّق الذكي للمناسبات"
+              >
+                {messages.length === 0 ? (
+                  <div className="nataj-coord-empty-stage">
+                    <div className="nataj-coord-empty-avatar" aria-hidden="true">
+                      <NatajRobotMascot />
                     </div>
-
-                    <div className="nataj-plan-metrics-bar">
-                      <div className="nataj-plan-metric">
-                        <span className="nataj-metric-icon" aria-hidden="true">
-                          💰
-                        </span>
-                        <span className="nataj-metric-label">الإجمالي:</span>
-                        <strong>
-                          {formatNumericAmount(plan.total_price)} {shortCur}
-                        </strong>
-                      </div>
-
-                      <div
-                        className={`nataj-plan-metric${plan.within_budget ? '' : ' is-over-budget'}`}
-                      >
-                        <span className="nataj-metric-icon" aria-hidden="true">
-                          👛
-                        </span>
-                        <span className="nataj-metric-label">المتبقي:</span>
-                        <strong>
-                          {formatNumericAmount(plan.remaining_budget)} {shortCur}
-                        </strong>
-                      </div>
-
-                      <div className="nataj-plan-metric is-savings">
-                        <span className="nataj-metric-icon" aria-hidden="true">
-                          🎁
-                        </span>
-                        <span className="nataj-metric-label">التوفير:</span>
-                        <strong>
-                          {totalSavingsNum > 0
-                            ? `${formatNumericAmount(plan.total_savings)} ${shortCur}`
-                            : `0 ${shortCur}`}
-                        </strong>
-                      </div>
-
-                      <div className="nataj-plan-metric">
-                        <span className="nataj-metric-icon" aria-hidden="true">
-                          👥
-                        </span>
-                        <span className="nataj-metric-label">أسر قريبة:</span>
-                        <strong>{plan.stores_count}</strong>
-                      </div>
-                    </div>
-
-                    {plan.items.length === 0 ? (
-                      <div className="nataj-coord-unfilled-box" role="status">
-                        لم يتم العثور على أصناف مناسبة ضمن الميزانية الحالية.
-                        جرّب كتابة ميزانية أعلى قليلًا أو تعديل تفاصيل الطلب في
-                        المحادثة.
-                      </div>
-                    ) : (
-                      <div className="nataj-coord-items-grid">
-                        {plan.items.map((item, index) => {
-                          const geoMeta =
-                            GEO_PRIORITY_META[item.geo_priority] ??
-                            GEO_PRIORITY_META.other;
-                          const fav = isFavorited(item.product.id);
-                          const isLocked = lockedProductIds.includes(
-                            item.product.id,
-                          );
-                          const storeLink = item.product.store_username
-                            ? `/stores/@${item.product.store_username.replace(/^@/, '')}`
-                            : `/stores/${item.product.store_id}`;
-                          const imgUrl =
-                            item.product.primary_thumbnail ||
-                            item.product.primary_image ||
-                            '/images/hero-banner.jpg';
-
-                          return (
-                            <article
-                              key={`${item.slot_key}-${item.product.id}`}
-                              className={`nataj-coord-item-card${isLocked ? ' is-locked' : ''}`}
+                    <h2 className="nataj-coord-empty-heading">
+                      كيف يمكنني مساعدتك؟
+                    </h2>
+                  </div>
+                ) : (
+                  <div className="nataj-coord-chat-feed" aria-live="polite">
+                    {messages.map((msg) => {
+                      if (msg.kind === 'user') {
+                        return (
+                          <div key={msg.id} className="nataj-chat-row is-user">
+                            <div
+                              className="nataj-chat-user-avatar"
+                              aria-hidden="true"
                             >
-                              <div className="nataj-coord-card-slot-bar">
-                                <span className="nataj-coord-slot-pill">
-                                  {item.slot_label}
-                                </span>
-                                {isLocked ? (
-                                  <span className="nataj-coord-locked-tag">
-                                    🔒 مثبّت
-                                  </span>
+                              <svg
+                                width="22"
+                                height="22"
+                                viewBox="0 0 24 24"
+                                fill="currentColor"
+                              >
+                                <circle cx="12" cy="8" r="4" />
+                                <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+                              </svg>
+                            </div>
+                            <div className="nataj-chat-col is-user">
+                              <article className="nataj-chat-bubble is-user">
+                                {msg.imagePreviewUrl ? (
+                                  <img
+                                    src={msg.imagePreviewUrl}
+                                    alt="صورة إلهام مرفقة"
+                                    className="nataj-chat-user-thumb"
+                                  />
                                 ) : null}
-                              </div>
-
-                              <div className="nataj-coord-item-media">
-                                <Link
-                                  to={`/products/${item.product.id}`}
-                                  state={{
-                                    backTo: `${location.pathname}${location.search}`,
-                                  }}
-                                >
-                                  <img src={imgUrl} alt={item.product.name} />
-                                </Link>
-
-                                {item.has_active_offer ? (
-                                  <span className="nataj-product-badge is-offer">
-                                    عرض خاص
-                                  </span>
-                                ) : null}
-
+                                <p className="nataj-chat-text">{msg.text}</p>
+                              </article>
+                              <div className="nataj-chat-meta-under is-user">
                                 <button
                                   type="button"
-                                  className={`nataj-fav-heart-btn${fav ? ' is-active' : ''}`}
-                                  aria-label={
-                                    fav
-                                      ? 'إزالة من المفضلة'
-                                      : 'إضافة إلى المفضلة'
+                                  className="nataj-chat-copy-mini"
+                                  aria-label="نسخ الرسالة"
+                                  title={
+                                    copiedTextMsgId === msg.id
+                                      ? 'تم النسخ'
+                                      : 'نسخ'
                                   }
-                                  aria-pressed={fav}
-                                  onClick={() => void toggleFavorite(item.product)}
+                                  onClick={() =>
+                                    handleCopyMessageText(msg.id, msg.text)
+                                  }
                                 >
-                                  <HeartIcon size={18} filled={fav} />
+                                  {copiedTextMsgId === msg.id ? (
+                                    <span aria-hidden="true">✓</span>
+                                  ) : (
+                                    <svg
+                                      width="13"
+                                      height="13"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                    >
+                                      <rect
+                                        x="9"
+                                        y="9"
+                                        width="13"
+                                        height="13"
+                                        rx="2"
+                                      />
+                                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                    </svg>
+                                  )}
                                 </button>
+                                <span className="nataj-chat-time">
+                                  {msg.time}
+                                </span>
                               </div>
+                            </div>
+                          </div>
+                        );
+                      }
 
-                              <div className="nataj-coord-item-body">
-                                <h3 className="nataj-coord-item-title">
-                                  <Link
-                                    to={`/products/${item.product.id}`}
-                                    state={{
-                                      backTo: `${location.pathname}${location.search}`,
-                                    }}
-                                  >
-                                    {item.product.name}
-                                  </Link>
-                                </h3>
-
-                                {item.match_reason ? (
-                                  <p className="nataj-coord-match-reason">
-                                    {item.match_reason}
-                                  </p>
-                                ) : null}
-
-                                <div className="nataj-coord-price-box">
-                                  <strong className="nataj-coord-effective-price">
-                                    {formatNumericAmount(item.effective_price)}{' '}
-                                    {shortCur}
-                                  </strong>
-                                  {item.has_active_offer ? (
-                                    <span className="nataj-fav-old-price">
-                                      {formatNumericAmount(item.original_price)}{' '}
-                                      {shortCur}
-                                    </span>
-                                  ) : null}
-                                  {Number(item.savings) > 0 ? (
-                                    <span className="nataj-coord-saving-chip">
-                                      <TagIcon size={12} />
-                                      <span>
-                                        توفير {formatNumericAmount(item.savings)}
-                                      </span>
-                                    </span>
-                                  ) : null}
-                                </div>
-
-                                <div className="nataj-coord-item-meta">
-                                  <Link
-                                    to={storeLink}
-                                    state={{
-                                      backTo: `${location.pathname}${location.search}`,
-                                    }}
-                                    className="nataj-coord-store-link"
-                                  >
-                                    <StoreIcon size={13} />
-                                    <span>{item.product.store_name}</span>
-                                    {item.product.store_is_verified ? (
-                                      <span
-                                        className="nataj-verified-inline"
-                                        title="متجر موثق"
-                                      >
-                                        <VerifiedBadgeIcon size={13} />
-                                      </span>
-                                    ) : null}
-                                  </Link>
-                                  <span
-                                    className={`nataj-coord-geo-pill ${geoMeta.className}`}
-                                  >
-                                    <PinIcon size={11} />
-                                    <span>{geoMeta.label}</span>
+                      if (msg.kind === 'assistant_text') {
+                        const isSpeaking = speakingMsgId === msg.id;
+                        return (
+                          <div
+                            key={msg.id}
+                            className="nataj-chat-row is-assistant"
+                          >
+                            <div className="nataj-chat-col is-assistant">
+                              <article
+                                className={`nataj-chat-bubble is-assistant${msg.subtle ? ' is-confirmation' : ''}`}
+                              >
+                                <p className="nataj-chat-text">{msg.text}</p>
+                              </article>
+                              <div className="nataj-chat-meta-under is-assistant">
+                                <button
+                                  type="button"
+                                  className="nataj-chat-copy-mini"
+                                  aria-label="نسخ الرد"
+                                  title={
+                                    copiedTextMsgId === msg.id
+                                      ? 'تم النسخ'
+                                      : 'نسخ'
+                                  }
+                                  onClick={() =>
+                                    handleCopyMessageText(msg.id, msg.text)
+                                  }
+                                >
+                                  {copiedTextMsgId === msg.id ? (
+                                    <span aria-hidden="true">✓</span>
+                                  ) : (
+                                    <svg
+                                      width="13"
+                                      height="13"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2"
+                                    >
+                                      <rect
+                                        x="9"
+                                        y="9"
+                                        width="13"
+                                        height="13"
+                                        rx="2"
+                                      />
+                                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                    </svg>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`nataj-chat-listen-btn${isSpeaking ? ' is-speaking' : ''}`}
+                                  aria-label={
+                                    isSpeaking ? 'إيقاف الاستماع' : 'استماع للرد'
+                                  }
+                                  title={
+                                    isSpeaking
+                                      ? 'إيقاف الاستماع'
+                                      : 'استماع للرد صوتيًا'
+                                  }
+                                  onClick={() =>
+                                    speakArabicText(msg.text, msg.id)
+                                  }
+                                >
+                                  <span aria-hidden="true">
+                                    {isSpeaking ? '⏹️' : '🔊'}
                                   </span>
-                                </div>
+                                </button>
+                                <span className="nataj-chat-time">
+                                  {msg.time}
+                                </span>
+                              </div>
+                            </div>
+                            <div
+                              className="nataj-chat-bot-avatar"
+                              aria-hidden="true"
+                            >
+                              <NatajRobotMascot compact />
+                            </div>
+                          </div>
+                        );
+                      }
 
-                                <div className="nataj-coord-item-actions">
+                      if (msg.kind === 'assistant_loading') {
+                        return (
+                          <div
+                            key={msg.id}
+                            className="nataj-chat-row is-assistant"
+                          >
+                            <div className="nataj-chat-col is-assistant">
+                              <article
+                                className="nataj-chat-bubble is-assistant is-loading"
+                                role="status"
+                              >
+                                <div className="nataj-chat-loading-line">
+                                  <span>{msg.text}</span>
+                                  <span
+                                    className="nataj-chat-spinner"
+                                    aria-hidden="true"
+                                  />
+                                </div>
+                              </article>
+                              <div className="nataj-chat-meta-under is-assistant">
+                                <span className="nataj-chat-time">
+                                  {msg.time}
+                                </span>
+                              </div>
+                            </div>
+                            <div
+                              className="nataj-chat-bot-avatar"
+                              aria-hidden="true"
+                            >
+                              <NatajRobotMascot compact />
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (msg.kind === 'assistant_error') {
+                        return (
+                          <div
+                            key={msg.id}
+                            className="nataj-chat-row is-assistant"
+                          >
+                            <div className="nataj-chat-col is-assistant">
+                              <article
+                                className="nataj-chat-bubble is-assistant is-error"
+                                role="alert"
+                              >
+                                <p className="nataj-chat-text">{msg.text}</p>
+                                <div className="nataj-chat-error-footer">
                                   <button
                                     type="button"
-                                    className="nataj-coord-card-btn"
-                                    disabled={swapMutation.isPending}
+                                    className="btn-secondary nataj-chat-retry-btn"
+                                    disabled={chatMutation.isPending}
                                     onClick={() =>
-                                      void handleRequestSwap(
+                                      void executeChatRequest(msg.retryPayload)
+                                    }
+                                  >
+                                    إعادة المحاولة
+                                  </button>
+                                  <span className="nataj-chat-time">
+                                    {msg.time}
+                                  </span>
+                                </div>
+                              </article>
+                            </div>
+                            <div
+                              className="nataj-chat-bot-avatar"
+                              aria-hidden="true"
+                            >
+                              <NatajRobotMascot compact />
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      // assistant_plan
+                      const { plan, reply } = msg;
+                      const shortCur = formatShortCurrency(plan.currency);
+                      const totalSavingsNum = Number(plan.total_savings) || 0;
+                      const allInFavorites =
+                        plan.items.length > 0 &&
+                        plan.items.every((entry) =>
+                          isFavorited(entry.product.id),
+                        );
+                      const bundleSaved = Boolean(
+                        savedBundleMsgIds[msg.id] || allInFavorites,
+                      );
+                      const bundleCopied = Boolean(copiedBundleMsgIds[msg.id]);
+                      const isSpeakingPlan = speakingMsgId === msg.id;
+
+                      return (
+                        <div
+                          key={msg.id}
+                          className="nataj-chat-row is-assistant is-plan-row"
+                        >
+                          <article className="nataj-chat-bubble is-assistant is-plan">
+                            <div className="nataj-plan-header">
+                              <div className="nataj-plan-header-top">
+                                <h2>{reply || 'تم تجهيز باقة رائعة لك!'}</h2>
+                                <button
+                                  type="button"
+                                  className={`nataj-chat-listen-btn${isSpeakingPlan ? ' is-speaking' : ''}`}
+                                  aria-label="استماع لملخص الباقة"
+                                  onClick={() =>
+                                    speakArabicText(
+                                      `${reply || ''} ${plan.summary || ''}`.trim(),
+                                      msg.id,
+                                    )
+                                  }
+                                >
+                                  <span aria-hidden="true">
+                                    {isSpeakingPlan ? '⏹️' : '🔊'}
+                                  </span>
+                                </button>
+                              </div>
+                              {plan.summary && plan.summary !== reply ? (
+                                <p className="nataj-plan-summary-copy">
+                                  {plan.summary}
+                                </p>
+                              ) : null}
+                            </div>
+
+                            <div className="nataj-plan-metrics-bar">
+                              <div className="nataj-plan-metric">
+                                <span
+                                  className="nataj-metric-icon"
+                                  aria-hidden="true"
+                                >
+                                  💰
+                                </span>
+                                <span className="nataj-metric-label">
+                                  الإجمالي:
+                                </span>
+                                <strong>
+                                  {formatNumericAmount(plan.total_price)}{' '}
+                                  {shortCur}
+                                </strong>
+                              </div>
+
+                              <div
+                                className={`nataj-plan-metric${plan.within_budget ? '' : ' is-over-budget'}`}
+                              >
+                                <span
+                                  className="nataj-metric-icon"
+                                  aria-hidden="true"
+                                >
+                                  👛
+                                </span>
+                                <span className="nataj-metric-label">
+                                  المتبقي:
+                                </span>
+                                <strong>
+                                  {formatNumericAmount(plan.remaining_budget)}{' '}
+                                  {shortCur}
+                                </strong>
+                              </div>
+
+                              <div className="nataj-plan-metric is-savings">
+                                <span
+                                  className="nataj-metric-icon"
+                                  aria-hidden="true"
+                                >
+                                  🎁
+                                </span>
+                                <span className="nataj-metric-label">
+                                  التوفير:
+                                </span>
+                                <strong>
+                                  {totalSavingsNum > 0
+                                    ? `${formatNumericAmount(plan.total_savings)} ${shortCur}`
+                                    : `0 ${shortCur}`}
+                                </strong>
+                              </div>
+
+                              <div className="nataj-plan-metric">
+                                <span
+                                  className="nataj-metric-icon"
+                                  aria-hidden="true"
+                                >
+                                  👥
+                                </span>
+                                <span className="nataj-metric-label">
+                                  أسر قريبة:
+                                </span>
+                                <strong>{plan.stores_count}</strong>
+                              </div>
+                            </div>
+
+                            {plan.items.length === 0 ? (
+                              <div
+                                className="nataj-coord-unfilled-box"
+                                role="status"
+                              >
+                                لم يتم العثور على أصناف مناسبة ضمن الميزانية
+                                الحالية. جرّب كتابة ميزانية أعلى قليلًا أو تعديل
+                                تفاصيل الطلب في المحادثة.
+                              </div>
+                            ) : (
+                              <div className="nataj-coord-items-grid">
+                                {plan.items.map((item, index) => {
+                                  const geoMeta =
+                                    GEO_PRIORITY_META[item.geo_priority] ??
+                                    GEO_PRIORITY_META.other;
+                                  const fav = isFavorited(item.product.id);
+                                  const isLocked = lockedProductIds.includes(
+                                    item.product.id,
+                                  );
+                                  const storeLink = item.product.store_username
+                                    ? `/stores/@${item.product.store_username.replace(/^@/, '')}`
+                                    : `/stores/${item.product.store_id}`;
+                                  const imgUrl =
+                                    item.product.primary_thumbnail ||
+                                    item.product.primary_image ||
+                                    '/images/hero-banner.jpg';
+
+                                  return (
+                                    <article
+                                      key={`${item.slot_key}-${item.product.id}`}
+                                      className={`nataj-coord-item-card${isLocked ? ' is-locked' : ''}`}
+                                    >
+                                      <div className="nataj-coord-card-slot-bar">
+                                        <span className="nataj-coord-slot-pill">
+                                          {item.slot_label}
+                                        </span>
+                                        {isLocked ? (
+                                          <span className="nataj-coord-locked-tag">
+                                            🔒 مثبّت
+                                          </span>
+                                        ) : null}
+                                      </div>
+
+                                      <div className="nataj-coord-item-media">
+                                        <Link
+                                          to={`/products/${item.product.id}`}
+                                          state={{
+                                            backTo: `${location.pathname}${location.search}`,
+                                          }}
+                                        >
+                                          <img
+                                            src={imgUrl}
+                                            alt={item.product.name}
+                                          />
+                                        </Link>
+
+                                        {item.has_active_offer ? (
+                                          <span className="nataj-product-badge is-offer">
+                                            عرض خاص
+                                          </span>
+                                        ) : null}
+
+                                        <button
+                                          type="button"
+                                          className={`nataj-fav-heart-btn${fav ? ' is-active' : ''}`}
+                                          aria-label={
+                                            fav
+                                              ? 'إزالة من المفضلة'
+                                              : 'إضافة إلى المفضلة'
+                                          }
+                                          aria-pressed={fav}
+                                          onClick={() =>
+                                            void toggleFavorite(item.product)
+                                          }
+                                        >
+                                          <HeartIcon size={18} filled={fav} />
+                                        </button>
+                                      </div>
+
+                                      <div className="nataj-coord-item-body">
+                                        <h3 className="nataj-coord-item-title">
+                                          <Link
+                                            to={`/products/${item.product.id}`}
+                                            state={{
+                                              backTo: `${location.pathname}${location.search}`,
+                                            }}
+                                          >
+                                            {item.product.name}
+                                          </Link>
+                                        </h3>
+
+                                        {item.match_reason ? (
+                                          <p className="nataj-coord-match-reason">
+                                            {item.match_reason}
+                                          </p>
+                                        ) : null}
+
+                                        <div className="nataj-coord-price-box">
+                                          <strong className="nataj-coord-effective-price">
+                                            {formatNumericAmount(
+                                              item.effective_price,
+                                            )}{' '}
+                                            {shortCur}
+                                          </strong>
+                                          {item.has_active_offer ? (
+                                            <span className="nataj-fav-old-price">
+                                              {formatNumericAmount(
+                                                item.original_price,
+                                              )}{' '}
+                                              {shortCur}
+                                            </span>
+                                          ) : null}
+                                          {Number(item.savings) > 0 ? (
+                                            <span className="nataj-coord-saving-chip">
+                                              <TagIcon size={12} />
+                                              <span>
+                                                توفير{' '}
+                                                {formatNumericAmount(
+                                                  item.savings,
+                                                )}
+                                              </span>
+                                            </span>
+                                          ) : null}
+                                        </div>
+
+                                        <div className="nataj-coord-item-meta">
+                                          <Link
+                                            to={storeLink}
+                                            state={{
+                                              backTo: `${location.pathname}${location.search}`,
+                                            }}
+                                            className="nataj-coord-store-link"
+                                          >
+                                            <StoreIcon size={13} />
+                                            <span>
+                                              {item.product.store_name}
+                                            </span>
+                                            {item.product.store_is_verified ? (
+                                              <span
+                                                className="nataj-verified-inline"
+                                                title="متجر موثق"
+                                              >
+                                                <VerifiedBadgeIcon size={13} />
+                                              </span>
+                                            ) : null}
+                                          </Link>
+                                          <span
+                                            className={`nataj-coord-geo-pill ${geoMeta.className}`}
+                                          >
+                                            <PinIcon size={11} />
+                                            <span>{geoMeta.label}</span>
+                                          </span>
+                                        </div>
+
+                                        <div className="nataj-coord-item-actions">
+                                          <button
+                                            type="button"
+                                            className="nataj-coord-card-btn"
+                                            disabled={swapMutation.isPending}
+                                            onClick={() =>
+                                              void handleRequestSwap(
+                                                msg.id,
+                                                plan,
+                                                index,
+                                                item,
+                                              )
+                                            }
+                                          >
+                                            <span aria-hidden="true">⇄</span>
+                                            <span>استبدل بديل</span>
+                                          </button>
+                                          <Link
+                                            to={`/products/${item.product.id}`}
+                                            state={{
+                                              backTo: `${location.pathname}${location.search}`,
+                                            }}
+                                            className="nataj-coord-card-btn"
+                                          >
+                                            <span aria-hidden="true">👁</span>
+                                            <span>عرض المنتج</span>
+                                          </Link>
+                                          <button
+                                            type="button"
+                                            className={`nataj-coord-card-btn${isLocked ? ' is-locked-active' : ''}`}
+                                            aria-pressed={isLocked}
+                                            aria-label={
+                                              isLocked
+                                                ? `إلغاء تثبيت ${item.product.name}`
+                                                : `تثبيت ${item.product.name}`
+                                            }
+                                            onClick={() =>
+                                              handleToggleLockProduct(
+                                                item.product.id,
+                                              )
+                                            }
+                                          >
+                                            <span aria-hidden="true">🔒</span>
+                                            <span>
+                                              {isLocked ? 'مثبّت' : 'تثبيت'}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="nataj-coord-card-btn is-exclude-btn"
+                                            disabled={chatMutation.isPending}
+                                            aria-label={`استبعاد ${item.product.name}`}
+                                            onClick={() =>
+                                              handleExcludeProduct(item)
+                                            }
+                                          >
+                                            <span aria-hidden="true">❌</span>
+                                            <span>استبعاد</span>
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </article>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {plan.unfilled_slots.length > 0 ? (
+                              <div
+                                className="nataj-coord-unfilled-box"
+                                role="status"
+                              >
+                                <strong>فئات لم تكتمل في هذه الباقة:</strong>
+                                <ul>
+                                  {plan.unfilled_slots.map((slot) => (
+                                    <li key={slot.slot_key}>
+                                      <strong>{slot.slot_label}:</strong>{' '}
+                                      {slot.reason}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : null}
+
+                            <div className="nataj-coord-order-footer">
+                              {plan.items.length > 0 ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={`nataj-coord-save-fav-btn${bundleSaved ? ' is-saved' : ''}`}
+                                    onClick={() =>
+                                      void handleSaveBundleToFavorites(
                                         msg.id,
                                         plan,
-                                        index,
-                                        item,
                                       )
                                     }
                                   >
-                                    <span aria-hidden="true">⇄</span>
-                                    <span>استبدل بديل</span>
+                                    <HeartIcon size={16} filled={bundleSaved} />
+                                    <span>
+                                      {bundleSaved
+                                        ? 'تم حفظ الباقة في المفضلة'
+                                        : 'حفظ الباقة في المفضلة'}
+                                    </span>
                                   </button>
-                                  <Link
-                                    to={`/products/${item.product.id}`}
-                                    state={{
-                                      backTo: `${location.pathname}${location.search}`,
-                                    }}
-                                    className="nataj-coord-card-btn"
-                                  >
-                                    <span aria-hidden="true">👁</span>
-                                    <span>عرض المنتج</span>
-                                  </Link>
+
                                   <button
                                     type="button"
-                                    className={`nataj-coord-card-btn${isLocked ? ' is-locked-active' : ''}`}
-                                    aria-pressed={isLocked}
-                                    aria-label={
-                                      isLocked
-                                        ? `إلغاء تثبيت ${item.product.name}`
-                                        : `تثبيت ${item.product.name}`
-                                    }
+                                    className="nataj-coord-copy-btn"
                                     onClick={() =>
-                                      handleToggleLockProduct(item.product.id)
+                                      void handleCopyBundleSummary(msg.id, plan)
                                     }
                                   >
-                                    <span aria-hidden="true">🔒</span>
-                                    <span>{isLocked ? 'مثبّت' : 'تثبيت'}</span>
+                                    <ShareIcon size={15} />
+                                    <span>
+                                      {bundleCopied
+                                        ? 'تم نسخ ملخص الباقة ✓'
+                                        : 'نسخ / مشاركة ملخص الباقة'}
+                                    </span>
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="nataj-coord-card-btn is-exclude-btn"
-                                    disabled={chatMutation.isPending}
-                                    aria-label={`استبعاد ${item.product.name}`}
-                                    onClick={() => handleExcludeProduct(item)}
-                                  >
-                                    <span aria-hidden="true">❌</span>
-                                    <span>استبعاد</span>
-                                  </button>
-                                </div>
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    )}
+                                </>
+                              ) : null}
 
-                    {plan.unfilled_slots.length > 0 ? (
-                      <div className="nataj-coord-unfilled-box" role="status">
-                        <strong>فئات لم تكتمل في هذه الباقة:</strong>
-                        <ul>
-                          {plan.unfilled_slots.map((slot) => (
-                            <li key={slot.slot_key}>
-                              <strong>{slot.slot_label}:</strong> {slot.reason}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
+                              <button
+                                type="button"
+                                disabled
+                                aria-disabled="true"
+                                className="nataj-coord-order-disabled-btn"
+                                title="يتاح إتمام الطلب الموحد في المرحلة القادمة"
+                              >
+                                <LockIcon size={16} />
+                                <span>إضافة للطلب</span>
+                              </button>
+                              <span className="nataj-chat-time nataj-plan-time">
+                                {msg.time}
+                              </span>
+                            </div>
+                          </article>
+                        </div>
+                      );
+                    })}
+                    <div ref={messagesEndRef} />
+                  </div>
+                )}
 
-                    <div className="nataj-coord-order-footer">
-                      {plan.items.length > 0 ? (
-                        <>
-                          <button
-                            type="button"
-                            className={`nataj-coord-save-fav-btn${bundleSaved ? ' is-saved' : ''}`}
-                            onClick={() =>
-                              void handleSaveBundleToFavorites(msg.id, plan)
-                            }
-                          >
-                            <HeartIcon size={16} filled={bundleSaved} />
-                            <span>
-                              {bundleSaved
-                                ? 'تم حفظ الباقة في المفضلة'
-                                : 'حفظ الباقة في المفضلة'}
-                            </span>
-                          </button>
+                {budgetOptions.length > 0 ? (
+                  <div
+                    className="nataj-coord-budget-options"
+                    role="group"
+                    aria-label="خيارات الميزانية المقترحة"
+                  >
+                    {budgetOptions.map((opt) => {
+                      const curLabel = opt.currency
+                        ? formatShortCurrency(opt.currency)
+                        : context.currency
+                          ? formatShortCurrency(context.currency)
+                          : '';
+                      const promptText =
+                        opt.prompt ||
+                        `اعتمد خيار ${opt.label} بميزانية ${opt.budget} ${curLabel}`.trim();
+                      return (
+                        <button
+                          key={`${opt.label}-${opt.budget}`}
+                          type="button"
+                          className="nataj-budget-option-card"
+                          disabled={chatMutation.isPending}
+                          onClick={() => void handleSendMessage(promptText)}
+                        >
+                          <strong>{opt.label}</strong>
+                          <span>
+                            {formatNumericAmount(opt.budget)} {curLabel}
+                          </span>
+                          {opt.description ? (
+                            <small>{opt.description}</small>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
 
-                          <button
-                            type="button"
-                            className="nataj-coord-copy-btn"
-                            onClick={() =>
-                              void handleCopyBundleSummary(msg.id, plan)
-                            }
-                          >
-                            <ShareIcon size={15} />
-                            <span>
-                              {bundleCopied
-                                ? 'تم نسخ ملخص الباقة ✓'
-                                : 'نسخ / مشاركة ملخص الباقة'}
-                            </span>
-                          </button>
-                        </>
-                      ) : null}
+                {suggestedReplies.length > 0 ? (
+                  <div
+                    className="nataj-coord-suggested-replies"
+                    role="group"
+                    aria-label="اقتراحات المنسّق الذكية"
+                  >
+                    {suggestedReplies.map((reply) => (
+                      <button
+                        key={reply}
+                        type="button"
+                        className="nataj-suggested-reply-pill"
+                        disabled={chatMutation.isPending}
+                        onClick={() => void handleSendMessage(reply)}
+                      >
+                        <span>{reply}</span>
+                        <span
+                          className="nataj-suggested-reply-arrow"
+                          aria-hidden="true"
+                        >
+                          ↪
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </main>
 
+              {/* Bottom Minimalist Composer Dock */}
+              <footer className="nataj-coord-composer-dock">
+                {voiceNotice ? (
+                  <p className="nataj-voice-notice" role="status">
+                    {voiceNotice}
+                  </p>
+                ) : null}
+
+                {/* Subtle active chips row (shown only when Location / Currency / Image is set) */}
+                {locationSummary || context.currency || pendingImageFile ? (
+                  <div className="nataj-coord-active-tags">
+                    {locationSummary ? (
                       <button
                         type="button"
-                        disabled
-                        aria-disabled="true"
-                        className="nataj-coord-order-disabled-btn"
-                        title="يتاح إتمام الطلب الموحد في المرحلة القادمة"
+                        className="nataj-coord-active-tag"
+                        onClick={() => {
+                          setIsPlusMenuOpen(false);
+                          setIsLocationOpen((prev) => !prev);
+                        }}
                       >
-                        <LockIcon size={16} />
-                        <span>إضافة للطلب</span>
+                        <PinIcon size={13} />
+                        <span>{locationSummary}</span>
                       </button>
-                      <span className="nataj-chat-time nataj-plan-time">
-                        {msg.time}
-                      </span>
-                    </div>
-                  </article>
-                </div>
-              );
-            })}
-            <div ref={messagesEndRef} />
-          </div>
-        </main>
+                    ) : null}
 
-        {/* Bottom Chat Composer Dock */}
-        <footer className="nataj-coord-composer-dock">
-          {budgetOptions.length > 0 ? (
-            <div
-              className="nataj-coord-budget-options"
-              role="group"
-              aria-label="خيارات الميزانية المقترحة"
-            >
-              {budgetOptions.map((opt) => {
-                const curLabel = opt.currency
-                  ? formatShortCurrency(opt.currency)
-                  : context.currency
-                    ? formatShortCurrency(context.currency)
-                    : '';
-                const promptText =
-                  opt.prompt ||
-                  `اعتمد خيار ${opt.label} بميزانية ${opt.budget} ${curLabel}`.trim();
-                return (
-                  <button
-                    key={`${opt.label}-${opt.budget}`}
-                    type="button"
-                    className="nataj-budget-option-card"
-                    disabled={chatMutation.isPending}
-                    onClick={() => void handleSendMessage(promptText)}
+                    {context.currency ? (
+                      <button
+                        type="button"
+                        className="nataj-coord-active-tag"
+                        onClick={handleCycleCurrency}
+                      >
+                        {context.currency === 'YER' ? (
+                          <YemenFlagIcon />
+                        ) : (
+                          <SaudiFlagIcon />
+                        )}
+                        <span>
+                          {context.currency === 'YER'
+                            ? 'ريال يمني (ر.ي)'
+                            : 'ريال سعودي (ر.س)'}
+                        </span>
+                      </button>
+                    ) : null}
+
+                    {pendingImageFile ? (
+                      <div className="nataj-pending-image-chip">
+                        {pendingImagePreview ? (
+                          <img
+                            src={pendingImagePreview}
+                            alt={pendingImageFile.name}
+                          />
+                        ) : null}
+                        <span>{pendingImageFile.name}</span>
+                        <button
+                          type="button"
+                          aria-label="إزالة صورة الإلهام"
+                          onClick={() => {
+                            setPendingImageFile(null);
+                            setPendingImagePreview(null);
+                          }}
+                        >
+                          <CloseIcon size={14} />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {/* Location Picker Popover */}
+                {isLocationOpen ? (
+                  <div
+                    className="nataj-chat-location-popover"
+                    role="region"
+                    aria-label="اختيار المحافظة والمديرية"
                   >
-                    <strong>{opt.label}</strong>
-                    <span>
-                      {formatNumericAmount(opt.budget)} {curLabel}
-                    </span>
-                    {opt.description ? <small>{opt.description}</small> : null}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
+                    <div className="nataj-chat-location-popover-head">
+                      <strong>تحديد المنطقة الجغرافية (اختياري)</strong>
+                      <button
+                        type="button"
+                        className="nataj-inline-modal-close"
+                        aria-label="إغلاق قائمة المنطقة"
+                        onClick={() => setIsLocationOpen(false)}
+                      >
+                        <CloseIcon size={16} />
+                      </button>
+                    </div>
+                    <div className="nataj-coord-row-2">
+                      <LocationFields
+                        governorateId={effectiveGovernorateId}
+                        districtId={effectiveDistrictId}
+                        disabled={chatMutation.isPending}
+                        onGovernorateChange={(nextGov) => {
+                          setLocationClearedByUser(nextGov === 0);
+                          setContext((prev) => ({
+                            ...prev,
+                            governorateId: nextGov,
+                            districtId: 0,
+                            governorateName: '',
+                            districtName: '',
+                          }));
+                        }}
+                        onDistrictChange={(nextDist) => {
+                          if (nextDist > 0) {
+                            setLocationClearedByUser(false);
+                          }
+                          setContext((prev) => ({
+                            ...prev,
+                            districtId: nextDist,
+                            districtName: '',
+                          }));
+                        }}
+                      />
+                    </div>
+                    <div className="nataj-chat-location-popover-actions">
+                      <button
+                        type="button"
+                        className="nataj-outline-pill"
+                        onClick={() => {
+                          setLocationClearedByUser(true);
+                          setContext((prev) => ({
+                            ...prev,
+                            governorateId: 0,
+                            districtId: 0,
+                            governorateName: '',
+                            districtName: '',
+                          }));
+                          setIsLocationOpen(false);
+                        }}
+                      >
+                        مسح المنطقة
+                      </button>
+                      <button
+                        type="button"
+                        className="nataj-olive-pill"
+                        onClick={() => setIsLocationOpen(false)}
+                      >
+                        حفظ المنطقة
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
-          {suggestedReplies.length > 0 ? (
-            <div
-              className="nataj-coord-suggested-replies"
-              role="group"
-              aria-label="اقتراحات المنسّق الذكية"
-            >
-              {suggestedReplies.map((reply) => (
-                <button
-                  key={reply}
-                  type="button"
-                  className="nataj-suggested-reply-pill"
-                  disabled={chatMutation.isPending}
-                  onClick={() => void handleSendMessage(reply)}
-                >
-                  <span aria-hidden="true">✨</span>
-                  <span>{reply}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+                {/* Plus (+) Popup Menu: Upload Image, Location, Currency */}
+                {isPlusMenuOpen ? (
+                  <div
+                    className="nataj-coord-plus-popover"
+                    role="menu"
+                    aria-label="خيارات إضافية للمحادثة"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="nataj-coord-plus-item"
+                      disabled={chatMutation.isPending}
+                      onClick={() => {
+                        setIsPlusMenuOpen(false);
+                        imageInputRef.current?.click();
+                      }}
+                    >
+                      <span className="nataj-coord-plus-icon">
+                        <CameraIcon size={17} />
+                      </span>
+                      <span>رفع صورة إلهام</span>
+                    </button>
 
-          {voiceNotice ? (
-            <p className="nataj-voice-notice" role="status">
-              {voiceNotice}
-            </p>
-          ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="nataj-coord-plus-item"
+                      aria-label="اختيار المنطقة الجغرافية"
+                      onClick={() => {
+                        setIsPlusMenuOpen(false);
+                        setIsLocationOpen((prev) => !prev);
+                      }}
+                    >
+                      <span className="nataj-coord-plus-icon">
+                        <PinIcon size={17} />
+                      </span>
+                      <span>
+                        الموقع{locationSummary ? `: ${locationSummary}` : ''}
+                      </span>
+                    </button>
 
-          {pendingImageFile ? (
-            <div className="nataj-pending-image-chip">
-              {pendingImagePreview ? (
-                <img src={pendingImagePreview} alt={pendingImageFile.name} />
-              ) : null}
-              <span>{pendingImageFile.name}</span>
-              <button
-                type="button"
-                aria-label="إزالة صورة الإلهام"
-                onClick={() => {
-                  setPendingImageFile(null);
-                  setPendingImagePreview(null);
-                }}
-              >
-                <CloseIcon size={14} />
-              </button>
-            </div>
-          ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="nataj-coord-plus-item"
+                      aria-label="تبديل العملة السريعة"
+                      onClick={handleCycleCurrency}
+                    >
+                      <span className="nataj-coord-plus-icon">
+                        {context.currency === 'YER' ? (
+                          <YemenFlagIcon />
+                        ) : context.currency === 'SAR' ? (
+                          <SaudiFlagIcon />
+                        ) : (
+                          <span aria-hidden="true">💱</span>
+                        )}
+                      </span>
+                      <span>
+                        {context.currency === 'YER'
+                          ? 'العملة: ريال يمني (ر.ي)'
+                          : context.currency === 'SAR'
+                            ? 'العملة: ريال سعودي (ر.س)'
+                            : 'العملة: تلقائي'}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
 
-          {isLocationOpen ? (
-            <div
-              className="nataj-chat-location-popover"
-              role="region"
-              aria-label="اختيار المحافظة والمديرية"
-            >
-              <div className="nataj-chat-location-popover-head">
-                <strong>تحديد المنطقة الجغرافية (اختياري)</strong>
-                <button
-                  type="button"
-                  className="nataj-inline-modal-close"
-                  aria-label="إغلاق قائمة المنطقة"
-                  onClick={() => setIsLocationOpen(false)}
-                >
-                  <CloseIcon size={16} />
-                </button>
-              </div>
-              <div className="nataj-coord-row-2">
-                <LocationFields
-                  governorateId={effectiveGovernorateId}
-                  districtId={effectiveDistrictId}
-                  disabled={chatMutation.isPending}
-                  onGovernorateChange={(nextGov) => {
-                    setLocationClearedByUser(nextGov === 0);
-                    setContext((prev) => ({
-                      ...prev,
-                      governorateId: nextGov,
-                      districtId: 0,
-                      governorateName: '',
-                      districtName: '',
-                    }));
-                  }}
-                  onDistrictChange={(nextDist) => {
-                    if (nextDist > 0) {
-                      setLocationClearedByUser(false);
-                    }
-                    setContext((prev) => ({
-                      ...prev,
-                      districtId: nextDist,
-                      districtName: '',
-                    }));
-                  }}
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="visually-hidden"
+                  aria-label="اختيار صورة إلهام"
+                  onChange={handleImageFileChange}
                 />
-              </div>
-              <div className="nataj-chat-location-popover-actions">
-                <button
-                  type="button"
-                  className="nataj-outline-pill"
-                  onClick={() => {
-                    setLocationClearedByUser(true);
-                    setContext((prev) => ({
-                      ...prev,
-                      governorateId: 0,
-                      districtId: 0,
-                      governorateName: '',
-                      districtName: '',
-                    }));
-                    setIsLocationOpen(false);
+
+                <form
+                  className="nataj-coord-composer-bar"
+                  onSubmit={(event) => {
+                    setIsPlusMenuOpen(false);
+                    handleComposerSubmit(event);
                   }}
+                  noValidate
                 >
-                  مسح المنطقة
-                </button>
-                <button
-                  type="button"
-                  className="nataj-olive-pill"
-                  onClick={() => setIsLocationOpen(false)}
-                >
-                  حفظ المنطقة
-                </button>
-              </div>
-            </div>
-          ) : null}
+                  {/* 1) Circular + button on the right */}
+                  <button
+                    type="button"
+                    className={`nataj-composer-plus-btn${isPlusMenuOpen ? ' is-open' : ''}`}
+                    aria-label="خيارات إضافية"
+                    aria-expanded={isPlusMenuOpen}
+                    title="الموقع، العملة، أو رفع صورة"
+                    onClick={() => {
+                      setIsLocationOpen(false);
+                      setIsPlusMenuOpen((prev) => !prev);
+                    }}
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    >
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
 
-          <form
-            className="nataj-coord-composer-bar"
-            onSubmit={handleComposerSubmit}
-            noValidate
-          >
-            <button
-              type="submit"
-              className="nataj-composer-send-btn"
-              disabled={
-                chatMutation.isPending ||
-                (!inputText.trim() && !pendingImageFile)
-              }
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-              </svg>
-              <span>إرسال</span>
-            </button>
+                  {/* 2) White rounded pill input with Mic (right) + Input (center) + Live Waveform (left) */}
+                  <div className="nataj-composer-pill-wrap">
+                    <button
+                      type="button"
+                      className={`nataj-composer-inner-btn${isRecording ? ' is-recording' : ''}`}
+                      aria-label={
+                        isRecording ? 'إيقاف التسجيل الصوتي' : 'إملاء صوتي'
+                      }
+                      title={
+                        isRecording
+                          ? 'إيقاف التسجيل الصوتي'
+                          : 'إملاء صوتي بالعربية'
+                      }
+                      disabled={
+                        chatMutation.isPending || transcribeMutation.isPending
+                      }
+                      onClick={() => void handleToggleVoiceDictation()}
+                    >
+                      {isRecording ? (
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <rect x="6" y="6" width="12" height="12" rx="2" />
+                        </svg>
+                      ) : (
+                        <svg
+                          width="19"
+                          height="19"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                          <line x1="12" y1="19" x2="12" y2="23" />
+                          <line x1="8" y1="23" x2="16" y2="23" />
+                        </svg>
+                      )}
+                    </button>
 
-            <input
-              type="text"
-              className="nataj-composer-input"
-              aria-label="رسالتك إلى المنسّق الذكي"
-              placeholder="اكتب رسالتك هنا أو استخدم المايكروفون 🎤..."
-              value={inputText}
-              disabled={chatMutation.isPending}
-              onChange={(event) => setInputText(event.target.value)}
-            />
+                    <input
+                      type="text"
+                      className="nataj-composer-input"
+                      aria-label="رسالتك إلى المنسّق الذكي"
+                      placeholder="اكتب رسالتك هنا..."
+                      value={inputText}
+                      disabled={chatMutation.isPending}
+                      onChange={(event) => setInputText(event.target.value)}
+                    />
 
-            <button
-              type="button"
-              className={`nataj-composer-icon-btn${isRecording ? ' is-recording' : ''}`}
-              aria-label={isRecording ? 'إيقاف التسجيل الصوتي' : 'إملاء صوتي'}
-              title={isRecording ? 'إيقاف التسجيل الصوتي' : 'إملاء صوتي بالعربية'}
-              disabled={chatMutation.isPending || transcribeMutation.isPending}
-              onClick={() => void handleToggleVoiceDictation()}
-            >
-              <span aria-hidden="true">{isRecording ? '⏹️' : '🎤'}</span>
-            </button>
+                    <button
+                      type="button"
+                      className="nataj-composer-inner-btn is-wave"
+                      aria-label="مكالمة صوتية حية"
+                      title="بدء محادثة صوتية حية"
+                      onClick={() => {
+                        setIsPlusMenuOpen(false);
+                        setIsLocationOpen(false);
+                        handleStartLiveCall();
+                      }}
+                    >
+                      <svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                      >
+                        <line x1="4" y1="10" x2="4" y2="14" />
+                        <line x1="8" y1="7" x2="8" y2="17" />
+                        <line x1="12" y1="4" x2="12" y2="20" />
+                        <line x1="16" y1="7" x2="16" y2="17" />
+                        <line x1="20" y1="10" x2="20" y2="14" />
+                      </svg>
+                    </button>
+                  </div>
 
-            <button
-              type="button"
-              className="nataj-composer-icon-btn"
-              aria-label="إرفاق صورة إلهام"
-              title="إرفاق صورة إلهام للباقة"
-              disabled={chatMutation.isPending}
-              onClick={() => imageInputRef.current?.click()}
-            >
-              <CameraIcon size={19} />
-            </button>
-
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="visually-hidden"
-              aria-label="اختيار صورة إلهام"
-              onChange={handleImageFileChange}
-            />
-
-            <button
-              type="button"
-              className={`nataj-composer-pill-btn${context.currency ? ' is-active' : ''}`}
-              aria-label="تبديل العملة السريعة"
-              title="اضغط لتحديد العملة (تلقائي / ريال يمني / ريال سعودي)"
-              onClick={handleCycleCurrency}
-            >
-              {context.currency === 'YER' ? (
-                <YemenFlagIcon />
-              ) : context.currency === 'SAR' ? (
-                <SaudiFlagIcon />
-              ) : (
-                <span aria-hidden="true">💱</span>
-              )}
-              <span>
-                {context.currency === 'YER'
-                  ? 'ريال يمني (ر.ي)'
-                  : context.currency === 'SAR'
-                    ? 'ريال سعودي (ر.س)'
-                    : 'العملة (تلقائي)'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`nataj-composer-pill-btn${effectiveGovernorateId > 0 ? ' is-active' : ''}`}
-              aria-label="اختيار المنطقة الجغرافية"
-              aria-expanded={isLocationOpen}
-              onClick={() => setIsLocationOpen((prev) => !prev)}
-            >
-              <span className="nataj-composer-pin-icon" aria-hidden="true">
-                <PinIcon size={16} />
-              </span>
-              <span>{locationSummary || 'الموقع'}</span>
-            </button>
-          </form>
-        </footer>
+                  {/* 3) Circular olive-green Send button on the far left */}
+                  <button
+                    type="submit"
+                    className="nataj-composer-send-circle"
+                    aria-label="إرسال"
+                    title="إرسال"
+                    disabled={
+                      chatMutation.isPending ||
+                      (!inputText.trim() && !pendingImageFile)
+                    }
+                  >
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+                    </svg>
+                  </button>
+                </form>
+              </footer>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Swap Modal */}
