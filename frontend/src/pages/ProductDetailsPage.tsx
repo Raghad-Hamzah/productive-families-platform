@@ -159,6 +159,9 @@ export function ProductDetailsPage() {
       void queryClient.invalidateQueries({
         queryKey: ['catalog', 'product', parsedProductId],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['stores'],
+      });
     },
     onError: (err) => {
       const apiErr = err as { status?: number };

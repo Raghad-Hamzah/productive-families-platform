@@ -1,4 +1,5 @@
 import { ApiClientError, apiClient } from '../api/apiClient';
+import { tokenStorage } from '../api/tokenStorage';
 import type { PaginatedResponse } from '../types/common';
 import type {
   CoordinatorChatPayload,
@@ -113,6 +114,39 @@ export async function transcribeCoordinatorAudio(
   } catch (error) {
     normalizeCoordinatorError(error);
   }
+}
+
+export async function speakCoordinatorText(
+  text: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const rawBase = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
+  const baseUrl = rawBase.replace(/\/+$/, '').replace(/\/api\/v1$/, '');
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  const accessToken = tokenStorage.getAccess();
+  if (accessToken) {
+    headers.set('Authorization', `Bearer ${accessToken}`);
+  }
+
+  const response = await fetch(`${baseUrl}/api/v1/coordinator/speak`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ text: text.trim() }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new ApiClientError(
+      response.status,
+      'تعذر توليد الصوت من الخادم حاليًا.',
+    );
+  }
+
+  const blob = await response.blob();
+  if (!blob || blob.size === 0) {
+    throw new ApiClientError(500, 'استجابة صوتية فارغة.');
+  }
+  return blob;
 }
 
 export async function planCoordinatorBundle(

@@ -9,6 +9,7 @@ import {
   HeartIcon,
   HomeIcon,
   NatajBrandMark,
+  PinIcon,
   StoreIcon,
   TagIcon,
   UserIcon,
@@ -34,10 +35,12 @@ export function PublicLayout() {
     location.pathname.startsWith('/offers') ||
     location.pathname.startsWith('/favorites') ||
     location.pathname.startsWith('/campaign') ||
-    location.pathname.startsWith('/coordinator');
+    location.pathname.startsWith('/coordinator') ||
+    location.pathname === '/stores/map';
   const isMerchant = Boolean(user && user.ownedStoreIds.length > 0);
   const isStoresSection =
-    location.pathname.startsWith('/stores') ||
+    (location.pathname.startsWith('/stores') &&
+      location.pathname !== '/stores/map') ||
     location.pathname.startsWith('/my-stores');
 
   const showGuestEntryGate =
@@ -107,12 +110,23 @@ export function PublicLayout() {
 
               <NavLink
                 to="/stores"
+                end
                 className={({ isActive }) =>
                   `nataj-nav-link${isActive || isStoresSection ? ' active' : ''}`
                 }
               >
                 <StoreIcon size={18} />
                 <span>المتاجر</span>
+              </NavLink>
+
+              <NavLink
+                to="/stores/map"
+                className={({ isActive }) =>
+                  `nataj-nav-link${isActive ? ' active' : ''}`
+                }
+              >
+                <PinIcon size={18} />
+                <span>الخريطة</span>
               </NavLink>
 
               {isAuthenticated ? (

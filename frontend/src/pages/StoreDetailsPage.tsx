@@ -16,12 +16,14 @@ import {
   StoreIcon,
   VerifiedBadgeIcon,
 } from '../components/AppIcons';
+import { AiRecommendationsList } from '../components/AnalyticsCharts';
 import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { ProductCard } from '../components/ProductCard';
+import { getStoreAnalytics } from '../services/analyticsService';
 import { listPublicProducts } from '../services/catalogService';
 import {
   followStore,
@@ -31,6 +33,7 @@ import {
 import { listPublicOffers } from '../services/promotionsService';
 import { getStoreById } from '../services/storesService';
 import { extractSubmissionError } from '../utils/formErrors';
+import './analyticsPages.css';
 import './catalogPages.css';
 import './promotionsPages.css';
 
@@ -60,7 +63,9 @@ export function StoreDetailsPage() {
     ? rawParam
     : parsedNumericId;
 
-  const [activeTab, setActiveTab] = useState<'products' | 'offers'>('products');
+  const [activeTab, setActiveTab] = useState<
+    'products' | 'offers' | 'recommendations'
+  >('products');
   const [noticeMessage] = useState<string | null>(initialNotice);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [draftFollowState, setDraftFollowState] = useState<boolean | null>(null);
@@ -93,6 +98,25 @@ export function StoreDetailsPage() {
     enabled: Boolean(resolvedStoreId) && activeTab === 'offers',
   });
 
+  const canQueryStoreAnalytics = Boolean(
+    resolvedStoreId &&
+      user &&
+      (user.ownedStoreIds.includes(resolvedStoreId) ||
+        storeQuery.data?.owner_id === user.id ||
+        user.employeeStores.some(
+          (entry) =>
+            entry.storeId === resolvedStoreId &&
+            entry.permissions.includes('view_analytics'),
+        )),
+  );
+
+  const storeRecommendationsQuery = useQuery({
+    queryKey: ['stores', 'analytics', resolvedStoreId],
+    queryFn: () => getStoreAnalytics(resolvedStoreId as number),
+    enabled: canQueryStoreAnalytics && activeTab === 'recommendations',
+    retry: false,
+  });
+
   const followMutation = useMutation({
     mutationFn: async (currentlyFollowing: boolean) => {
       if (!resolvedStoreId) {
@@ -111,13 +135,7 @@ export function StoreDetailsPage() {
         queryKey: ['interactions', 'following-stores'],
       });
       void queryClient.invalidateQueries({
-        queryKey: ['stores', 'detail', lookupKey],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['stores', 'public'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['stores', 'my'],
+        queryKey: ['stores'],
       });
     },
     onError: (err) => {
@@ -161,6 +179,8 @@ export function StoreDetailsPage() {
   const canManageOrders = isOwner || empPermissions.includes('manage_orders');
   const canReplyChats =
     isOwner || empPermissions.includes('reply_to_conversations');
+  const canViewAnalytics =
+    isOwner || empPermissions.includes('view_analytics');
 
   const serverFollowing = Boolean(
     followingQuery.data?.results.some((entry) => entry.id === store.id),
@@ -414,7 +434,10 @@ export function StoreDetailsPage() {
         </section>
 
         <nav aria-label="أقسام المتجر" className="nataj-store-tabs-nav">
-          <div className="nataj-store-tabs-grid cols-2" role="tablist">
+          <div
+            className={`nataj-store-tabs-grid ${canViewAnalytics ? 'cols-3' : 'cols-2'}`}
+            role="tablist"
+          >
             <button
               type="button"
               role="tab"
@@ -434,10 +457,38 @@ export function StoreDetailsPage() {
             >
               العروض
             </button>
+
+            {canViewAnalytics ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'recommendations'}
+                className={`nataj-store-tab${activeTab === 'recommendations' ? ' active' : ''}`}
+                onClick={() => setActiveTab('recommendations')}
+              >
+                التوصيات
+              </button>
+            ) : null}
           </div>
         </nav>
 
-        {activeTab === 'products' ? (
+        {activeTab === 'recommendations' && canViewAnalytics ? (
+          storeRecommendationsQuery.isPending ? (
+            <LoadingState label="جاري تحميل التوصيات الذكية لمتجرك..." />
+          ) : storeRecommendationsQuery.isError ||
+            !storeRecommendationsQuery.data ? (
+            <ErrorState
+              message="تعذر تحميل التوصيات الذكية للمتجر حاليًا."
+              onRetry={() => void storeRecommendationsQuery.refetch()}
+            />
+          ) : (
+            <AiRecommendationsList
+              title="التوصيات الذكية لمتجرك"
+              summary={storeRecommendationsQuery.data.insights_summary}
+              recommendations={storeRecommendationsQuery.data.recommendations}
+            />
+          )
+        ) : activeTab === 'products' ? (
           storeProductsQuery.isPending ? (
             <LoadingState label="جاري تحميل منتجات المتجر..." />
           ) : storeProductsQuery.isError ? (

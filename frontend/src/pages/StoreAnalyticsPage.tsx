@@ -12,6 +12,15 @@ import { getStoreAnalytics } from '../services/analyticsService';
 import { useActiveStore } from './useActiveStore';
 import './analyticsPages.css';
 
+function formatCurrencyValue(value: string): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '0';
+  return num.toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
 export function StoreAnalyticsPage() {
   const { activeStoreId, storeQuery } = useActiveStore();
 
@@ -37,7 +46,7 @@ export function StoreAnalyticsPage() {
           <div>
             <h1>نشاطات وتحليلات المتجر — {store?.name ?? ''}</h1>
             <p>
-              متابعة الأداء الحقيقي والتفاعل والتوصيات الذكية لتطوير مبيعات
+              متابعة الأداء الحقيقي والمبيعات والتفاعل والتوصيات الذكية لتطوير
               متجرك
             </p>
           </div>
@@ -55,7 +64,7 @@ export function StoreAnalyticsPage() {
           <>
             <section
               className="nataj-analytics-kpi-grid"
-              aria-label="أرقام أداء المتجر"
+              aria-label="مؤشرات أداء المتجر"
             >
               <article className="nataj-analytics-kpi-card">
                 <span>المنتجات النشطة</span>
@@ -66,7 +75,7 @@ export function StoreAnalyticsPage() {
                 <strong>{data.followers_count || store?.followers_count || 0}</strong>
               </article>
               <article className="nataj-analytics-kpi-card">
-                <span>الإعجابات</span>
+                <span>إجمالي الإعجابات</span>
                 <strong>{data.likes_count || store?.likes_count || 0}</strong>
               </article>
               <article className="nataj-analytics-kpi-card">
@@ -77,20 +86,58 @@ export function StoreAnalyticsPage() {
                 <span>الحملات المشاركة</span>
                 <strong>{data.participating_campaigns}</strong>
               </article>
+              <article className="nataj-analytics-kpi-card">
+                <span>الطلبات المكتملة</span>
+                <strong>{data.completed_orders}</strong>
+              </article>
+              <article className="nataj-analytics-kpi-card">
+                <span>الطلبات المرفوضة</span>
+                <strong>{data.rejected_orders}</strong>
+              </article>
+              <article className="nataj-analytics-kpi-card">
+                <span>إجمالي الطلبات</span>
+                <strong>{data.total_orders}</strong>
+              </article>
+            </section>
+
+            <section
+              className="nataj-analytics-sales-grid"
+              aria-label="إجمالي المبيعات حسب العملة"
+            >
+              <article className="nataj-analytics-sales-card">
+                <span>إجمالي المبيعات (ريال يمني)</span>
+                <strong>
+                  {formatCurrencyValue(data.total_order_value_yer)} ر.ي
+                </strong>
+              </article>
+              <article className="nataj-analytics-sales-card is-sar">
+                <span>إجمالي المبيعات (ريال سعودي)</span>
+                <strong>
+                  {formatCurrencyValue(data.total_order_value_sar)} ر.س
+                </strong>
+              </article>
             </section>
 
             <section className="nataj-analytics-charts-grid">
               <HorizontalBarChart
-                title="المنتجات الأكثر إعجابًا وتفاعلًا"
+                title="المنتجات الأكثر طلبًا"
                 data={data.top_products}
-                emptyMessage="ستظهر المنتجات الأكثر تفاعلًا هنا بمجرد تفاعل العملاء."
+                unitLabel="طلب"
+                emptyMessage="ستظهر المنتجات الأكثر طلبًا هنا بمجرد إتمام الطلبات."
               />
-              <DonutDistributionChart
-                title="توزيع المنتجات حسب التصنيفات"
-                data={data.category_distribution}
-                emptyMessage="أضيفي منتجات في تصنيفات مختلفة لعرض التوزيع."
+              <HorizontalBarChart
+                title="المنتجات الأكثر إعجابًا"
+                data={data.top_liked_products}
+                unitLabel="إعجاب"
+                emptyMessage="ستظهر المنتجات الأكثر إعجابًا هنا بمجرد تفاعل العملاء."
               />
             </section>
+
+            <DonutDistributionChart
+              title="توزيع المنتجات حسب التصنيفات"
+              data={data.category_distribution}
+              emptyMessage="أضيفي منتجات في تصنيفات مختلفة لعرض التوزيع."
+            />
 
             <AiRecommendationsList
               title="توصيات الذكاء الاصطناعي لمتجرك"

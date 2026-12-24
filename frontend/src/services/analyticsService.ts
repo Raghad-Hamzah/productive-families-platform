@@ -24,7 +24,11 @@ export type StoreAnalyticsData = {
   participating_campaigns: number;
   total_orders: number;
   completed_orders: number;
+  rejected_orders: number;
+  total_order_value_sar: string;
+  total_order_value_yer: string;
   top_products: AnalyticsBarDatum[];
+  top_liked_products: AnalyticsBarDatum[];
   category_distribution: AnalyticsBarDatum[];
   insights_summary?: string;
   recommendations: AnalyticsRecommendation[];
@@ -35,9 +39,16 @@ export type AdminAnalyticsData = {
   total_users: number;
   total_stores: number;
   approved_stores: number;
+  pending_stores: number;
+  rejected_stores: number;
   total_products: number;
   active_offers: number;
+  active_campaigns: number;
   open_reports: number;
+  total_likes: number;
+  total_follows: number;
+  total_orders: number;
+  total_coordinator_sessions: number;
   stores_by_governorate: AnalyticsBarDatum[];
   products_by_category: AnalyticsBarDatum[];
   top_stores: AnalyticsBarDatum[];
@@ -147,6 +158,11 @@ function normalizeStoreAnalytics(
   const topProductsRaw =
     raw.top_products ??
     metrics.top_products ??
+    [];
+
+  const topLikedRaw =
+    raw.top_liked_products ??
+    metrics.top_liked_products ??
     raw.most_liked_products ??
     metrics.most_liked_products ??
     [];
@@ -176,10 +192,18 @@ function normalizeStoreAnalytics(
     participating_campaigns: toNumber(metrics.participating_campaigns, 0),
     total_orders: toNumber(metrics.total_orders, 0),
     completed_orders: toNumber(metrics.completed_orders, 0),
+    rejected_orders: toNumber(metrics.rejected_orders, 0),
+    total_order_value_sar: String(metrics.total_order_value_sar ?? '0.00'),
+    total_order_value_yer: String(metrics.total_order_value_yer ?? '0.00'),
     top_products: normalizeBarList(
       topProductsRaw,
       ['product_name', 'name', 'label'],
-      ['likes_count', 'interactions_count', 'orders_count', 'total_quantity', 'value', 'count'],
+      ['orders_count', 'total_quantity', 'interactions_count', 'likes_count', 'value', 'count'],
+    ),
+    top_liked_products: normalizeBarList(
+      topLikedRaw,
+      ['product_name', 'name', 'label'],
+      ['likes_count', 'interactions_count', 'value', 'count'],
     ),
     category_distribution: normalizeBarList(
       categoryRaw,
@@ -240,17 +264,53 @@ export async function getAdminAnalytics(): Promise<AdminAnalyticsData> {
       : null
   ) as AnyRecord | null;
 
+  const rawTopStores =
+    raw.top_stores ??
+    raw.most_interactive_stores ??
+    summary.top_stores ??
+    [];
+  const topStoresNormalized: AnalyticsBarDatum[] = Array.isArray(rawTopStores)
+    ? rawTopStores
+        .map((entry): AnalyticsBarDatum | null => {
+          if (typeof entry !== 'object' || entry === null) return null;
+          const rec = entry as AnyRecord;
+          const label = String(rec.store_name ?? rec.name ?? rec.label ?? '').trim();
+          if (!label) return null;
+          const explicit =
+            rec.score ?? rec.interactions_count ?? rec.value ?? rec.count;
+          const computed =
+            explicit !== undefined && explicit !== null
+              ? toNumber(explicit, 0)
+              : toNumber(rec.followers_count, 0) + toNumber(rec.likes_count, 0);
+          return { label, value: computed };
+        })
+        .filter((x): x is AnalyticsBarDatum => x !== null)
+    : [];
+
   return {
     total_users: toNumber(summary.total_users ?? summary.users_count, 0),
     total_stores: toNumber(summary.total_stores ?? summary.stores_count, 0),
     approved_stores: toNumber(summary.approved_stores, 0),
+    pending_stores: toNumber(summary.pending_stores, 0),
+    rejected_stores: toNumber(summary.rejected_stores, 0),
     total_products: toNumber(
       summary.total_products ?? summary.active_products ?? summary.products_count,
       0,
     ),
     active_offers: toNumber(summary.active_offers ?? summary.offers_count, 0),
+    active_campaigns: toNumber(
+      summary.active_campaigns ?? summary.campaigns_count,
+      0,
+    ),
     open_reports: toNumber(
       summary.open_reports ?? summary.pending_reports ?? summary.reports_count,
+      0,
+    ),
+    total_likes: toNumber(summary.total_likes ?? summary.likes_count, 0),
+    total_follows: toNumber(summary.total_follows ?? summary.follows_count, 0),
+    total_orders: toNumber(summary.total_orders ?? summary.orders_count, 0),
+    total_coordinator_sessions: toNumber(
+      summary.total_coordinator_sessions ?? summary.coordinator_sessions,
       0,
     ),
     stores_by_governorate: normalizeBarList(
@@ -263,13 +323,7 @@ export async function getAdminAnalytics(): Promise<AdminAnalyticsData> {
       ['category_name', 'name', 'label'],
       ['products_count', 'count', 'value'],
     ),
-    top_stores: normalizeBarList(
-      raw.top_stores ??
-        raw.most_interactive_stores ??
-        summary.top_stores,
-      ['store_name', 'name', 'label'],
-      ['score', 'interactions_count', 'followers_count', 'likes_count', 'value', 'count'],
-    ),
+    top_stores: topStoresNormalized,
     insights_summary:
       typeof insights?.summary === 'string' && insights.summary.trim()
         ? insights.summary.trim()

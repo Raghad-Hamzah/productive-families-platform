@@ -71,6 +71,10 @@ type RawStoreRecord = {
   address?: unknown;
   status?: unknown;
   is_active?: unknown;
+  followers_count?: unknown;
+  likes_count?: unknown;
+  pending_reports_count?: unknown;
+  has_report_alert?: unknown;
   created_at?: unknown;
   updated_at?: unknown;
 };
@@ -166,12 +170,34 @@ function normalizeStore(rawInput: unknown): StoreDetails {
     governorate_id: governorateId,
     governorate_name: governorateName,
     address: typeof raw.address === 'string' ? raw.address : null,
-    latitude: typeof raw.latitude === 'string' ? raw.latitude : null,
-    longitude: typeof raw.longitude === 'string' ? raw.longitude : null,
+    latitude:
+      typeof raw.latitude === 'string'
+        ? raw.latitude
+        : typeof raw.latitude === 'number'
+          ? String(raw.latitude)
+          : null,
+    longitude:
+      typeof raw.longitude === 'string'
+        ? raw.longitude
+        : typeof raw.longitude === 'number'
+          ? String(raw.longitude)
+          : null,
     show_on_map: Boolean(raw.show_on_map),
     share_path: typeof raw.share_path === 'string' ? raw.share_path : undefined,
     is_verified_store: Boolean(raw.is_verified_store),
     has_bank_transfer: Boolean(raw.has_bank_transfer),
+    followers_count:
+      typeof raw.followers_count === 'number' ? raw.followers_count : undefined,
+    likes_count:
+      typeof raw.likes_count === 'number' ? raw.likes_count : undefined,
+    pending_reports_count:
+      typeof raw.pending_reports_count === 'number'
+        ? raw.pending_reports_count
+        : undefined,
+    has_report_alert:
+      typeof raw.has_report_alert === 'boolean'
+        ? raw.has_report_alert
+        : undefined,
     accepted_payment_methods: Array.isArray(raw.accepted_payment_methods)
       ? raw.accepted_payment_methods.filter(
           (item): item is string => typeof item === 'string',

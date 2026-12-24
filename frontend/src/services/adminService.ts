@@ -57,7 +57,9 @@ export type AuditLogItem = {
   actor_name?: string;
   actor_email?: string;
   action: string;
+  action_label?: string;
   target_type: string;
+  target_label?: string;
   target_id: number | null;
   metadata?: Record<string, unknown> | null;
   ip_address?: string | null;
@@ -269,7 +271,15 @@ function normalizeAuditLog(input: unknown): AuditLogItem {
     actor_email:
       typeof raw.actor_email === 'string' ? raw.actor_email : undefined,
     action: typeof raw.action === 'string' ? raw.action : '',
+    action_label:
+      typeof raw.action_label === 'string' && raw.action_label.trim()
+        ? raw.action_label.trim()
+        : undefined,
     target_type: typeof raw.target_type === 'string' ? raw.target_type : '',
+    target_label:
+      typeof raw.target_label === 'string' && raw.target_label.trim()
+        ? raw.target_label.trim()
+        : undefined,
     target_id: typeof raw.target_id === 'number' ? raw.target_id : null,
     metadata:
       typeof raw.metadata === 'object' && raw.metadata !== null

@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
+import '../pages/storesMap.css';
 import { CloseIcon, PinIcon } from './AppIcons';
 
 const DEFAULT_YEMEN_CENTER: [number, number] = [13.9667, 44.1833]; // إب / وسط اليمن
@@ -86,11 +87,17 @@ export function MapLocationPicker({
 
     mapInstanceRef.current = map;
 
+    const handleResize = () => {
+      map.invalidateSize();
+    };
+    window.addEventListener('resize', handleResize);
+
     const resizeTimer = window.setTimeout(() => {
       map.invalidateSize();
-    }, 150);
+    }, 250);
 
     return () => {
+      window.removeEventListener('resize', handleResize);
       window.clearTimeout(resizeTimer);
       map.remove();
       mapInstanceRef.current = null;
@@ -193,6 +200,7 @@ export function MapLocationPicker({
         <div
           ref={mapContainerRef}
           className="nataj-map-picker-canvas"
+          style={{ width: '100%', height: '340px' }}
           aria-label="خريطة اختيار موقع المتجر"
         />
 
