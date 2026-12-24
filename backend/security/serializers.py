@@ -354,6 +354,8 @@ class AdminPlatformMetricsSerializer(serializers.Serializer):
     active_offers = serializers.IntegerField()
     total_likes = serializers.IntegerField()
     total_follows = serializers.IntegerField()
+    total_users = serializers.IntegerField()
+    open_reports = serializers.IntegerField()
     total_coordinator_sessions = serializers.IntegerField()
     stores_by_governorate = AdminAnalyticsGovernorateItemSerializer(many=True)
     products_by_category = StoreAnalyticsCategoryCountSerializer(many=True)

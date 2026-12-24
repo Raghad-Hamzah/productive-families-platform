@@ -1369,11 +1369,13 @@ class CoordinatorPhase1APITests(APITestCase):
         ]
         budget_tiers = [
             {
+                "tier": "economic",
                 "label": "اقتصادية",
                 "budget": "25000.00",
                 "currency": "YER",
             },
             {
+                "tier": "balanced",
                 "label": "متوسطة",
                 "budget": "45000.00",
                 "currency": "YER",
@@ -1513,3 +1515,76 @@ class CoordinatorPhase1APITests(APITestCase):
             list_res.data["results"][0]["last_message_preview"],
             "وجدت منتجات مشابهة للصورة المرفقة.",
         )
+
+        # When needs_plan_call executes with attached image & guest_count, forward both to /plan
+        mock_visual_search.side_effect = None
+        mock_visual_search.return_value = [
+            {"product_id": self.prod_gift_yer.id, "score": 0.91}
+        ]
+        mock_post.side_effect = [
+            self._mock_response(
+                200,
+                {
+                    "action": "plan",
+                    "reply": "جهزنا الباقة حسب الصورة وعدد الضيوف.",
+                    "extracted_context": {
+                        "occasion": "خطوبة",
+                        "budget": "50000.00",
+                        "currency": "YER",
+                        "preferences": [],
+                        "governorate_name": None,
+                        "district_name": None,
+                        "wants_reset_occasion": False,
+                        "guest_count": 40,
+                    },
+                    "suggested_replies": [],
+                    "plan": None,
+                    "source": "gemini",
+                },
+            ),
+            self._mock_response(
+                200,
+                {
+                    "occasion": "خطوبة",
+                    "summary": "باقة لـ 40 ضيفاً",
+                    "selected_items": [
+                        {
+                            "slot_key": "gifts",
+                            "slot_label": "هدايا",
+                            "product_id": self.prod_gift_yer.id,
+                            "geo_priority": "same_district",
+                            "match_reason": "مطابق للصورة",
+                            "score": 0.91,
+                        }
+                    ],
+                    "unfilled_slots": [],
+                    "source": "coordinator-service",
+                },
+            ),
+        ]
+        img_buf_3 = io.BytesIO()
+        Image.new("RGB", (20, 20), color=(90, 90, 200)).save(
+            img_buf_3, format="PNG"
+        )
+        img_buf_3.seek(0)
+        plan_img_res = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "session_id": session_id,
+                "message": "اعتمادي 50000 ريال يمني لعدد 40 ضيف مع هذه الصورة",
+                "image": SimpleUploadedFile(
+                    "plan-ref.png",
+                    img_buf_3.getvalue(),
+                    content_type="image/png",
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(plan_img_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(mock_post.call_count, 4)
+        forwarded_plan_payload = mock_post.call_args_list[3].kwargs["json"]
+        self.assertEqual(
+            forwarded_plan_payload["visually_matched_product_ids"],
+            [self.prod_gift_yer.id],
+        )
+        self.assertEqual(forwarded_plan_payload["guest_count"], 40)

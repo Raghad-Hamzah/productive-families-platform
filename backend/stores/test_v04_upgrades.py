@@ -262,7 +262,9 @@ class StoreV04UpgradesAPITests(APITestCase):
                 "username",
                 "logo",
                 "description",
+                "governorate_id",
                 "governorate_name",
+                "district_id",
                 "district_name",
                 "latitude",
                 "longitude",
@@ -273,6 +275,8 @@ class StoreV04UpgradesAPITests(APITestCase):
             },
         )
         map_res = map_resp.data["results"][0]
+        self.assertEqual(map_res["governorate_id"], self.district.governorate_id)
+        self.assertEqual(map_res["district_id"], self.district.id)
         self.assertEqual(map_res["followers_count"], 0)
         self.assertEqual(map_res["likes_count"], 0)
         self.assertEqual(

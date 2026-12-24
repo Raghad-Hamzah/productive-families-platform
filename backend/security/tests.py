@@ -16,7 +16,7 @@ from accounts.tokens import issue_tokens_for_user
 from audit.models import AuditLog
 from catalog.models import Category, Product
 from coordinator.models import CoordinatorSession
-from interactions.models import ProductLike, StoreFollow
+from interactions.models import ProductLike, ProductReport, StoreFollow
 from locations.models import District, Governorate
 from stores.models import Store
 
@@ -591,6 +591,18 @@ class AdminSecurityAPITests(APITestCase):
         )
         ProductLike.objects.create(product=prod, user=self.supervisor)
         StoreFollow.objects.create(store=approved_store, user=self.supervisor)
+        ProductReport.objects.create(
+            product=prod,
+            reported_by=self.supervisor,
+            reason=ProductReport.Reason.OTHER,
+            status=ProductReport.Status.PENDING,
+        )
+        ProductReport.objects.create(
+            product=prod,
+            reported_by=self.customer,
+            reason=ProductReport.Reason.OTHER,
+            status=ProductReport.Status.RESOLVED,
+        )
         CoordinatorSession.objects.create(
             user=self.customer,
             title="تنسيق عيد",
@@ -622,10 +634,17 @@ class AdminSecurityAPITests(APITestCase):
         self.assertEqual(m["active_products"], 1)
         self.assertEqual(m["total_likes"], 1)
         self.assertEqual(m["total_follows"], 1)
+        self.assertEqual(m["total_users"], User.objects.count())
+        self.assertEqual(m["open_reports"], 1)
         self.assertEqual(m["total_coordinator_sessions"], 1)
         self.assertEqual(len(m["stores_by_governorate"]), 1)
         self.assertEqual(len(m["products_by_category"]), 1)
         self.assertEqual(m["top_stores"][0]["store_id"], approved_store.id)
+        sent_ai = mock_post.call_args.kwargs["json"]
+        self.assertEqual(sent_ai["total_products"], 1)
+        self.assertEqual(sent_ai["coordinator_sessions_count"], 1)
+        self.assertEqual(len(sent_ai["top_governorates"]), 1)
+        self.assertEqual(len(sent_ai["top_categories"]), 1)
         self.assertEqual(
             analytics_res.data["insights"]["summary"],
             "ملخص المنصة الذكي.",

@@ -230,10 +230,15 @@ class AdminStoreSerializer(StoreSerializer):
 
 
 class StoreMapSerializer(serializers.ModelSerializer):
+    governorate_id = serializers.IntegerField(
+        source="district.governorate_id",
+        read_only=True,
+    )
     governorate_name = serializers.CharField(
         source="district.governorate.name",
         read_only=True,
     )
+    district_id = serializers.IntegerField(read_only=True)
     district_name = serializers.CharField(
         source="district.name",
         read_only=True,
@@ -251,7 +256,9 @@ class StoreMapSerializer(serializers.ModelSerializer):
             "username",
             "logo",
             "description",
+            "governorate_id",
             "governorate_name",
+            "district_id",
             "district_name",
             "latitude",
             "longitude",

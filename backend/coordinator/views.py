@@ -434,23 +434,28 @@ class CoordinatorChatView(APIView):
                         district_id=plan_dist_id,
                         excluded_product_ids=merged_excluded_ids,
                     )
-                    raw_plan = request_coordinator_plan(
-                        {
-                            "occasion": plan_occasion,
-                            "message": message,
-                            "budget": f"{plan_budget}",
-                            "currency": plan_currency,
-                            "target_location": plan_target_location,
-                            "preferences": plan_preferences,
-                            "excluded_product_ids": merged_excluded_ids,
-                            "locked_product_ids": merged_locked_ids,
-                            "current_plan_items": current_plan_items,
-                            "single_store_preferred": merged_single_store,
-                            "price_mode": merged_price_mode,
-                            "active_categories": active_categories,
-                            "candidates": candidates_payload,
-                        }
-                    )
+                    plan_payload = {
+                        "occasion": plan_occasion,
+                        "message": message,
+                        "budget": f"{plan_budget}",
+                        "currency": plan_currency,
+                        "target_location": plan_target_location,
+                        "preferences": plan_preferences,
+                        "excluded_product_ids": merged_excluded_ids,
+                        "locked_product_ids": merged_locked_ids,
+                        "current_plan_items": current_plan_items,
+                        "single_store_preferred": merged_single_store,
+                        "price_mode": merged_price_mode,
+                        "active_categories": active_categories,
+                        "candidates": candidates_payload,
+                    }
+                    if has_image:
+                        plan_payload["visually_matched_product_ids"] = (
+                            visually_matched_product_ids
+                        )
+                    if guest_count is not None:
+                        plan_payload["guest_count"] = guest_count
+                    raw_plan = request_coordinator_plan(plan_payload)
                 else:
                     raw_plan = ai_response.get("plan") or {}
 

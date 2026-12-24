@@ -359,6 +359,11 @@ class StoreAnalyticsPrepTests(APITestCase):
             mock_post.call_args.kwargs["headers"]["X-Internal-Service-Key"],
             "analytics-token",
         )
+        sent_payload = mock_post.call_args.kwargs["json"]
+        self.assertEqual(set(sent_payload.keys()), {"store_id", "metrics"})
+        self.assertEqual(sent_payload["store_id"], self.store.id)
+        self.assertEqual(sent_payload["metrics"]["total_likes"], 3)
+        self.assertEqual(sent_payload["metrics"]["followers_count"], 1)
 
         # Outage must still return 200 with Django fallback insights
         mock_post.side_effect = requests.ConnectionError("analytics down")

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import requests
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -11,7 +12,7 @@ from catalog.ai_gateway import get_ai_internal_headers
 from catalog.models import Product
 from catalog.permissions import get_public_products_queryset_filter
 from coordinator.models import CoordinatorSession
-from interactions.models import ProductLike, StoreFollow
+from interactions.models import ProductLike, ProductReport, StoreFollow
 from orders.models import Order
 from promotions.models import CampaignProduct, Offer
 
@@ -253,6 +254,13 @@ def compute_platform_analytics_metrics():
 
     total_likes = ProductLike.objects.count()
     total_follows = StoreFollow.objects.count()
+    total_users = get_user_model().objects.count()
+    open_reports = ProductReport.objects.filter(
+        status__in=[
+            ProductReport.Status.PENDING,
+            ProductReport.Status.UNDER_REVIEW,
+        ]
+    ).count()
     total_coordinator_sessions = CoordinatorSession.objects.count()
 
     stores_by_governorate = [
@@ -353,6 +361,8 @@ def compute_platform_analytics_metrics():
         "active_offers": active_offers,
         "total_likes": total_likes,
         "total_follows": total_follows,
+        "total_users": total_users,
+        "open_reports": open_reports,
         "total_coordinator_sessions": total_coordinator_sessions,
         "stores_by_governorate": stores_by_governorate,
         "products_by_category": products_by_category,
@@ -491,14 +501,19 @@ def _normalize_insights_response(raw_data, fallback):
     }
 
 
-def _post_analytics_service(path, payload, fallback_builder):
-    fallback = fallback_builder(payload)
+def _post_analytics_service(
+    path,
+    upstream_payload,
+    fallback_metrics,
+    fallback_builder,
+):
+    fallback = fallback_builder(fallback_metrics)
     base_url = (getattr(settings, "ANALYTICS_SERVICE_URL", "") or "").rstrip("/")
     if not base_url:
         return fallback
 
     request_kwargs = {
-        "json": _serialize_analytics_payload(payload),
+        "json": upstream_payload,
         "timeout": (
             float(getattr(settings, "ANALYTICS_CONNECT_TIMEOUT", 3.0)),
             float(getattr(settings, "ANALYTICS_TIMEOUT", 10.0)),
@@ -530,22 +545,41 @@ def _post_analytics_service(path, payload, fallback_builder):
 
 def fetch_merchant_insights(metrics):
     """Fetch store recommendations from analytics-service with safe Django fallback."""
+    serialized_metrics = _serialize_analytics_payload(
+        {
+            **metrics,
+            "likes": metrics.get("total_likes", 0),
+            "orders": metrics.get("total_orders", 0),
+        }
+    )
     ai_payload = {
-        **metrics,
-        "likes": metrics.get("total_likes", 0),
-        "orders": metrics.get("total_orders", 0),
+        "store_id": metrics["store_id"],
+        "metrics": serialized_metrics,
     }
     return _post_analytics_service(
         "/api/v1/analytics/merchant-insights",
         ai_payload,
+        metrics,
         _build_merchant_fallback_insights,
     )
 
 
 def fetch_platform_insights(metrics):
     """Fetch platform-wide admin insights from analytics-service with safe fallback."""
+    ai_payload = _serialize_analytics_payload(
+        {
+            **metrics,
+            "total_products": metrics.get("active_products", 0),
+            "coordinator_sessions_count": metrics.get(
+                "total_coordinator_sessions", 0
+            ),
+            "top_governorates": metrics.get("stores_by_governorate", []),
+            "top_categories": metrics.get("products_by_category", []),
+        }
+    )
     return _post_analytics_service(
         "/api/v1/analytics/platform-insights",
+        ai_payload,
         metrics,
         _build_platform_fallback_insights,
     )
