@@ -242,7 +242,7 @@ describe('Store management & employee invitations pages', () => {
     expect(screen.queryByText('حذف المتجر')).toBeNull();
 
     fireEvent.change(
-      screen.getByLabelText('البريد الإلكتروني للموظف (مسجل مسبقًا)'),
+      screen.getByLabelText(/البريد الإلكتروني للموظف/),
       {
         target: { value: 'worker@example.com' },
       },

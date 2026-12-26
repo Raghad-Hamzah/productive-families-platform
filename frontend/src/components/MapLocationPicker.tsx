@@ -2,6 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import '../pages/storesMap.css';
+import { attachResilientTileLayer } from '../utils/leafletTiles';
 import { CloseIcon, PinIcon } from './AppIcons';
 
 const DEFAULT_YEMEN_CENTER: [number, number] = [13.9667, 44.1833]; // إب / وسط اليمن
@@ -47,6 +48,7 @@ export function MapLocationPicker({
   );
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
+  const [tilesUnavailable, setTilesUnavailable] = useState(false);
 
   useEffect(() => {
     if (!open || !mapContainerRef.current) return;
@@ -61,10 +63,10 @@ export function MapLocationPicker({
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
+    const detachTiles = attachResilientTileLayer(map, 'streets', {
+      onTileLoaded: () => setTilesUnavailable(false),
+      onAllFailed: () => setTilesUnavailable(true),
+    });
 
     if (picked) {
       markerRef.current = L.marker([picked.lat, picked.lng], {
@@ -99,6 +101,7 @@ export function MapLocationPicker({
     return () => {
       window.removeEventListener('resize', handleResize);
       window.clearTimeout(resizeTimer);
+      detachTiles();
       map.remove();
       mapInstanceRef.current = null;
       markerRef.current = null;
@@ -194,6 +197,12 @@ export function MapLocationPicker({
         {geoError ? (
           <p className="field-error" role="alert">
             {geoError}
+          </p>
+        ) : null}
+
+        {tilesUnavailable ? (
+          <p className="field-error" role="status">
+            تعذر تحميل صور الخريطة من الإنترنت حاليًا. تحقّق من الاتصال بالإنترنت أو انقر على الخريطة لتثبيت الموقع.
           </p>
         ) : null}
 

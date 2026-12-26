@@ -157,6 +157,7 @@ function ProfileContent({ activeProfile }: { activeProfile: AuthMeProfile }) {
                   description={followedStore.description}
                   logo={followedStore.logo}
                   followersCount={followedStore.followers_count}
+                  likesCount={followedStore.likes_count}
                   locationText={[
                     followedStore.governorate_name,
                     followedStore.district_name,

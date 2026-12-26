@@ -119,6 +119,10 @@ export type CoordinatorBudgetOption = {
   prompt?: string;
 };
 
+export type CoordinatorSimilarProduct = Product & {
+  similarity_score?: number;
+};
+
 export type CoordinatorChatPayload = {
   session_id?: number | string | null;
   message: string;
@@ -131,6 +135,7 @@ export type CoordinatorChatPayload = {
   locked_product_ids?: number[];
   excluded_product_ids?: number[];
   inspiration_image?: File | null;
+  voice_mode?: boolean;
 };
 
 export type CoordinatorChatAction = 'chat' | 'plan';
@@ -141,6 +146,8 @@ export type CoordinatorChatResponse = {
   reply: string;
   extracted_context?: CoordinatorChatContext | null;
   plan: CoordinatorPlanResponse | null;
+  similar_products?: CoordinatorSimilarProduct[];
+  image_match_mode?: string;
   suggested_replies?: string[];
   budget_options?: CoordinatorBudgetOption[];
   source: string;
@@ -158,10 +165,14 @@ export type CoordinatorSessionMessage = {
   content?: string;
   message?: string;
   plan?: CoordinatorPlanResponse | null;
+  similar_products?: CoordinatorSimilarProduct[];
+  image_match_mode?: string;
   suggested_replies?: string[];
   metadata?: {
     suggested_replies?: string[];
     plan?: CoordinatorPlanResponse | null;
+    similar_products?: CoordinatorSimilarProduct[];
+    image_match_mode?: string;
     [key: string]: unknown;
   } | null;
   created_at?: string;

@@ -149,6 +149,13 @@ export function ProductCard({
                 <span>{offerBadge.endsAtLabel}</span>
               </div>
             ) : null}
+
+            {typeof product.likes_count === 'number' && product.likes_count > 0 ? (
+              <div className="nataj-product-card-meta" aria-label="عدد الإعجابات">
+                <HeartIcon size={14} filled />
+                <span>{product.likes_count} إعجاب</span>
+              </div>
+            ) : null}
           </div>
 
           <div className="nataj-fav-price-col">
