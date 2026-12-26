@@ -18,6 +18,7 @@ from config.uploads import (
 )
 from interactions.models import ProductLike, ProductReport, StoreFollow
 
+from .activity import format_store_activity_details
 from .models import (
     Store,
     StoreActivityLog,
@@ -742,6 +743,7 @@ class StoreActivityLogSerializer(serializers.ModelSerializer):
     actor_name = serializers.SerializerMethodField()
     actor_email = serializers.SerializerMethodField()
     actor_username = serializers.SerializerMethodField()
+    details_text = serializers.SerializerMethodField()
 
     class Meta:
         model = StoreActivityLog
@@ -758,6 +760,7 @@ class StoreActivityLogSerializer(serializers.ModelSerializer):
             "target_label",
             "target_id",
             "details",
+            "details_text",
             "created_at",
         ]
 
@@ -772,6 +775,10 @@ class StoreActivityLogSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_actor_username(self, obj):
         return obj.actor.username if obj.actor else None
+
+    @extend_schema_field(serializers.CharField())
+    def get_details_text(self, obj):
+        return format_store_activity_details(obj)
 
 
 class StoreEmployeeSerializer(serializers.ModelSerializer):
@@ -811,7 +818,19 @@ class StoreEmployeeSerializer(serializers.ModelSerializer):
 
 
 class StoreEmployeeInviteSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
     identifier = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    username = serializers.CharField(
         max_length=255,
         required=False,
         allow_blank=True,
@@ -832,6 +851,9 @@ class StoreEmployeeInviteSerializer(serializers.Serializer):
     def validate_identifier(self, value):
         return (value or "").strip()
 
+    def validate_username(self, value):
+        return (value or "").strip()
+
     def validate_email(self, value):
         return (value or "").strip().lower()
 
@@ -840,57 +862,81 @@ class StoreEmployeeInviteSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         store = self.context["store"]
-        has_identifier = bool(attrs.get("identifier"))
-        error_key = "identifier" if has_identifier else "email"
-        raw_lookup = (attrs.get("identifier") or attrs.get("email") or "").strip()
-        if not raw_lookup:
-            raise serializers.ValidationError(
-                {
-                    "identifier": (
-                        "يرجى إدخال البريد الإلكتروني أو اسم المستخدم أو الاسم الكامل للموظف."
-                    )
-                }
-            )
-
         active_users = User.objects.filter(is_active=True)
-        target_user = active_users.filter(email=raw_lookup.lower()).first()
 
-        if target_user is None:
-            handle = raw_lookup.lstrip("@").strip().lower()
-            if handle:
-                target_user = active_users.filter(username=handle).first()
-                if target_user is None:
-                    store_owner_matches = list(
-                        active_users.filter(stores__username=handle)
-                        .distinct()[:2]
-                    )
-                    if len(store_owner_matches) == 1:
-                        target_user = store_owner_matches[0]
-
-        if target_user is None:
-            normalized_name = " ".join(raw_lookup.split())
-            exact_name_matches = list(
-                active_users.filter(full_name__iexact=normalized_name)[:2]
-            )
-            if len(exact_name_matches) > 1:
+        requested_user_id = attrs.get("user_id")
+        if requested_user_id is not None:
+            error_key = "user_id"
+            target_user = active_users.filter(pk=requested_user_id).first()
+            if target_user is None:
                 raise serializers.ValidationError(
                     {
-                        error_key: (
-                            "يوجد أكثر من مستخدم بهذا الاسم الكامل؛ يرجى التحديد بالبريد الإلكتروني أو اسم المستخدم (@username)."
+                        "user_id": (
+                            "لا يوجد مستخدم مسجل وفعّال بهذا المعرف."
                         )
                     }
                 )
-            if len(exact_name_matches) == 1:
-                target_user = exact_name_matches[0]
+        else:
+            if attrs.get("identifier"):
+                error_key = "identifier"
+            elif attrs.get("username"):
+                error_key = "username"
+            else:
+                error_key = "email"
 
-        if target_user is None:
-            raise serializers.ValidationError(
-                {
-                    error_key: (
-                        "لا يوجد مستخدم مسجل وفعّال مطابق للبريد أو اسم المستخدم أو الاسم المدخل."
+            raw_lookup = (
+                attrs.get("identifier")
+                or attrs.get("email")
+                or attrs.get("username")
+                or ""
+            ).strip()
+            if not raw_lookup:
+                raise serializers.ValidationError(
+                    {
+                        "identifier": (
+                            "يرجى إدخال البريد الإلكتروني أو اسم المستخدم أو الاسم الكامل للموظف."
+                        )
+                    }
+                )
+
+            target_user = active_users.filter(email=raw_lookup.lower()).first()
+
+            if target_user is None:
+                handle = raw_lookup.lstrip("@").strip().lower()
+                if handle:
+                    target_user = active_users.filter(username=handle).first()
+                    if target_user is None:
+                        store_owner_matches = list(
+                            active_users.filter(stores__username=handle)
+                            .distinct()[:2]
+                        )
+                        if len(store_owner_matches) == 1:
+                            target_user = store_owner_matches[0]
+
+            if target_user is None:
+                normalized_name = " ".join(raw_lookup.split())
+                exact_name_matches = list(
+                    active_users.filter(full_name__iexact=normalized_name)[:2]
+                )
+                if len(exact_name_matches) > 1:
+                    raise serializers.ValidationError(
+                        {
+                            error_key: (
+                                "يوجد أكثر من مستخدم بهذا الاسم الكامل؛ يرجى التحديد بالبريد الإلكتروني أو اسم المستخدم (@username)."
+                            )
+                        }
                     )
-                }
-            )
+                if len(exact_name_matches) == 1:
+                    target_user = exact_name_matches[0]
+
+            if target_user is None:
+                raise serializers.ValidationError(
+                    {
+                        error_key: (
+                            "لا يوجد مستخدم مسجل وفعّال مطابق للبريد أو اسم المستخدم أو الاسم المدخل."
+                        )
+                    }
+                )
 
         if target_user.id == store.owner_id:
             raise serializers.ValidationError(

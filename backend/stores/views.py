@@ -797,6 +797,12 @@ class StoreEmployeeCandidateListView(generics.ListAPIView):
             required=False,
             description="تصفية السجلات حسب معرف المنفذ (موظف أو مالك)",
         ),
+        OpenApiParameter(
+            name="user_id",
+            type=int,
+            required=False,
+            description="مرادف لـ actor_id لتصفية السجلات حسب معرف المنفذ",
+        ),
     ],
     responses={200: StoreActivityLogSerializer(many=True)},
 )
@@ -815,6 +821,8 @@ class StoreActivityLogListView(generics.ListAPIView):
             "actor"
         )
         actor_id = _parse_positive_int_query_param(self.request, "actor_id")
+        if actor_id is None:
+            actor_id = _parse_positive_int_query_param(self.request, "user_id")
         if actor_id is not None:
             queryset = queryset.filter(actor_id=actor_id)
         return queryset.order_by("-created_at", "-id")

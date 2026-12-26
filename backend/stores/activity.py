@@ -71,3 +71,90 @@ def record_store_activity(
         target_id=target_id,
         details=details or {},
     )
+
+
+_EMPLOYMENT_STATUS_LABELS = {
+    "active": "نشط",
+    "suspended": "موقوف",
+    "ended": "منتهي",
+    "pending": "قيد الانتظار",
+    "rejected": "مرفوض",
+}
+
+_DOCUMENT_TYPE_LABELS = {
+    "national_id": "الهوية الوطنية",
+    "commercial_register": "السجل التجاري",
+    "home_license": "ترخيص أسرة منتجة",
+    "social_link": "رابط تواصل",
+    "text_note": "ملاحظة نصية",
+    "other": "وثيقة أخرى",
+}
+
+_PERMISSION_LABELS = {
+    "manage_products": "إدارة المنتجات",
+    "manage_orders": "إدارة الطلبات",
+    "reply_to_conversations": "الرد على المحادثات",
+    "view_notifications": "عرض الإشعارات",
+    "view_analytics": "عرض التحليلات",
+    "manage_campaign_products": "إدارة منتجات الحملات",
+}
+
+
+def format_store_activity_details(log_obj):
+    """Render a readable Arabic details summary for a StoreActivityLog record."""
+    details = log_obj.details if isinstance(log_obj.details, dict) else {}
+    action_label = log_obj.action_label or STORE_ACTIVITY_ACTION_LABELS.get(
+        log_obj.action, log_obj.action
+    )
+    parts = []
+
+    if details.get("product_name"):
+        parts.append(f"المنتج: {details['product_name']}")
+    elif details.get("product_id"):
+        parts.append(f"رقم المنتج: {details['product_id']}")
+
+    if details.get("title"):
+        parts.append(f"العنوان: {details['title']}")
+    if details.get("campaign_name"):
+        parts.append(f"الحملة: {details['campaign_name']}")
+
+    emp_display = details.get("employee_name") or details.get("employee_email")
+    if emp_display:
+        parts.append(f"الموظف: {emp_display}")
+
+    if details.get("employment_status"):
+        st = _EMPLOYMENT_STATUS_LABELS.get(
+            details["employment_status"], details["employment_status"]
+        )
+        parts.append(f"الحالة: {st}")
+
+    if isinstance(details.get("permissions"), list):
+        perms = [
+            _PERMISSION_LABELS.get(p, p) for p in details["permissions"] if p
+        ]
+        parts.append(
+            f"الصلاحيات: {'، '.join(perms) if perms else 'بدون صلاحيات'}"
+        )
+
+    if details.get("provider_name"):
+        parts.append(f"الجهة: {details['provider_name']}")
+    if details.get("document_type"):
+        doc_label = _DOCUMENT_TYPE_LABELS.get(
+            details["document_type"], details["document_type"]
+        )
+        parts.append(f"نوع الوثيقة: {doc_label}")
+
+    for email_key, prefix in (
+        ("blocked_user_email", "المحظور"),
+        ("unblocked_user_email", "المستخدم"),
+        ("follower_email", "المتابع"),
+    ):
+        if details.get(email_key):
+            parts.append(f"{prefix}: {details[email_key]}")
+
+    if isinstance(details.get("fields"), list) and details["fields"]:
+        parts.append(f"الحقول: {'، '.join(str(f) for f in details['fields'])}")
+
+    if not parts:
+        return action_label
+    return f"{action_label} — {' | '.join(parts)}"

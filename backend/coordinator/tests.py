@@ -1766,3 +1766,44 @@ class CoordinatorPhase1APITests(APITestCase):
             0.875,
             places=3,
         )
+
+        # Verify session.context saves visually_matched_product_ids and Turn 2 forwards them inside ai_context
+        saved_session = CoordinatorSession.objects.get(pk=res.data["session_id"])
+        self.assertEqual(
+            saved_session.context["visually_matched_product_ids"],
+            [self.prod_gift_yer.id],
+        )
+
+        mock_post.return_value = self._mock_response(
+            200,
+            {
+                "action": "chat",
+                "reply": "تم تجهيز طلب هذه المنتجات فقط.",
+                "extracted_context": {
+                    "occasion": None,
+                    "budget": None,
+                    "currency": None,
+                    "preferences": [],
+                    "governorate_name": None,
+                    "district_name": None,
+                    "wants_reset_occasion": False,
+                },
+                "suggested_replies": [],
+                "plan": None,
+                "source": "gemini",
+            },
+        )
+        turn2 = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "session_id": res.data["session_id"],
+                "message": "طلب هذه المنتجات فقط",
+            },
+            format="json",
+        )
+        self.assertEqual(turn2.status_code, status.HTTP_200_OK)
+        turn2_sent = mock_post.call_args.kwargs["json"]
+        self.assertEqual(
+            turn2_sent["context"]["visually_matched_product_ids"],
+            [self.prod_gift_yer.id],
+        )

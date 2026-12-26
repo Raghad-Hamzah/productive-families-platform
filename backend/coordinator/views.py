@@ -331,6 +331,25 @@ class CoordinatorChatView(APIView):
         ctx_budget = parse_positive_decimal(ctx.get("budget"))
         req_guest_count = parse_positive_int(ctx.get("guest_count"))
         voice_mode = data.get("voice_mode")
+        saved_session_matched_ids = (
+            parse_positive_int_list(
+                session_obj.context.get("visually_matched_product_ids")
+            )
+            if session_obj and isinstance(session_obj.context, dict)
+            else []
+        )
+        ctx_matched_ids = parse_positive_int_list(
+            ctx.get("visually_matched_product_ids")
+        )
+        session_visually_matched_ids = (
+            visually_matched_product_ids
+            if has_image
+            else list(
+                dict.fromkeys(
+                    [*saved_session_matched_ids, *ctx_matched_ids]
+                )
+            )
+        )
         ai_context = {
             "occasion": ctx.get("occasion"),
             "budget": f"{ctx_budget}" if ctx_budget is not None else None,
@@ -342,6 +361,7 @@ class CoordinatorChatView(APIView):
             "current_plan_items": current_plan_items,
             "single_store_preferred": req_single_store,
             "price_mode": req_price_mode,
+            "visually_matched_product_ids": session_visually_matched_ids,
         }
         if req_guest_count is not None:
             ai_context["guest_count"] = req_guest_count
@@ -361,6 +381,10 @@ class CoordinatorChatView(APIView):
             chat_request_payload["image_mime_type"] = image_mime_type
             chat_request_payload["visually_matched_product_ids"] = (
                 visually_matched_product_ids
+            )
+        elif session_visually_matched_ids:
+            chat_request_payload["visually_matched_product_ids"] = (
+                session_visually_matched_ids
             )
 
         ai_response = request_coordinator_chat(chat_request_payload)
@@ -502,9 +526,12 @@ class CoordinatorChatView(APIView):
                         "active_categories": active_categories,
                         "candidates": candidates_payload,
                     }
-                    if has_image:
+                    plan_visual_ids = (
+                        effective_matched_ids or session_visually_matched_ids
+                    )
+                    if has_image or plan_visual_ids:
                         plan_payload["visually_matched_product_ids"] = (
-                            visually_matched_product_ids
+                            plan_visual_ids
                         )
                     if guest_count is not None:
                         plan_payload["guest_count"] = guest_count
@@ -562,6 +589,11 @@ class CoordinatorChatView(APIView):
             "single_store_preferred": merged_single_store,
             "price_mode": merged_price_mode,
             "guest_count": guest_count,
+            "visually_matched_product_ids": (
+                effective_matched_ids
+                if (has_image or effective_matched_ids)
+                else session_visually_matched_ids
+            ),
         }
 
         persisted_session_id = persist_chat_turn(

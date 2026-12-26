@@ -403,6 +403,11 @@ class CoordinatorChatContextSerializer(serializers.Serializer):
         allow_null=True,
         default=None,
     )
+    visually_matched_product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        default=list,
+    )
 
     def validate(self, attrs):
         occasion = (attrs.get("occasion") or "").strip() or None
@@ -490,6 +495,11 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
         default=None,
+    )
+    visually_matched_product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        default=list,
     )
     voice_mode = serializers.JSONField(
         required=False,
@@ -612,6 +622,7 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         context_data.setdefault("single_store_preferred", False)
         context_data.setdefault("price_mode", "balanced")
         context_data.setdefault("guest_count", None)
+        context_data.setdefault("visually_matched_product_ids", [])
 
         clear_location = bool(
             attrs.get("clear_location") or context_data.get("clear_location")
