@@ -18,6 +18,9 @@ export type SessionUser = {
   ownedStoreIds: number[];
   employeeStores: EmployeeStoreAccess[];
   adminTwoFactorVerified: boolean;
+  adminPasswordVerified?: boolean;
+  hasAdminPassword?: boolean;
+  mustChangeAdminPassword?: boolean;
 };
 
 export type AuthContextValue = {
@@ -29,6 +32,7 @@ export type AuthContextValue = {
   setSessionProfile: (profile: AuthMeProfile) => void;
   refreshSession: () => Promise<AuthMeProfile | null>;
   markAdminTwoFactorVerified: () => void;
+  markAdminPasswordVerified: (mustChange?: boolean) => void;
   signOut: () => void;
 };
 

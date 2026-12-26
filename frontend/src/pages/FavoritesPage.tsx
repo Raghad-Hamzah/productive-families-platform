@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
+import { useCart } from '../app/useCart';
 import { useFavorites } from '../app/useFavorites';
 import {
   CalendarIcon,
@@ -90,6 +92,9 @@ export function FavoritesPage() {
     serverFavoritesQuery,
     toggleFavorite,
   } = useFavorites();
+  const { addToCart } = useCart();
+  const [addingId, setAddingId] = useState<number | null>(null);
+  const [addedId, setAddedId] = useState<number | null>(null);
 
   const guestProductQueries = useQueries({
     queries: !isAuthenticated
@@ -281,39 +286,62 @@ export function FavoritesPage() {
                     </div>
 
                     <div className="nataj-fav-card-actions">
-                      <div className="nataj-v05-btn-wrap">
-                        <button
-                          type="button"
-                          disabled
-                          aria-disabled="true"
-                          title="سيتوفر لاحقًا"
-                          className="nataj-fav-pill-btn is-olive"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <CartIcon size={16} />
-                          <span>الطلب الآن</span>
-                        </button>
-                        <span role="tooltip" className="nataj-v05-tooltip">
-                          سيتوفر لاحقًا
+                      <button
+                        type="button"
+                        disabled={
+                          product.availability_status !== 'active' ||
+                          !product.is_active ||
+                          product.quantity <= 0
+                        }
+                        className="nataj-fav-pill-btn is-olive"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          navigate(`/checkout?mode=direct&productId=${product.id}&quantity=1`);
+                        }}
+                      >
+                        <CartIcon size={16} />
+                        <span>
+                          {product.availability_status !== 'active' ||
+                          !product.is_active ||
+                          product.quantity <= 0
+                            ? 'غير متوفر'
+                            : 'الطلب الآن'}
                         </span>
-                      </div>
+                      </button>
 
-                      <div className="nataj-v05-btn-wrap">
-                        <button
-                          type="button"
-                          disabled
-                          aria-disabled="true"
-                          title="سيتوفر لاحقًا"
-                          className="nataj-fav-pill-btn is-cream"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <CartIcon size={16} />
-                          <span>إضافة للسلة</span>
-                        </button>
-                        <span role="tooltip" className="nataj-v05-tooltip">
-                          سيتوفر لاحقًا
+                      <button
+                        type="button"
+                        disabled={
+                          addingId === product.id ||
+                          product.availability_status !== 'active' ||
+                          !product.is_active ||
+                          product.quantity <= 0
+                        }
+                        className="nataj-fav-pill-btn is-cream"
+                        onClick={async (event) => {
+                          event.stopPropagation();
+                          if (addingId === product.id) return;
+                          setAddingId(product.id);
+                          try {
+                            await addToCart(product, 1);
+                            setAddedId(product.id);
+                            window.setTimeout(() => {
+                              setAddedId((cur) => (cur === product.id ? null : cur));
+                            }, 1800);
+                          } finally {
+                            setAddingId(null);
+                          }
+                        }}
+                      >
+                        <CartIcon size={16} />
+                        <span>
+                          {addingId === product.id
+                            ? 'جارٍ الإضافة...'
+                            : addedId === product.id
+                              ? 'تمت الإضافة ✓'
+                              : 'إضافة للسلة'}
                         </span>
-                      </div>
+                      </button>
                     </div>
                   </div>
                 </article>

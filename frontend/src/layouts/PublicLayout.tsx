@@ -1,6 +1,10 @@
-﻿import { useState } from 'react';
+﻿import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import { useCart } from '../app/useCart';
+import { getUnreadNotificationsCount } from '../services/notificationsService';
+import '../pages/commercePages.css';
 import {
   BellIcon,
   CartIcon,
@@ -22,12 +26,22 @@ import { LoginPage } from '../pages/LoginPage';
 import '../pages/homeDesign.css';
 
 export function PublicLayout() {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
+  const { totalItemsCount } = useCart();
   const location = useLocation();
   const [guestDismissed, setGuestDismissed] = useState<boolean>(() =>
     isGuestAuthDismissed(),
   );
   const [guestAccountLoginOpen, setGuestAccountLoginOpen] = useState(false);
+
+  const unreadNotifsQuery = useQuery({
+    queryKey: ['notifications', 'unread-count'],
+    queryFn: getUnreadNotificationsCount,
+    enabled: isAuthenticated,
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const unreadNotifsCount = isAuthenticated ? (unreadNotifsQuery.data ?? 0) : 0;
 
   const isHome = location.pathname === '/';
   const isWideSubpage =
@@ -37,7 +51,6 @@ export function PublicLayout() {
     location.pathname.startsWith('/campaign') ||
     location.pathname.startsWith('/coordinator') ||
     location.pathname === '/stores/map';
-  const isMerchant = Boolean(user && user.ownedStoreIds.length > 0);
   const isStoresSection =
     (location.pathname.startsWith('/stores') &&
       location.pathname !== '/stores/map') ||
@@ -167,45 +180,52 @@ export function PublicLayout() {
             {isAuthenticated ? (
               <>
                 <span className="nataj-header-divider" aria-hidden="true" />
-                {isMerchant ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      className="nataj-icon-action"
-                      title="الطلبات — ستتوفر لاحقًا"
-                      aria-label="الطلبات"
-                    >
-                      <ClipboardOrdersIcon size={22} />
-                    </button>
-                    <span className="nataj-header-divider" aria-hidden="true" />
-                  </>
-                ) : null}
-
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  className="nataj-icon-action"
-                  title="الإشعارات — ستتوفر لاحقًا"
-                  aria-label="الإشعارات"
+                <NavLink
+                  to="/orders"
+                  className={({ isActive }) =>
+                    `nataj-icon-action${isActive ? ' active' : ''}`
+                  }
+                  title="طلباتي"
+                  aria-label="الطلبات"
                 >
-                  <BellIcon size={24} />
-                </button>
+                  <ClipboardOrdersIcon size={22} />
+                </NavLink>
 
                 <span className="nataj-header-divider" aria-hidden="true" />
 
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  className="nataj-icon-action"
-                  title="سلة التسوق — ستتوفر لاحقًا"
+                <NavLink
+                  to="/notifications"
+                  className={({ isActive }) =>
+                    `nataj-icon-action nataj-header-badge-wrap${isActive ? ' active' : ''}`
+                  }
+                  title="الإشعارات"
+                  aria-label="الإشعارات"
+                >
+                  <BellIcon size={24} />
+                  {unreadNotifsCount > 0 ? (
+                    <span className="nataj-header-count-badge">
+                      {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
+                    </span>
+                  ) : null}
+                </NavLink>
+
+                <span className="nataj-header-divider" aria-hidden="true" />
+
+                <NavLink
+                  to="/cart"
+                  className={({ isActive }) =>
+                    `nataj-icon-action nataj-header-badge-wrap${isActive ? ' active' : ''}`
+                  }
+                  title="سلة التسوق"
                   aria-label="سلة التسوق"
                 >
                   <CartIcon size={24} />
-                </button>
+                  {totalItemsCount > 0 ? (
+                    <span className="nataj-header-count-badge">
+                      {totalItemsCount > 99 ? '99+' : totalItemsCount}
+                    </span>
+                  ) : null}
+                </NavLink>
               </>
             ) : null}
           </div>

@@ -9,6 +9,11 @@ import {
 } from '../services/authService';
 import { syncFavorites } from '../services/interactionsService';
 import {
+  clearGuestCartEntries,
+  getGuestCartEntries,
+  syncGuestCart,
+} from '../services/ordersService';
+import {
   clearGuestFavorites,
   getGuestFavoriteIds,
 } from './favoritesStorage';
@@ -38,18 +43,30 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const syncGuestFavoritesIfPresent = useCallback(async () => {
-    const ids = getGuestFavoriteIds();
-    if (ids.length === 0 || !tokenStorage.getAccess()) {
+    if (!tokenStorage.getAccess()) {
       return;
     }
-    try {
-      await syncFavorites(ids);
-      clearGuestFavorites();
-      await queryClient.invalidateQueries({
-        queryKey: ['interactions', 'favorites'],
-      });
-    } catch {
-      // Keep local ids if offline so a later session can retry
+    const ids = getGuestFavoriteIds();
+    if (ids.length > 0) {
+      try {
+        await syncFavorites(ids);
+        clearGuestFavorites();
+        await queryClient.invalidateQueries({
+          queryKey: ['interactions', 'favorites'],
+        });
+      } catch {
+        // Keep local ids if offline so a later session can retry
+      }
+    }
+    const guestCartItems = getGuestCartEntries();
+    if (guestCartItems.length > 0) {
+      try {
+        await syncGuestCart(guestCartItems);
+        clearGuestCartEntries();
+        await queryClient.invalidateQueries({ queryKey: ['cart'] });
+      } catch {
+        // Keep local cart items if offline so a later session can retry
+      }
     }
   }, []);
 
@@ -93,7 +110,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const markAdminTwoFactorVerified = useCallback(() => {
     setUser((current) =>
-      current ? { ...current, adminTwoFactorVerified: true } : null,
+      current
+        ? {
+            ...current,
+            adminTwoFactorVerified: true,
+            adminPasswordVerified: true,
+          }
+        : null,
     );
     setProfile((current) =>
       current
@@ -102,6 +125,35 @@ export function AuthProvider({ children }: AuthProviderProps) {
             sessionUser: {
               ...current.sessionUser,
               adminTwoFactorVerified: true,
+              adminPasswordVerified: true,
+            },
+          }
+        : null,
+    );
+  }, []);
+
+  const markAdminPasswordVerified = useCallback((mustChange = false) => {
+    setUser((current) =>
+      current
+        ? {
+            ...current,
+            adminPasswordVerified: true,
+            hasAdminPassword: true,
+            mustChangeAdminPassword: mustChange,
+          }
+        : null,
+    );
+    setProfile((current) =>
+      current
+        ? {
+            ...current,
+            hasAdminPassword: true,
+            mustChangeAdminPassword: mustChange,
+            sessionUser: {
+              ...current.sessionUser,
+              adminPasswordVerified: true,
+              hasAdminPassword: true,
+              mustChangeAdminPassword: mustChange,
             },
           }
         : null,
@@ -153,6 +205,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setSessionProfile,
       refreshSession,
       markAdminTwoFactorVerified,
+      markAdminPasswordVerified,
       signOut,
     }),
     [
@@ -163,6 +216,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setSessionProfile,
       refreshSession,
       markAdminTwoFactorVerified,
+      markAdminPasswordVerified,
       signOut,
     ],
   );

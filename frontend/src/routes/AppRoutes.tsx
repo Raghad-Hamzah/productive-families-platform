@@ -4,16 +4,24 @@ import { PublicLayout } from '../layouts/PublicLayout';
 import { StoreLayout } from '../layouts/StoreLayout';
 import { AdminCampaignFormPage } from '../pages/AdminCampaignFormPage';
 import { AdminDashboardPage } from '../pages/AdminDashboardPage';
+import { AdminSecurityPage } from '../pages/AdminSecurityPage';
 import { AdminTwoFactorPage } from '../pages/AdminTwoFactorPage';
 import { CampaignPage } from '../pages/CampaignPage';
+import { CartPage } from '../pages/CartPage';
+import { CheckoutPage } from '../pages/CheckoutPage';
 import { CoordinatorPage } from '../pages/CoordinatorPage';
 import { CreateStorePage } from '../pages/CreateStorePage';
 import { EmployeeStoresPage } from '../pages/EmployeeStoresPage';
 import { FavoritesPage } from '../pages/FavoritesPage';
+import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { LoginPage } from '../pages/LoginPage';
+import { MessagesPage } from '../pages/MessagesPage';
 import { MyStoresPage } from '../pages/MyStoresPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { NotificationsPage } from '../pages/NotificationsPage';
 import { OffersPage } from '../pages/OffersPage';
+import { OrderDetailsPage } from '../pages/OrderDetailsPage';
+import { OrdersPage } from '../pages/OrdersPage';
 import { HomePage } from '../pages/pages';
 import { ProductDetailsPage } from '../pages/ProductDetailsPage';
 import { ProductsSearchPage } from '../pages/ProductsSearchPage';
@@ -36,10 +44,12 @@ import { StoreEmployeesPage } from '../pages/StoreEmployeesPage';
 import { StoreFollowersBlocksPage } from '../pages/StoreFollowersBlocksPage';
 import { StoreOfferFormPage } from '../pages/StoreOfferFormPage';
 import { StoreOffersPage } from '../pages/StoreOffersPage';
+import { StoreOrdersPage } from '../pages/StoreOrdersPage';
 import { StoreProductFormPage } from '../pages/StoreProductFormPage';
 import { StoreProductsPage } from '../pages/StoreProductsPage';
 import { StoresListPage } from '../pages/StoresListPage';
 import { StoresMapPage } from '../pages/StoresMapPage';
+import { SupportPage } from '../pages/SupportPage';
 import {
   RequireAdminGate,
   RequireAuth,
@@ -51,6 +61,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/search" element={<SearchPage />} />
       <Route path="/products/:productId" element={<ProductDetailsPage />} />
 
@@ -64,10 +75,17 @@ export function AppRoutes() {
         <Route path="/offers" element={<OffersPage />} />
         <Route path="/campaign" element={<CampaignPage />} />
         <Route path="/coordinator" element={<CoordinatorPage />} />
+        <Route path="/cart" element={<CartPage />} />
+        <Route path="/support" element={<SupportPage />} />
       </Route>
 
       <Route element={<RequireAuth />}>
         <Route element={<PublicLayout />}>
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/:orderId" element={<OrderDetailsPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/messages" element={<MessagesPage mode="customer" />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/profile/settings" element={<ProfileSettingsPage />} />
           <Route path="/profile/settings/edit" element={<ProfileEditAccountPage />} />
@@ -87,6 +105,7 @@ export function AppRoutes() {
         </Route>
 
         <Route path="/admin/2fa" element={<AdminTwoFactorPage />} />
+        <Route path="/admin/security" element={<AdminSecurityPage />} />
 
         <Route element={<RequireStoreAccess />}>
           <Route path="/store" element={<StoreLayout />}>
@@ -134,6 +153,29 @@ export function AppRoutes() {
             <Route
               path=":storeId/products/:productId/edit"
               element={<StoreProductFormPage />}
+            />
+          </Route>
+        </Route>
+
+        <Route
+          element={
+            <RequireStoreAccess requiredEmployeePermission="manage_orders" />
+          }
+        >
+          <Route path="/store" element={<StoreLayout />}>
+            <Route path=":storeId/orders" element={<StoreOrdersPage />} />
+          </Route>
+        </Route>
+
+        <Route
+          element={
+            <RequireStoreAccess requiredEmployeePermission="reply_to_conversations" />
+          }
+        >
+          <Route path="/store" element={<StoreLayout />}>
+            <Route
+              path=":storeId/messages"
+              element={<MessagesPage mode="store" />}
             />
           </Route>
         </Route>

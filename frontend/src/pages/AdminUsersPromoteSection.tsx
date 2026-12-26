@@ -28,6 +28,8 @@ export function AdminUsersPromoteSection({
   const [selectedPermissions, setSelectedPermissions] = useState<
     AdminPermissionCode[]
   >(['manage_stores']);
+  const [initialAdminPassword, setInitialAdminPassword] = useState('');
+  const [confirmInitialPassword, setConfirmInitialPassword] = useState('');
   const [promoteError, setPromoteError] = useState<string | null>(null);
 
   const usersQuery = useQuery({
@@ -40,11 +42,16 @@ export function AdminUsersPromoteSection({
     mutationFn: async (vars: {
       email: string;
       permissions: AdminPermissionCode[];
+      initialAdminPassword?: string;
     }) => {
-      for (const code of vars.permissions) {
+      for (let i = 0; i < vars.permissions.length; i += 1) {
+        const code = vars.permissions[i];
         await grantSupervisorPermission({
           email: vars.email,
           permission_code: code,
+          ...(i === 0 && vars.initialAdminPassword
+            ? { initial_admin_password: vars.initialAdminPassword }
+            : {}),
         });
       }
     },
@@ -57,6 +64,8 @@ export function AdminUsersPromoteSection({
         `تمت ترقية ${promoteTarget?.full_name || vars.email} ومنح ${vars.permissions.length} صلاحية بنجاح.`,
       );
       setPromoteTarget(null);
+      setInitialAdminPassword('');
+      setConfirmInitialPassword('');
       setPromoteError(null);
     },
     onError: (err) => {
@@ -90,10 +99,25 @@ export function AdminUsersPromoteSection({
       return;
     }
 
+    const needsInitialPassword = !promoteTarget.has_admin_password;
+    if (needsInitialPassword && initialAdminPassword.trim().length > 0) {
+      if (initialAdminPassword.length < 8) {
+        setPromoteError('كلمة مرور لوحة الإدارة المبدئية يجب أن تكون 8 أحرف على الأقل.');
+        return;
+      }
+      if (initialAdminPassword !== confirmInitialPassword) {
+        setPromoteError('تأكيد كلمة المرور المبدئية غير متطابق.');
+        return;
+      }
+    }
+
     setPromoteError(null);
     grantMutation.mutate({
       email: promoteTarget.email,
       permissions: newPermissions,
+      ...(needsInitialPassword && initialAdminPassword
+        ? { initialAdminPassword }
+        : {}),
     });
   }
 
@@ -198,6 +222,8 @@ export function AdminUsersPromoteSection({
                           setSelectedPermissions(
                             existing.length > 0 ? existing : ['manage_stores'],
                           );
+                          setInitialAdminPassword('');
+                          setConfirmInitialPassword('');
                           setPromoteError(null);
                         }}
                       >
@@ -296,6 +322,39 @@ export function AdminUsersPromoteSection({
                   );
                 })}
               </div>
+
+              {!promoteTarget.has_admin_password ? (
+                <div className="form-stack" style={{ marginBottom: '0.85rem' }}>
+                  <div className="form-field">
+                    <label htmlFor="promote_init_pass">
+                      كلمة مرور لوحة الإدارة المبدئية
+                    </label>
+                    <input
+                      id="promote_init_pass"
+                      type="password"
+                      className="nataj-pill-input"
+                      placeholder="8 أحرف على الأقل (يغيّرها المشرف عند أول دخول)"
+                      value={initialAdminPassword}
+                      onChange={(e) => setInitialAdminPassword(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="promote_init_pass_confirm">
+                      تأكيد كلمة المرور المبدئية
+                    </label>
+                    <input
+                      id="promote_init_pass_confirm"
+                      type="password"
+                      className="nataj-pill-input"
+                      placeholder="أعد إدخال كلمة المرور المبدئية"
+                      value={confirmInitialPassword}
+                      onChange={(e) =>
+                        setConfirmInitialPassword(e.target.value)
+                      }
+                    />
+                  </div>
+                </div>
+              ) : null}
 
               {promoteError ? (
                 <p className="field-error" role="alert">

@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
 import {
   BriefcaseIcon,
+  ChatIcon,
+  ClipboardOrdersIcon,
   PencilIcon,
   SettingsIcon,
   ShieldCheckIcon,
@@ -30,9 +32,10 @@ function ProfileContent({ activeProfile }: { activeProfile: AuthMeProfile }) {
   const worksAtStore = sessionUser.employeeStores.length > 0;
   const hasAdminAccess =
     sessionUser.isSuperuser || sessionUser.adminPermissions.length > 0;
-  const adminTargetPath = sessionUser.adminTwoFactorVerified
-    ? '/admin'
-    : '/admin/2fa';
+  const adminTargetPath =
+    sessionUser.adminPasswordVerified || sessionUser.adminTwoFactorVerified
+      ? '/admin'
+      : '/admin/security';
 
   const accountBadgeLabel = ownsStore
     ? 'تاجر'
@@ -105,6 +108,16 @@ function ProfileContent({ activeProfile }: { activeProfile: AuthMeProfile }) {
                 <span>فتح متجر</span>
               </Link>
             )}
+
+            <Link to="/orders" className="nataj-sage-pill">
+              <ClipboardOrdersIcon size={19} />
+              <span>طلباتي</span>
+            </Link>
+
+            <Link to="/messages" className="nataj-sage-pill">
+              <ChatIcon size={19} />
+              <span>المحادثات</span>
+            </Link>
 
             <Link to="/store/my-work" className="nataj-sage-pill">
               <BriefcaseIcon size={19} />

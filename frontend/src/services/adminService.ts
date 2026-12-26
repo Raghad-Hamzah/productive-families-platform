@@ -417,6 +417,7 @@ export async function listSupervisorPermissions(): Promise<
 export async function grantSupervisorPermission(payload: {
   email: string;
   permission_code: AdminPermissionCode;
+  initial_admin_password?: string;
 }): Promise<SupervisorPermissionItem> {
   const response = await apiClient<unknown>(
     '/api/v1/admin/supervisor-permissions',
@@ -425,6 +426,9 @@ export async function grantSupervisorPermission(payload: {
       body: JSON.stringify({
         email: payload.email.trim().toLowerCase(),
         permission_code: payload.permission_code,
+        ...(payload.initial_admin_password
+          ? { initial_admin_password: payload.initial_admin_password }
+          : {}),
       }),
     },
   );
@@ -451,6 +455,7 @@ export type AdminUserListItem = {
   full_name: string;
   is_active: boolean;
   is_superuser: boolean;
+  has_admin_password?: boolean;
   admin_permissions?: AdminPermissionCode[];
   created_at?: string;
 };
@@ -487,9 +492,213 @@ export async function listAdminUsers(
             : '',
       is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
       is_superuser: Boolean(raw.is_superuser),
+      has_admin_password: Boolean(raw.has_admin_password),
       admin_permissions: perms,
       created_at:
         typeof raw.created_at === 'string' ? raw.created_at : undefined,
     };
   });
+}
+
+export async function setupAdminPassword(
+  password: string,
+): Promise<TwoFactorVerifyResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/password/setup', {
+    method: 'POST',
+    body: JSON.stringify({ password, new_password: password }),
+  });
+  return extractTwoFactorAuthSession(unwrapObject(response));
+}
+
+export async function verifyAdminPassword(
+  password: string,
+): Promise<TwoFactorVerifyResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/password/verify', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  });
+  return extractTwoFactorAuthSession(unwrapObject(response));
+}
+
+export async function changeAdminPassword(payload: {
+  current_admin_password: string;
+  new_admin_password: string;
+}): Promise<TwoFactorVerifyResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/password/change', {
+    method: 'POST',
+    body: JSON.stringify({
+      current_admin_password: payload.current_admin_password,
+      new_admin_password: payload.new_admin_password,
+      current_password: payload.current_admin_password,
+      new_password: payload.new_admin_password,
+    }),
+  });
+  return extractTwoFactorAuthSession(unwrapObject(response));
+}
+
+export async function requestAdminPasswordReset(): Promise<{
+  detail?: string;
+  requires_totp?: boolean;
+}> {
+  const response = await apiClient<unknown>(
+    '/api/v1/admin/password/reset/request',
+    { method: 'POST' },
+  );
+  const raw = unwrapObject(response);
+  return {
+    detail: typeof raw.detail === 'string' ? raw.detail : undefined,
+    requires_totp:
+      typeof raw.requires_totp === 'boolean' ? raw.requires_totp : undefined,
+  };
+}
+
+export async function confirmAdminPasswordReset(payload: {
+  otp_code: string;
+  totp_code?: string;
+  new_password: string;
+}): Promise<TwoFactorVerifyResponse> {
+  const response = await apiClient<unknown>('/api/v1/admin/password/reset', {
+    method: 'POST',
+    body: JSON.stringify({
+      otp_code: payload.otp_code.trim(),
+      ...(payload.totp_code?.trim()
+        ? { totp_code: payload.totp_code.trim() }
+        : {}),
+      new_password: payload.new_password,
+      new_admin_password: payload.new_password,
+    }),
+  });
+  return extractTwoFactorAuthSession(unwrapObject(response));
+}
+
+export type AdminGovernorateItem = {
+  id: number;
+  name: string;
+  is_active: boolean;
+};
+
+export type AdminDistrictItem = {
+  id: number;
+  governorate_id: number;
+  governorate_name?: string;
+  name: string;
+  is_active: boolean;
+};
+
+export async function listAdminGovernorates(): Promise<AdminGovernorateItem[]> {
+  const response = await apiClient<unknown>('/api/v1/admin/governorates');
+  return unwrapList<unknown>(response).map((entry) => {
+    const raw = unwrapObject(entry);
+    return {
+      id: Number(raw.id ?? 0),
+      name: String(raw.name ?? ''),
+      is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
+    };
+  });
+}
+
+export async function createAdminGovernorate(payload: {
+  name: string;
+  is_active: boolean;
+}): Promise<AdminGovernorateItem> {
+  const response = await apiClient<unknown>('/api/v1/admin/governorates', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: payload.name.trim(),
+      is_active: payload.is_active,
+    }),
+  });
+  const raw = unwrapObject(response);
+  return {
+    id: Number(raw.id ?? 0),
+    name: String(raw.name ?? payload.name),
+    is_active:
+      raw.is_active === undefined ? payload.is_active : Boolean(raw.is_active),
+  };
+}
+
+export async function updateAdminGovernorate(
+  id: number,
+  payload: { name?: string; is_active?: boolean },
+): Promise<AdminGovernorateItem> {
+  const response = await apiClient<unknown>(
+    `/api/v1/admin/governorates/${id}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
+  const raw = unwrapObject(response);
+  return {
+    id: Number(raw.id ?? id),
+    name: String(raw.name ?? payload.name ?? ''),
+    is_active:
+      raw.is_active === undefined
+        ? Boolean(payload.is_active)
+        : Boolean(raw.is_active),
+  };
+}
+
+export async function listAdminDistricts(
+  governorateId?: number,
+): Promise<AdminDistrictItem[]> {
+  const query =
+    governorateId && governorateId > 0 ? `?governorate_id=${governorateId}` : '';
+  const response = await apiClient<unknown>(`/api/v1/admin/districts${query}`);
+  return unwrapList<unknown>(response).map((entry) => {
+    const raw = unwrapObject(entry);
+    return {
+      id: Number(raw.id ?? 0),
+      governorate_id: Number(raw.governorate_id ?? raw.governorate ?? 0),
+      governorate_name:
+        typeof raw.governorate_name === 'string'
+          ? raw.governorate_name
+          : undefined,
+      name: String(raw.name ?? ''),
+      is_active: raw.is_active === undefined ? true : Boolean(raw.is_active),
+    };
+  });
+}
+
+export async function createAdminDistrict(payload: {
+  governorate_id: number;
+  name: string;
+  is_active: boolean;
+}): Promise<AdminDistrictItem> {
+  const response = await apiClient<unknown>('/api/v1/admin/districts', {
+    method: 'POST',
+    body: JSON.stringify({
+      governorate_id: payload.governorate_id,
+      name: payload.name.trim(),
+      is_active: payload.is_active,
+    }),
+  });
+  const raw = unwrapObject(response);
+  return {
+    id: Number(raw.id ?? 0),
+    governorate_id: Number(raw.governorate_id ?? payload.governorate_id),
+    name: String(raw.name ?? payload.name),
+    is_active:
+      raw.is_active === undefined ? payload.is_active : Boolean(raw.is_active),
+  };
+}
+
+export async function updateAdminDistrict(
+  id: number,
+  payload: { governorate_id?: number; name?: string; is_active?: boolean },
+): Promise<AdminDistrictItem> {
+  const response = await apiClient<unknown>(`/api/v1/admin/districts/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  const raw = unwrapObject(response);
+  return {
+    id: Number(raw.id ?? id),
+    governorate_id: Number(raw.governorate_id ?? payload.governorate_id ?? 0),
+    name: String(raw.name ?? payload.name ?? ''),
+    is_active:
+      raw.is_active === undefined
+        ? Boolean(payload.is_active)
+        : Boolean(raw.is_active),
+  };
 }

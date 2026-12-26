@@ -136,7 +136,7 @@ describe('Auth pages (Register, Login, Profile)', () => {
     expect('governorate_id' in body).toBe(false);
   });
 
-  it('يسجل الدخول ويوجه المشرف غير المتحقق بـ 2FA نحو /admin/2fa عند دخول الإدارة', async () => {
+  it('يسجل الدخول ويوجه المشرف غير المتحقق أمنيًا نحو /admin/security عند دخول الإدارة', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(jsonResponse({ access: 'login-token' }))
       .mockResolvedValueOnce(
@@ -172,7 +172,7 @@ describe('Auth pages (Register, Login, Profile)', () => {
       (await screen.findByRole('link', { name: 'لوحة الإدارة' })).getAttribute(
         'href',
       ),
-    ).toBe('/admin/2fa');
+    ).toBe('/admin/security');
   });
 
   it('يعرض خطأ مع زر إعادة المحاولة عند تعذر تحميل المحافظات في التسجيل', async () => {

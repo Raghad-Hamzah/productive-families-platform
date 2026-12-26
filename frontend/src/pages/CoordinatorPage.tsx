@@ -10,12 +10,13 @@ import {
 } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import { useCart } from '../app/useCart';
 import { useFavorites } from '../app/useFavorites';
 import {
   CameraIcon,
+  CartIcon,
   CloseIcon,
   HeartIcon,
-  LockIcon,
   PinIcon,
   ShareIcon,
   StoreIcon,
@@ -580,7 +581,11 @@ function SaudiFlagIcon() {
 
 export function CoordinatorPage() {
   const { user, profile, isAuthenticated } = useAuth();
+  const { addToCart } = useCart();
   const { isFavorited, toggleFavorite } = useFavorites();
+  const [addedToCartIds, setAddedToCartIds] = useState<Record<string, boolean>>(
+    {},
+  );
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -2615,12 +2620,35 @@ export function CoordinatorPage() {
                                             </Link>
                                             <button
                                               type="button"
-                                              disabled
-                                              aria-disabled="true"
-                                              title="سيتوفر لاحقًا"
                                               className="nataj-coord-card-btn"
+                                              disabled={
+                                                prod.availability_status ===
+                                                  'out_of_stock' ||
+                                                prod.availability_status ===
+                                                  'archived' ||
+                                                prod.quantity <= 0
+                                              }
+                                              onClick={() => {
+                                                void addToCart(prod, 1).then(
+                                                  () => {
+                                                    const key = `sim-${prod.id}`;
+                                                    setAddedToCartIds((prev) => ({
+                                                      ...prev,
+                                                      [key]: true,
+                                                    }));
+                                                    window.setTimeout(() => {
+                                                      setAddedToCartIds((prev) => ({
+                                                        ...prev,
+                                                        [key]: false,
+                                                      }));
+                                                    }, 1800);
+                                                  },
+                                                );
+                                              }}
                                             >
-                                              أضف للسلة
+                                              {addedToCartIds[`sim-${prod.id}`]
+                                                ? 'تمت الإضافة ✓'
+                                                : 'أضف للسلة'}
                                             </button>
                                           </div>
                                         </div>
@@ -3164,13 +3192,28 @@ export function CoordinatorPage() {
 
                               <button
                                 type="button"
-                                disabled
-                                aria-disabled="true"
-                                className="nataj-coord-order-disabled-btn"
-                                title="يتاح إتمام الطلب الموحد في المرحلة القادمة"
+                                className="nataj-coord-save-fav-btn"
+                                disabled={plan.items.length === 0}
+                                onClick={() => {
+                                  void Promise.all(
+                                    plan.items.map((entry) =>
+                                      addToCart(entry.product, 1),
+                                    ),
+                                  ).then(() => {
+                                    const key = `plan-${msg.id}`;
+                                    setAddedToCartIds((prev) => ({
+                                      ...prev,
+                                      [key]: true,
+                                    }));
+                                  });
+                                }}
                               >
-                                <LockIcon size={16} />
-                                <span>إضافة للطلب</span>
+                                <CartIcon size={16} />
+                                <span>
+                                  {addedToCartIds[`plan-${msg.id}`]
+                                    ? 'تمت إضافة الباقة للسلة ✓'
+                                    : 'إضافة للطلب'}
+                                </span>
                               </button>
                               <span className="nataj-chat-time nataj-plan-time">
                                 {msg.time}

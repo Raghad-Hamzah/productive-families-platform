@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import { useCart } from '../app/useCart';
 import { useFavorites } from '../app/useFavorites';
 import {
   CalendarIcon,
@@ -12,7 +13,6 @@ import {
   CloseIcon,
   FlagIcon,
   HeartIcon,
-  LockIcon,
   PackageIcon,
   PaymentsIcon,
   PencilIcon,
@@ -85,8 +85,12 @@ export function ProductDetailsPage() {
   const parsedProductId = Number(productId);
   const isValidId = Number.isInteger(parsedProductId) && parsedProductId > 0;
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
+  const { addToCart } = useCart();
   const { isFavorited: isFavCheck, toggleFavorite } = useFavorites();
+  const [addingToCart, setAddingToCart] = useState(false);
+  const [cartNotice, setCartNotice] = useState<string | null>(null);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -566,39 +570,64 @@ export function ProductDetailsPage() {
                 </p>
               </div>
 
-              <div className="nataj-v05-locked-group">
-                <div className="nataj-v05-btn-wrap">
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    title="سيتوفر لاحقًا"
-                    className="nataj-v05-btn is-primary is-lg"
-                  >
-                    <LockIcon size={18} />
-                    <span>اطلب الآن</span>
-                  </button>
-                  <span role="tooltip" className="nataj-v05-tooltip">
-                    سيتوفر لاحقًا
-                  </span>
-                </div>
+              {(() => {
+                const isUnavailable =
+                  product.availability_status !== 'active' ||
+                  !product.is_active ||
+                  product.quantity <= 0;
+                return (
+                  <>
+                    <div className="nataj-v05-locked-group">
+                      <div className="nataj-v05-btn-wrap">
+                        <button
+                          type="button"
+                          disabled={isUnavailable}
+                          className="nataj-v05-btn is-primary is-lg"
+                          onClick={() => {
+                            if (isUnavailable) return;
+                            navigate(`/checkout?mode=direct&productId=${product.id}&quantity=1`);
+                          }}
+                        >
+                          <span>{isUnavailable ? 'غير متوفر' : 'اطلب الآن'}</span>
+                        </button>
+                      </div>
 
-                <div className="nataj-v05-btn-wrap">
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    title="سيتوفر لاحقًا"
-                    className="nataj-v05-btn is-secondary is-lg"
-                  >
-                    <CartIcon size={19} />
-                    <span>إضافة للسلة</span>
-                  </button>
-                  <span role="tooltip" className="nataj-v05-tooltip">
-                    سيتوفر لاحقًا
-                  </span>
-                </div>
-              </div>
+                      <div className="nataj-v05-btn-wrap">
+                        <button
+                          type="button"
+                          disabled={isUnavailable || addingToCart}
+                          className="nataj-v05-btn is-secondary is-lg"
+                          onClick={async () => {
+                            if (isUnavailable || addingToCart) return;
+                            setAddingToCart(true);
+                            setCartNotice(null);
+                            try {
+                              await addToCart(product, 1);
+                              setCartNotice('تمت إضافة المنتج إلى السلة بنجاح.');
+                            } catch {
+                              setCartNotice('تعذر إضافة المنتج إلى السلة، حاول مرة أخرى.');
+                            } finally {
+                              setAddingToCart(false);
+                            }
+                          }}
+                        >
+                          <CartIcon size={19} />
+                          <span>{addingToCart ? 'جارٍ الإضافة...' : 'إضافة للسلة'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {cartNotice ? (
+                      <div className="nataj-cart-inline-notice" role="status">
+                        <span>{cartNotice}</span>
+                        <Link to="/cart" className="nataj-inline-link">
+                          عرض السلة
+                        </Link>
+                      </div>
+                    ) : null}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="nataj-pdp-gallery-col">

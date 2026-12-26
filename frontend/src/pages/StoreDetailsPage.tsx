@@ -34,6 +34,7 @@ import {
   listFollowingStores,
   unfollowStore,
 } from '../services/interactionsService';
+import { createOrOpenConversation } from '../services/messagingService';
 import { listPublicOffers } from '../services/promotionsService';
 import { getStoreById } from '../services/storesService';
 import { extractSubmissionError } from '../utils/formErrors';
@@ -155,6 +156,18 @@ export function StoreDetailsPage() {
     onError: (err) => {
       setErrorBanner(
         extractSubmissionError(err, 'تعذر تحديث متابعة المتجر حاليًا.').message,
+      );
+    },
+  });
+
+  const startChatMutation = useMutation({
+    mutationFn: () => createOrOpenConversation({ store_id: resolvedStoreId! }),
+    onSuccess: (conv) => {
+      navigate(`/messages?conversation=${conv.id}`);
+    },
+    onError: (err) => {
+      setErrorBanner(
+        extractSubmissionError(err, 'تعذر فتح المحادثة مع المتجر حاليًا.').message,
       );
     },
   });
@@ -450,29 +463,23 @@ export function StoreDetailsPage() {
               ) : null}
 
               {canManageOrders ? (
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  title="سيتوفر لاحقًا"
+                <Link
+                  to={`/store/${store.id}/orders`}
                   className="nataj-sage-pill"
                 >
                   <ClipboardOrdersIcon size={20} />
                   <span>الطلبات</span>
-                </button>
+                </Link>
               ) : null}
 
               {canReplyChats ? (
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  title="سيتوفر لاحقًا"
+                <Link
+                  to={`/store/${store.id}/messages`}
                   className="nataj-sage-pill"
                 >
                   <ChatIcon size={20} />
                   <span>المحادثات</span>
-                </button>
+                </Link>
               ) : null}
 
               <Link to={`/store/${store.id}`} className="nataj-sage-pill">
@@ -495,10 +502,17 @@ export function StoreDetailsPage() {
 
               <button
                 type="button"
-                disabled
-                aria-disabled="true"
-                title="سيتوفر لاحقًا"
+                disabled={startChatMutation.isPending}
                 className="nataj-sage-pill nataj-action-wide"
+                onClick={() => {
+                  if (!isAuthenticated) {
+                    navigate(
+                      `/login?next=${encodeURIComponent(`/stores/${rawParam}`)}`,
+                    );
+                    return;
+                  }
+                  startChatMutation.mutate();
+                }}
               >
                 <ChatIcon size={20} />
                 <span>محادثة</span>
