@@ -505,7 +505,7 @@ export async function setupAdminPassword(
 ): Promise<TwoFactorVerifyResponse> {
   const response = await apiClient<unknown>('/api/v1/admin/password/setup', {
     method: 'POST',
-    body: JSON.stringify({ password, new_password: password }),
+    body: JSON.stringify({ admin_password: password }),
   });
   return extractTwoFactorAuthSession(unwrapObject(response));
 }
@@ -515,7 +515,7 @@ export async function verifyAdminPassword(
 ): Promise<TwoFactorVerifyResponse> {
   const response = await apiClient<unknown>('/api/v1/admin/password/verify', {
     method: 'POST',
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ admin_password: password }),
   });
   return extractTwoFactorAuthSession(unwrapObject(response));
 }
@@ -545,16 +545,22 @@ export async function requestAdminPasswordReset(): Promise<{
     { method: 'POST' },
   );
   const raw = unwrapObject(response);
+  const hasTotp =
+    typeof raw.has_two_factor_enabled === 'boolean'
+      ? raw.has_two_factor_enabled
+      : typeof raw.requires_totp === 'boolean'
+        ? raw.requires_totp
+        : undefined;
   return {
     detail: typeof raw.detail === 'string' ? raw.detail : undefined,
-    requires_totp:
-      typeof raw.requires_totp === 'boolean' ? raw.requires_totp : undefined,
+    requires_totp: hasTotp,
   };
 }
 
 export async function confirmAdminPasswordReset(payload: {
   otp_code: string;
   totp_code?: string;
+  account_password?: string;
   new_password: string;
 }): Promise<TwoFactorVerifyResponse> {
   const response = await apiClient<unknown>('/api/v1/admin/password/reset', {
@@ -563,6 +569,9 @@ export async function confirmAdminPasswordReset(payload: {
       otp_code: payload.otp_code.trim(),
       ...(payload.totp_code?.trim()
         ? { totp_code: payload.totp_code.trim() }
+        : {}),
+      ...(payload.account_password
+        ? { account_password: payload.account_password }
         : {}),
       new_password: payload.new_password,
       new_admin_password: payload.new_password,

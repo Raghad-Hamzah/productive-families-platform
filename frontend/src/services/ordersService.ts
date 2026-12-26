@@ -179,16 +179,27 @@ function normalizeCartItem(input: unknown): CartItem {
       : null;
 
   const qty = Math.max(1, Number(raw.quantity) || 1);
-  const unitPrice = String(
-    raw.unit_price ?? prod?.price ?? raw.price ?? '0',
-  );
   const effectivePrice = String(
-    raw.effective_price ?? raw.discount_price ?? unitPrice,
+    raw.effective_price ??
+      raw.discount_price ??
+      raw.unit_price ??
+      prod?.price ??
+      raw.price ??
+      '0',
+  );
+  const originalPrice = String(
+    raw.original_price ??
+      prod?.price ??
+      raw.unit_price ??
+      raw.price ??
+      effectivePrice,
   );
   const lineTotal =
-    raw.line_total !== undefined && raw.line_total !== null
-      ? String(raw.line_total)
-      : String((Number(effectivePrice) || 0) * qty);
+    raw.subtotal !== undefined && raw.subtotal !== null
+      ? String(raw.subtotal)
+      : raw.line_total !== undefined && raw.line_total !== null
+        ? String(raw.line_total)
+        : String((Number(effectivePrice) || 0) * qty);
 
   return {
     id: Number(raw.id ?? raw.product_id ?? prod?.id ?? 0),
@@ -199,11 +210,15 @@ function normalizeCartItem(input: unknown): CartItem {
     product_image:
       typeof raw.product_image === 'string'
         ? raw.product_image
-        : typeof prod?.primary_thumbnail === 'string'
-          ? prod.primary_thumbnail
-          : typeof prod?.primary_image === 'string'
-            ? prod.primary_image
-            : null,
+        : typeof raw.primary_image === 'string'
+          ? raw.primary_image
+          : typeof raw.primary_thumbnail === 'string'
+            ? raw.primary_thumbnail
+            : typeof prod?.primary_thumbnail === 'string'
+              ? prod.primary_thumbnail
+              : typeof prod?.primary_image === 'string'
+                ? prod.primary_image
+                : null,
     store_id: Number(raw.store_id ?? prod?.store_id ?? 0),
     store_name: String(raw.store_name ?? prod?.store_name ?? 'متجر'),
     store_username:
@@ -213,10 +228,10 @@ function normalizeCartItem(input: unknown): CartItem {
           ? prod.store_username
           : null,
     currency: toCurrency(raw.currency ?? prod?.currency),
-    unit_price: unitPrice,
+    unit_price: originalPrice,
     effective_price: effectivePrice,
     has_active_offer: Boolean(
-      raw.has_active_offer ?? Number(effectivePrice) < Number(unitPrice),
+      raw.has_active_offer ?? Number(effectivePrice) < Number(originalPrice),
     ),
     quantity: qty,
     available_quantity: Math.max(
@@ -325,15 +340,23 @@ function normalizeOrder(input: unknown): OrderRecord {
     return {
       id: Number(it.id ?? idx + 1),
       product_id: Number(it.product_id ?? it.product ?? 0),
-      product_name: String(it.product_name ?? it.name ?? 'منتج'),
+      product_name: String(
+        it.product_name_snapshot ?? it.product_name ?? it.name ?? 'منتج',
+      ),
       product_image:
-        typeof it.product_image === 'string' ? it.product_image : null,
+        typeof it.product_image === 'string'
+          ? it.product_image
+          : typeof it.primary_image === 'string'
+            ? it.primary_image
+            : null,
       quantity: qty,
       unit_price: unit,
       line_total:
-        it.line_total !== undefined && it.line_total !== null
-          ? String(it.line_total)
-          : String((Number(unit) || 0) * qty),
+        it.subtotal !== undefined && it.subtotal !== null
+          ? String(it.subtotal)
+          : it.line_total !== undefined && it.line_total !== null
+            ? String(it.line_total)
+            : String((Number(unit) || 0) * qty),
     };
   });
 

@@ -39,6 +39,7 @@ export function AdminSecurityPage() {
   const [confirmPass, setConfirmPass] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  const [accountPassword, setAccountPassword] = useState('');
   const [requiresTotp, setRequiresTotp] = useState(
     Boolean(profile?.hasTwoFactorEnabled),
   );
@@ -105,7 +106,12 @@ export function AdminSecurityPage() {
     mutationFn: () =>
       confirmAdminPasswordReset({
         otp_code: otpCode,
-        totp_code: totpCode.trim() || undefined,
+        ...(requiresTotp && totpCode.trim()
+          ? { totp_code: totpCode.trim() }
+          : {}),
+        ...(!requiresTotp && accountPassword
+          ? { account_password: accountPassword }
+          : {}),
         new_password: password,
       }),
     onSuccess: async (res) => {
@@ -194,6 +200,10 @@ export function AdminSecurityPage() {
     }
     if (requiresTotp && totpCode.trim().length < 6) {
       setErrorMsg('يرجى إدخال رمز التحقق الثنائي 2FA من تطبيق المصادقة.');
+      return;
+    }
+    if (!requiresTotp && !accountPassword) {
+      setErrorMsg('يرجى إدخال كلمة مرور حسابك العادي كعامل تحقق ثانٍ.');
       return;
     }
     if (password.length < 8) {
@@ -400,21 +410,39 @@ export function AdminSecurityPage() {
                 />
               </div>
 
-              <div className="form-field">
-                <label htmlFor="admin_reset_totp">
-                  رمز التحقق الثنائي 2FA {requiresTotp ? '(مطلوب)' : '(إن كان مفعّلًا)'}
-                </label>
-                <input
-                  id="admin_reset_totp"
-                  type="text"
-                  dir="ltr"
-                  inputMode="numeric"
-                  maxLength={6}
-                  className="nataj-pill-input"
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value)}
-                />
-              </div>
+              {requiresTotp ? (
+                <div className="form-field">
+                  <label htmlFor="admin_reset_totp">
+                    رمز التحقق الثنائي 2FA (مطلوب)
+                  </label>
+                  <input
+                    id="admin_reset_totp"
+                    type="text"
+                    dir="ltr"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className="nataj-pill-input"
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    required
+                  />
+                </div>
+              ) : (
+                <div className="form-field">
+                  <label htmlFor="admin_reset_account_pass">
+                    كلمة مرور حسابك العادي (مطلوبة للتحقق)
+                  </label>
+                  <input
+                    id="admin_reset_account_pass"
+                    type="password"
+                    className="nataj-pill-input"
+                    placeholder="أدخل كلمة مرور تسجيل الدخول العادية"
+                    value={accountPassword}
+                    onChange={(e) => setAccountPassword(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
 
               <div className="form-field">
                 <label htmlFor="admin_reset_new_pass">

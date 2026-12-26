@@ -163,9 +163,10 @@ export function SupportPage() {
               >
                 <option value="orders">الطلبات والتوصيل</option>
                 <option value="payments">التحويل البنكي والمدفوعات</option>
-                <option value="stores">توثيق وإدارة المتاجر</option>
-                <option value="coordinator">المُنسّق الذكي</option>
-                <option value="technical">مشكلة تقنية أخرى</option>
+                <option value="store_verification">توثيق وإدارة المتاجر</option>
+                <option value="account">الحساب وتسجيل الدخول</option>
+                <option value="technical">مشكلة تقنية</option>
+                <option value="other">استفسار آخر</option>
               </select>
             </div>
 

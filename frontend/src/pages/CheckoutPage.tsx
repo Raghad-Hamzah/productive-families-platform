@@ -65,17 +65,41 @@ export function CheckoutPage() {
       ) ?? cart.groups[0] ?? null
     : null;
 
+  const uniqueStoreIds = isAllGroups
+    ? Array.from(
+        new Set(cart.groups.map((g) => g.store_id).filter((id) => id > 0)),
+      )
+    : [];
+  const isMultiStoreBatch = isAllGroups && uniqueStoreIds.length > 1;
+
   const activeStoreId = isDirect
     ? (directProductQuery.data?.store_id ?? 0)
-    : (targetGroup?.store_id ?? 0);
+    : isMultiStoreBatch
+      ? 0
+      : (targetGroup?.store_id ?? 0);
 
-  const supportedMethods: OrderPaymentMethod[] = isDirect
+  const rawSupportedMethods: OrderPaymentMethod[] = isDirect
     ? directProductQuery.data?.payment_options === 'both'
       ? ['cash_on_delivery', 'bank_transfer']
       : directProductQuery.data?.payment_options === 'bank_transfer'
         ? ['bank_transfer']
         : ['cash_on_delivery']
-    : (targetGroup?.payment_options_supported ?? ['cash_on_delivery']);
+    : isAllGroups && cart.groups.length > 0
+      ? (['cash_on_delivery', 'bank_transfer'] as OrderPaymentMethod[]).filter(
+          (method) =>
+            cart.groups.every((g) =>
+              g.payment_options_supported.includes(method),
+            ),
+        )
+      : (targetGroup?.payment_options_supported ?? ['cash_on_delivery']);
+
+  // عند إتمام عدة متاجر دفعة واحدة، نمنع التحويل البنكي الموحّد لاختلاف الحسابات البنكية بين المتاجر
+  const supportedMethods: OrderPaymentMethod[] = isMultiStoreBatch
+    ? rawSupportedMethods.filter((m) => m !== 'bank_transfer')
+    : rawSupportedMethods;
+
+  const multiStorePaymentConflict =
+    isMultiStoreBatch && supportedMethods.length === 0;
 
   const [governorateId, setGovernorateId] = useState<number>(
     profile?.governorateId ?? 0,
@@ -174,6 +198,12 @@ export function CheckoutPage() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
+    if (multiStorePaymentConflict) {
+      setSubmitError(
+        'لا يمكن إتمام هذه المتاجر دفعة واحدة لعدم وجود طريقة دفع مشتركة متاحة. يرجى العودة للسلة وإتمام كل متجر على حدة.',
+      );
+      return;
+    }
     if (!recipientName.trim()) {
       setSubmitError('يرجى إدخال اسم المستلم.');
       return;
@@ -324,6 +354,21 @@ export function CheckoutPage() {
             </div>
 
             <div className="form-stack">
+              {isMultiStoreBatch ? (
+                <div
+                  className={
+                    multiStorePaymentConflict
+                      ? 'form-banner-error'
+                      : 'form-banner-info'
+                  }
+                  role={multiStorePaymentConflict ? 'alert' : 'status'}
+                >
+                  {multiStorePaymentConflict
+                    ? 'تتضمن سلتك عدة متاجر لا تشترك في طريقة «الدفع عند الاستلام» ولا يمكن توحيد التحويل البنكي بين حسابات متاجر مختلفة. يرجى العودة للسلة وإتمام كل متجر على حدة.'
+                    : 'ملاحظة: لأن طلبك يضم عدة متاجر مختلفة، يُتاح الدفع عند الاستلام فقط للطلب الموحّد. لاستخدام التحويل البنكي، أتمم طلب كل متجر على حدة من السلة.'}
+                </div>
+              ) : null}
+
               {supportedMethods.map((method) => (
                 <label
                   key={method}
@@ -436,7 +481,7 @@ export function CheckoutPage() {
             <button
               type="submit"
               className="nataj-olive-pill"
-              disabled={checkoutMutation.isPending}
+              disabled={checkoutMutation.isPending || multiStorePaymentConflict}
               style={{ width: '100%', justifyContent: 'center', padding: '0.85rem' }}
             >
               {checkoutMutation.isPending

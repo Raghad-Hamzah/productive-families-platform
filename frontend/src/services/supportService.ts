@@ -43,7 +43,7 @@ function normalizeTicket(input: unknown): SupportTicketItem {
   return {
     id: Number(raw.id ?? 0),
     subject: String(raw.subject ?? ''),
-    category: String(raw.category ?? 'general'),
+    category: String(raw.category ?? 'other'),
     message: String(raw.message ?? ''),
     status,
     store_id: typeof raw.store_id === 'number' ? raw.store_id : null,

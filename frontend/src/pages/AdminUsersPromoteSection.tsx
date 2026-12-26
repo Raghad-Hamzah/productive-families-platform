@@ -100,9 +100,11 @@ export function AdminUsersPromoteSection({
     }
 
     const needsInitialPassword = !promoteTarget.has_admin_password;
-    if (needsInitialPassword && initialAdminPassword.trim().length > 0) {
-      if (initialAdminPassword.length < 8) {
-        setPromoteError('كلمة مرور لوحة الإدارة المبدئية يجب أن تكون 8 أحرف على الأقل.');
+    if (needsInitialPassword) {
+      if (initialAdminPassword.trim().length < 8) {
+        setPromoteError(
+          'يرجى إدخال كلمة مرور لوحة الإدارة المبدئية (8 أحرف على الأقل) للمشرف الجديد.',
+        );
         return;
       }
       if (initialAdminPassword !== confirmInitialPassword) {
@@ -327,7 +329,7 @@ export function AdminUsersPromoteSection({
                 <div className="form-stack" style={{ marginBottom: '0.85rem' }}>
                   <div className="form-field">
                     <label htmlFor="promote_init_pass">
-                      كلمة مرور لوحة الإدارة المبدئية
+                      كلمة مرور لوحة الإدارة المبدئية (مطلوبة)
                     </label>
                     <input
                       id="promote_init_pass"
@@ -336,11 +338,12 @@ export function AdminUsersPromoteSection({
                       placeholder="8 أحرف على الأقل (يغيّرها المشرف عند أول دخول)"
                       value={initialAdminPassword}
                       onChange={(e) => setInitialAdminPassword(e.target.value)}
+                      required
                     />
                   </div>
                   <div className="form-field">
                     <label htmlFor="promote_init_pass_confirm">
-                      تأكيد كلمة المرور المبدئية
+                      تأكيد كلمة المرور المبدئية (مطلوب)
                     </label>
                     <input
                       id="promote_init_pass_confirm"
@@ -351,6 +354,7 @@ export function AdminUsersPromoteSection({
                       onChange={(e) =>
                         setConfirmInitialPassword(e.target.value)
                       }
+                      required
                     />
                   </div>
                 </div>
