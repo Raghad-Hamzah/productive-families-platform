@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { ApiClientError } from '../api/apiClient';
 import {
   addCartItem,
   addGuestCartEntry,
@@ -17,12 +18,17 @@ import {
 import type { Product } from '../types/catalog';
 import { useAuth } from './useAuth';
 
+function isNotFoundApiError(error: unknown): boolean {
+  return error instanceof ApiClientError && error.status === 404;
+}
+
 export function useCart() {
   const { isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const [guestCart, setGuestCart] = useState<CartResponse>(() =>
     buildGuestCartResponse(),
   );
+  const [apiNotFound, setApiNotFound] = useState(false);
 
   useEffect(() => {
     const handleChange = () => {
@@ -45,6 +51,11 @@ export function useCart() {
     retry: false,
   });
 
+  const useLocalFallback =
+    !isAuthenticated ||
+    apiNotFound ||
+    (serverCartQuery.isError && isNotFoundApiError(serverCartQuery.error));
+
   const addMutation = useMutation({
     mutationFn: async ({
       product,
@@ -53,14 +64,23 @@ export function useCart() {
       product: Product;
       quantity?: number;
     }) => {
-      if (!isAuthenticated) {
+      if (useLocalFallback) {
         addGuestCartEntry(product, quantity);
         return buildGuestCartResponse();
       }
-      return addCartItem(product.id, quantity);
+      try {
+        return await addCartItem(product.id, quantity);
+      } catch (error) {
+        if (isNotFoundApiError(error)) {
+          setApiNotFound(true);
+          addGuestCartEntry(product, quantity);
+          return buildGuestCartResponse();
+        }
+        throw error;
+      }
     },
     onSuccess: (nextCart) => {
-      if (isAuthenticated) {
+      if (isAuthenticated && !useLocalFallback) {
         queryClient.setQueryData(['cart'], nextCart);
         void queryClient.invalidateQueries({ queryKey: ['cart'] });
       }
@@ -77,14 +97,22 @@ export function useCart() {
       productId: number;
       quantity: number;
     }) => {
-      if (!isAuthenticated) {
+      if (useLocalFallback) {
         updateGuestCartEntry(productId, quantity);
         return buildGuestCartResponse();
       }
-      return updateCartItem(itemId, quantity);
+      try {
+        return await updateCartItem(itemId, quantity);
+      } catch (error) {
+        if (isNotFoundApiError(error)) {
+          updateGuestCartEntry(productId, quantity);
+          return buildGuestCartResponse();
+        }
+        throw error;
+      }
     },
     onSuccess: (nextCart) => {
-      if (isAuthenticated) {
+      if (isAuthenticated && !useLocalFallback) {
         queryClient.setQueryData(['cart'], nextCart);
         void queryClient.invalidateQueries({ queryKey: ['cart'] });
       }
@@ -99,14 +127,22 @@ export function useCart() {
       itemId: number;
       productId: number;
     }) => {
-      if (!isAuthenticated) {
+      if (useLocalFallback) {
         removeGuestCartEntry(productId);
         return;
       }
-      await removeCartItem(itemId);
+      try {
+        await removeCartItem(itemId);
+      } catch (error) {
+        if (isNotFoundApiError(error)) {
+          removeGuestCartEntry(productId);
+          return;
+        }
+        throw error;
+      }
     },
     onSuccess: () => {
-      if (isAuthenticated) {
+      if (isAuthenticated && !useLocalFallback) {
         void queryClient.invalidateQueries({ queryKey: ['cart'] });
       }
     },
@@ -114,14 +150,22 @@ export function useCart() {
 
   const clearMutation = useMutation({
     mutationFn: async () => {
-      if (!isAuthenticated) {
+      if (useLocalFallback) {
         clearGuestCartEntries();
         return;
       }
-      await clearCart();
+      try {
+        await clearCart();
+      } catch (error) {
+        if (isNotFoundApiError(error)) {
+          clearGuestCartEntries();
+          return;
+        }
+        throw error;
+      }
     },
     onSuccess: () => {
-      if (isAuthenticated) {
+      if (isAuthenticated && !useLocalFallback) {
         queryClient.setQueryData(['cart'], {
           items: [],
           total_items_count: 0,
@@ -132,15 +176,16 @@ export function useCart() {
     },
   });
 
-  const cart: CartResponse = isAuthenticated
-    ? (serverCartQuery.data ?? { items: [], total_items_count: 0, groups: [] })
-    : guestCart;
+  const cart: CartResponse =
+    isAuthenticated && !useLocalFallback
+      ? (serverCartQuery.data ?? { items: [], total_items_count: 0, groups: [] })
+      : guestCart;
 
   return {
     cart,
     totalItemsCount: cart.total_items_count,
-    isLoading: isAuthenticated && serverCartQuery.isPending,
-    isError: isAuthenticated && serverCartQuery.isError,
+    isLoading: isAuthenticated && !useLocalFallback && serverCartQuery.isPending,
+    isError: isAuthenticated && !useLocalFallback && serverCartQuery.isError,
     refetch: serverCartQuery.refetch,
     addToCart: (product: Product, quantity = 1) =>
       addMutation.mutateAsync({ product, quantity }),

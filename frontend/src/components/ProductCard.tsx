@@ -87,10 +87,14 @@ export function ProductCard({
   function handleAddToCartClick(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
     if (isUnavailable) return;
-    void addToCart(product, 1).then(() => {
-      setAddedFeedback(true);
-      window.setTimeout(() => setAddedFeedback(false), 1600);
-    });
+    void addToCart(product, 1)
+      .then(() => {
+        setAddedFeedback(true);
+        window.setTimeout(() => setAddedFeedback(false), 1800);
+      })
+      .catch(() => {
+        // خطأ الشبكة يُعالج داخل useCart
+      });
   }
 
   const imageUrl =

@@ -16,10 +16,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFilterPopover } from '../components/LocationFilterPopover';
 import { listMapStores, type StoreDetails } from '../services/storesService';
-import {
-  attachResilientTileLayer,
-  type MapLayerMode,
-} from '../utils/leafletTiles';
+import { attachResilientTileLayer } from '../utils/leafletTiles';
 import './storesMap.css';
 
 const DEFAULT_CENTER: [number, number] = [14.5, 44.2];
@@ -83,7 +80,6 @@ export function StoresMapPage() {
   } | null>(null);
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
-  const [layerMode, setLayerMode] = useState<MapLayerMode>('streets');
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const [selectedStoreId, setSelectedStoreId] = useState<number | null>(() =>
     Number.isInteger(initialStoreIdParam) && initialStoreIdParam > 0
@@ -208,15 +204,15 @@ export function StoresMapPage() {
     };
   }, []);
 
-  // ربط طبقة البلاطات مع تبديل تلقائي بين CARTO / Esri / OSM أو وضع القمر الصناعي
+  // ربط طبقة القمر الصناعي فقط
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
-    return attachResilientTileLayer(map, layerMode, {
+    return attachResilientTileLayer(map, 'satellite', {
       onTileLoaded: () => setTilesUnavailable(false),
       onAllFailed: () => setTilesUnavailable(true),
     });
-  }, [layerMode]);
+  }, []);
 
   // تحديث الدبابيس عند تغيّر المتاجر أو التحديد أو موقع المستخدم
   useEffect(() => {
@@ -359,21 +355,6 @@ export function StoresMapPage() {
             <PinIcon size={16} />
             <span>
               {geoLoading ? 'جارٍ تحديد موقعك...' : 'الأقرب لموقعي 📍'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="nataj-sage-pill"
-            onClick={() => {
-              setTilesUnavailable(false);
-              setLayerMode((prev) =>
-                prev === 'streets' ? 'satellite' : 'streets',
-              );
-            }}
-          >
-            <span>
-              {layerMode === 'streets' ? '🛰️ قمر صناعي' : '🗺️ خريطة شوارع'}
             </span>
           </button>
 

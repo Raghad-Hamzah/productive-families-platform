@@ -63,7 +63,7 @@ export function MapLocationPicker({
       zoomControl: true,
     });
 
-    const detachTiles = attachResilientTileLayer(map, 'streets', {
+    const detachTiles = attachResilientTileLayer(map, 'satellite', {
       onTileLoaded: () => setTilesUnavailable(false),
       onAllFailed: () => setTilesUnavailable(true),
     });
