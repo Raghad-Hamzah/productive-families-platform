@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Prefetch
 from django.shortcuts import get_object_or_404
@@ -29,7 +30,85 @@ from .serializers import (
     ConversationMessageSerializer,
     ConversationReadResponseSerializer,
     ConversationSerializer,
+    StoreConversationCreateSerializer,
 )
+
+User = get_user_model()
+
+
+def _get_or_create_store_side_conversation(
+    *,
+    request,
+    store,
+    customer_id,
+    order_id=None,
+):
+    if not can_reply_store_conversations(request.user, store):
+        raise PermissionDenied(
+            "فقط مالك المتجر أو الموظف المصرح بـ reply_to_conversations يمكنه بدء محادثة مع العميل."
+        )
+
+    target_customer = User.objects.filter(
+        pk=customer_id,
+        is_active=True,
+    ).first()
+    if target_customer is None:
+        raise serializers.ValidationError(
+            {"customer_id": "العميل المحدد غير موجود أو غير فعّال."}
+        )
+
+    if target_customer.id == store.owner_id:
+        raise PermissionDenied(
+            "لا يمكن فتح محادثة مع مالك المتجر بصفته عميلاً."
+        )
+
+    order_obj = None
+    if order_id is not None:
+        order_obj = Order.objects.filter(
+            pk=order_id,
+            customer=target_customer,
+            store=store,
+        ).first()
+        if order_obj is None:
+            raise serializers.ValidationError(
+                {
+                    "order_id": (
+                        "الطلب المحدد غير موجود أو لا يرتبط بهذا العميل والمتجر."
+                    )
+                }
+            )
+    else:
+        has_relationship = (
+            Order.objects.filter(
+                store=store,
+                customer=target_customer,
+            ).exists()
+            or Conversation.objects.filter(
+                store=store,
+                customer=target_customer,
+            ).exists()
+        )
+        if not has_relationship:
+            raise PermissionDenied(
+                "لا يمكن للتاجر بدء محادثة إلا مع عميل لديه طلب أو تعامل سابق مع المتجر."
+            )
+
+    existing = (
+        _base_conversations_queryset()
+        .filter(customer=target_customer, store=store, order=order_obj)
+        .order_by("-updated_at", "-id")
+        .first()
+    )
+    if existing is not None:
+        return existing, False
+
+    conversation = Conversation.objects.create(
+        customer=target_customer,
+        store=store,
+        order=order_obj,
+    )
+    reloaded = _base_conversations_queryset().get(pk=conversation.pk)
+    return reloaded, True
 
 
 def _base_conversations_queryset():
@@ -77,13 +156,39 @@ class CustomerConversationListCreateView(generics.ListCreateAPIView):
 
     @extend_schema(
         tags=["Messaging"],
-        summary="بدء أو استرجاع محادثة بين العميل والمتجر",
+        summary="بدء أو استرجاع محادثة (للعميل أو من طرف التاجر/الموظف عبر customer_id)",
         request=ConversationCreateSerializer,
         responses={200: ConversationSerializer, 201: ConversationSerializer},
     )
     def post(self, request, *args, **kwargs):
         serializer = ConversationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
+        customer_id = serializer.validated_data.get("customer_id")
+        order_id = serializer.validated_data.get("order_id")
+
+        if customer_id is not None:
+            store = get_object_or_404(
+                Store,
+                pk=serializer.validated_data["store_id"],
+            )
+            conversation, created = _get_or_create_store_side_conversation(
+                request=request,
+                store=store,
+                customer_id=customer_id,
+                order_id=order_id,
+            )
+            return Response(
+                ConversationSerializer(
+                    conversation,
+                    context={"request": request, "view_mode": "store"},
+                ).data,
+                status=(
+                    status.HTTP_201_CREATED
+                    if created
+                    else status.HTTP_200_OK
+                ),
+            )
 
         store = get_object_or_404(
             Store,
@@ -105,7 +210,6 @@ class CustomerConversationListCreateView(generics.ListCreateAPIView):
             )
 
         order_obj = None
-        order_id = serializer.validated_data.get("order_id")
         if order_id is not None:
             order_obj = Order.objects.filter(
                 pk=order_id,
@@ -151,9 +255,13 @@ class CustomerConversationListCreateView(generics.ListCreateAPIView):
         )
 
 
-class StoreConversationListView(generics.ListAPIView):
+class StoreConversationListView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
-    serializer_class = ConversationSerializer
+
+    def get_serializer_class(self):
+        if self.request.method == "POST":
+            return StoreConversationCreateSerializer
+        return ConversationSerializer
 
     def get_serializer_context(self):
         ctx = super().get_serializer_context()
@@ -177,6 +285,32 @@ class StoreConversationListView(generics.ListAPIView):
     )
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        tags=["Store Messaging"],
+        summary="بدء أو استرجاع محادثة من المتجر مع عميل (من صفحة الطلبات)",
+        request=StoreConversationCreateSerializer,
+        responses={200: ConversationSerializer, 201: ConversationSerializer},
+    )
+    def post(self, request, *args, **kwargs):
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        serializer = StoreConversationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        conversation, created = _get_or_create_store_side_conversation(
+            request=request,
+            store=store,
+            customer_id=serializer.validated_data["customer_id"],
+            order_id=serializer.validated_data.get("order_id"),
+        )
+        return Response(
+            ConversationSerializer(
+                conversation,
+                context={"request": request, "view_mode": "store"},
+            ).data,
+            status=(
+                status.HTTP_201_CREATED if created else status.HTTP_200_OK
+            ),
+        )
 
 
 class ConversationMessageListCreateView(generics.ListCreateAPIView):

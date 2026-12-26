@@ -102,6 +102,7 @@ class UserSessionSerializer(serializers.ModelSerializer):
     has_admin_password = serializers.SerializerMethodField()
     admin_password_verified = serializers.SerializerMethodField()
     must_change_admin_password = serializers.SerializerMethodField()
+    has_usable_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -127,6 +128,7 @@ class UserSessionSerializer(serializers.ModelSerializer):
             "has_admin_password",
             "admin_password_verified",
             "must_change_admin_password",
+            "has_usable_password",
             "last_login",
             "created_at",
             "updated_at",
@@ -246,6 +248,10 @@ class UserSessionSerializer(serializers.ModelSerializer):
             .first()
         )
         return bool(sec.must_change_password) if sec is not None else False
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_usable_password(self, obj):
+        return bool(obj.has_usable_password())
 
 
 class AuthTokenResponseSerializer(serializers.Serializer):
@@ -476,6 +482,9 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
 class ChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(
         write_only=True,
+        required=False,
+        allow_blank=True,
+        default="",
         style={"input_type": "password"},
     )
     new_password = serializers.CharField(
@@ -485,15 +494,21 @@ class ChangePasswordSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         user = self.context["request"].user
-        if not user.check_password(attrs["current_password"]):
-            raise serializers.ValidationError(
-                {"current_password": ["كلمة المرور الحالية غير صحيحة."]}
-            )
+        if user.has_usable_password():
+            current_password = attrs.get("current_password") or ""
+            if not current_password or not user.check_password(current_password):
+                raise serializers.ValidationError(
+                    {"current_password": ["كلمة المرور الحالية غير صحيحة."]}
+                )
 
-        if attrs["current_password"] == attrs["new_password"]:
-            raise serializers.ValidationError(
-                {"new_password": ["كلمة المرور الجديدة يجب أن تختلف عن الحالية."]}
-            )
+            if current_password == attrs["new_password"]:
+                raise serializers.ValidationError(
+                    {
+                        "new_password": [
+                            "كلمة المرور الجديدة يجب أن تختلف عن الحالية."
+                        ]
+                    }
+                )
 
         try:
             validate_password(attrs["new_password"], user=user)

@@ -422,14 +422,23 @@ class StorePaymentAccountListCreateView(generics.ListCreateAPIView):
         return store
 
     def get_queryset(self):
-        store = self._get_owner_store()
-        return StorePaymentAccount.objects.filter(store=store).order_by(
-            "-created_at"
-        )
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        if store.owner_id == self.request.user.id:
+            return StorePaymentAccount.objects.filter(store=store).order_by(
+                "-created_at"
+            )
+        if store.status != Store.Status.APPROVED or not store.is_active:
+            raise PermissionDenied(
+                "لا يمكن عرض حسابات التحويل لمتجر غير معتمد أو غير نشط."
+            )
+        return StorePaymentAccount.objects.filter(
+            store=store,
+            is_active=True,
+        ).order_by("-created_at")
 
     @extend_schema(
         tags=["Store Payment Accounts"],
-        summary="عرض حسابات التحويل البنكي والمحافظ الخاصة بالمتجر (للمالك فقط)",
+        summary="عرض حسابات التحويل البنكي الخاصة بالمتجر (الفعالة للمسجلين، والكل للمالك)",
         responses={200: StorePaymentAccountSerializer(many=True)},
     )
     def get(self, request, *args, **kwargs):

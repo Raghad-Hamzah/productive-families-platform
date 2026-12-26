@@ -107,6 +107,20 @@ class ConversationCreateSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
     )
+    customer_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+    )
+
+
+class StoreConversationCreateSerializer(serializers.Serializer):
+    customer_id = serializers.IntegerField(min_value=1)
+    order_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+    )
 
 
 class ConversationMessageSerializer(serializers.ModelSerializer):

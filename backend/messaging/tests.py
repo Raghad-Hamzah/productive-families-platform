@@ -336,3 +336,66 @@ class MessagingAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(blocked_send.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_merchant_and_chat_staff_can_start_conversation_with_order_customer(
+        self,
+    ):
+        conv_url = reverse("conversation-list-create")
+        store_conv_url = reverse(
+            "store-conversation-list",
+            kwargs={"store_id": self.store.id},
+        )
+        order = Order.objects.create(
+            order_number="ORD-MSG-2026",
+            customer=self.customer,
+            store=self.store,
+            currency="SAR",
+            total_amount="50.00",
+            delivery_address={
+                "recipient_name": "العميل",
+                "phone": "777000000",
+                "governorate_id": self.gov.id,
+                "district_id": self.district.id,
+                "address_line": "إب",
+            },
+        )
+
+        # موظف بدون reply_to_conversations يُرفض حتى مع customer_id
+        self._auth(self.other_staff)
+        self.assertEqual(
+            self.client.post(
+                conv_url,
+                {
+                    "store_id": self.store.id,
+                    "order_id": order.id,
+                    "customer_id": self.customer.id,
+                },
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # التاجر يبدأ محادثة مرتبطة بالطلب عبر POST /api/v1/conversations
+        self._auth(self.owner)
+        owner_start = self.client.post(
+            conv_url,
+            {
+                "store_id": self.store.id,
+                "order_id": order.id,
+                "customer_id": self.customer.id,
+            },
+            format="json",
+        )
+        self.assertEqual(owner_start.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(owner_start.data["customer_id"], self.customer.id)
+        self.assertEqual(owner_start.data["order_id"], order.id)
+
+        # وموظف المحادثات يسترجع/يفتح عبر POST /api/v1/stores/<id>/conversations
+        self._auth(self.chat_staff)
+        staff_start = self.client.post(
+            store_conv_url,
+            {"customer_id": self.customer.id, "order_id": order.id},
+            format="json",
+        )
+        self.assertEqual(staff_start.status_code, status.HTTP_200_OK)
+        self.assertEqual(staff_start.data["id"], owner_start.data["id"])

@@ -310,6 +310,24 @@ class AccountPasswordFlowsAPITests(APITestCase):
         created_user = User.objects.get(email="new-google-user@example.com")
         self.assertTrue(created_user.is_verified)
         self.assertFalse(created_user.has_usable_password())
+        self.assertFalse(res_created.data["user"]["has_usable_password"])
+
+        # مستخدم Google الذي لا يملك كلمة مرور يمكنه تعيين كلمة مرور جديدة عبر change-password دون current_password
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {res_created.data['access']}"
+        )
+        set_pw = self.client.post(
+            reverse("auth-change-password"),
+            {"new_password": "GoogleUserNewPass!123"},
+            format="json",
+        )
+        self.assertEqual(set_pw.status_code, status.HTTP_200_OK)
+        created_user.refresh_from_db()
+        self.assertTrue(created_user.has_usable_password())
+        self.assertTrue(created_user.check_password("GoogleUserNewPass!123"))
+
+        me_after = self.client.get(reverse("auth-me"))
+        self.assertTrue(me_after.data["has_usable_password"])
 
         # 4) رفض aud غير مطابق
         wrong_aud = MagicMock()

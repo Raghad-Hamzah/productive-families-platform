@@ -306,9 +306,23 @@ class StoreV04UpgradesAPITests(APITestCase):
             kwargs={"store_id": self.store.id},
         )
 
-        self.client.force_authenticate(user=self.other_user)
+        # الزائر غير المسجل مرفوض (401)، وغير المالك ممنوع من الإضافة/التعديل/الحذف (403)
+        self.client.force_authenticate(user=None)
         self.assertEqual(
             self.client.get(accounts_url).status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.client.force_authenticate(user=self.other_user)
+        self.assertEqual(
+            self.client.post(
+                accounts_url,
+                {
+                    "provider_name": "محاولة",
+                    "account_name": "اختبار",
+                    "account_number": "999",
+                },
+                format="json",
+            ).status_code,
             status.HTTP_403_FORBIDDEN,
         )
 
@@ -325,6 +339,31 @@ class StoreV04UpgradesAPITests(APITestCase):
         self.assertEqual(add_resp.status_code, status.HTTP_201_CREATED)
         acc_id = add_resp.data["id"]
 
+        inactive_resp = self.client.post(
+            accounts_url,
+            {
+                "provider_name": "حساب موقوف",
+                "account_name": "أبرار مطيع",
+                "account_number": "999000111",
+                "is_active": False,
+            },
+            format="json",
+        )
+        self.assertEqual(inactive_resp.status_code, status.HTTP_201_CREATED)
+        inactive_id = inactive_resp.data["id"]
+
+        # العميل المسجل يقرأ الحسابات الفعالة فقط لمتجر معتمد ونشط لأغراض الدفع
+        self.client.force_authenticate(user=self.other_user)
+        cust_get = self.client.get(accounts_url)
+        self.assertEqual(cust_get.status_code, status.HTTP_200_OK)
+        self.assertEqual(cust_get.data["count"], 1)
+        self.assertEqual(cust_get.data["results"][0]["id"], acc_id)
+
+        # والمالك يرى كل الحسابات (الفعالة وغير الفعالة)
+        self.client.force_authenticate(user=self.owner)
+        self.assertEqual(self.client.get(accounts_url).data["count"], 2)
+
+        # تفاصيل المتجر العامة لا تسرب أرقام الحسابات أبداً
         self.client.force_authenticate(user=None)
         public_detail = self.client.get(
             reverse("store-detail", kwargs={"store_id": self.store.id})
@@ -339,6 +378,15 @@ class StoreV04UpgradesAPITests(APITestCase):
         self.assertNotIn("3001234567", str(public_detail.data))
 
         self.client.force_authenticate(user=self.owner)
+        self.client.delete(
+            reverse(
+                "store-payment-account-detail",
+                kwargs={
+                    "store_id": self.store.id,
+                    "account_id": inactive_id,
+                },
+            )
+        )
         del_resp = self.client.delete(
             reverse(
                 "store-payment-account-detail",
