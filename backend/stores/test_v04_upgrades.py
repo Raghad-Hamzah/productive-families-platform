@@ -677,3 +677,141 @@ class StoreV04UpgradesAPITests(APITestCase):
         self.assertEqual(map_row["likes_count"], 3)
         self.assertEqual(map_row["governorate_id"], self.district.governorate_id)
         self.assertEqual(map_row["district_id"], self.district.id)
+
+    def test_employee_candidates_invite_by_identifier_and_store_activity_logs(
+        self,
+    ):
+        from .models import StoreActivityLog
+
+        candidate = User.objects.create_user(
+            email="candidate@example.com",
+            username="ali_helper",
+            full_name="علي المساعد",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        dup_a = User.objects.create_user(
+            email="same1@example.com",
+            username="dup_user_one",
+            full_name="سارة محمد",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        dup_b = User.objects.create_user(
+            email="same2@example.com",
+            username="dup_user_two",
+            full_name="سارة محمد",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+
+        candidates_url = reverse(
+            "store-employee-candidates", kwargs={"store_id": self.store.id}
+        )
+        logs_url = reverse(
+            "store-activity-logs", kwargs={"store_id": self.store.id}
+        )
+        employees_url = reverse(
+            "store-employees", kwargs={"store_id": self.store.id}
+        )
+
+        # Non-owner forbidden
+        self.client.force_authenticate(user=self.emp_allowed)
+        self.assertEqual(
+            self.client.get(candidates_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(logs_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Owner searches candidates excluding owner & active employees
+        self.client.force_authenticate(user=self.owner)
+        cand_res = self.client.get(f"{candidates_url}?q=@ali_helper")
+        self.assertEqual(cand_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(cand_res.data["count"], 1)
+        self.assertEqual(cand_res.data["results"][0]["id"], candidate.id)
+        self.assertEqual(
+            cand_res.data["results"][0]["username"],
+            "ali_helper",
+        )
+
+        # Duplicate full_name raises unambiguous validation error
+        ambig_res = self.client.post(
+            employees_url,
+            {"identifier": "سارة محمد", "permissions": ["manage_products"]},
+            format="json",
+        )
+        self.assertEqual(ambig_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("identifier", ambig_res.data["details"])
+
+        # Invite via @username in identifier succeeds & includes user_username
+        inv_res = self.client.post(
+            employees_url,
+            {"identifier": "@ali_helper", "permissions": ["manage_products"]},
+            format="json",
+        )
+        self.assertEqual(inv_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(inv_res.data["user_id"], candidate.id)
+        self.assertEqual(inv_res.data["user_username"], "ali_helper")
+
+        # Invite via direct `username` field (without email/identifier) succeeds
+        inv_username_res = self.client.post(
+            employees_url,
+            {"username": "@dup_user_one", "permissions": ["view_analytics"]},
+            format="json",
+        )
+        self.assertEqual(inv_username_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(inv_username_res.data["user_id"], dup_a.id)
+
+        # Invite via direct `user_id` field succeeds
+        direct_id_user = User.objects.create_user(
+            email="direct-id@example.com",
+            username="direct_id_user",
+            full_name="مستخدم بالمعرف",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        inv_id_res = self.client.post(
+            employees_url,
+            {"user_id": direct_id_user.id, "permissions": []},
+            format="json",
+        )
+        self.assertEqual(inv_id_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(inv_id_res.data["user_id"], direct_id_user.id)
+
+        # Update store & block user generate Arabic StoreActivityLog entries
+        self.client.patch(
+            reverse("store-detail", kwargs={"store_id": self.store.id}),
+            {"description": "وصف متجر محدث"},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.emp_allowed)
+        self.client.post(
+            reverse("store-blocks", kwargs={"store_id": self.store.id}),
+            {"user_id": dup_b.id},
+            format="json",
+        )
+
+        self.client.force_authenticate(user=self.owner)
+        logs_res = self.client.get(logs_url)
+        self.assertEqual(logs_res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(logs_res.data["count"], 5)
+
+        emp_logs_res = self.client.get(f"{logs_url}?user_id={self.emp_allowed.id}")
+        self.assertEqual(emp_logs_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(emp_logs_res.data["count"], 1)
+        log_row = emp_logs_res.data["results"][0]
+        self.assertEqual(log_row["action"], "block_user")
+        self.assertEqual(log_row["action_label"], "حظر مستخدم عن المتجر")
+        self.assertEqual(log_row["target_label"], "مستخدم محظور")
+        self.assertEqual(log_row["actor_email"], self.emp_allowed.email)
+        self.assertIn("حظر مستخدم عن المتجر", log_row["details_text"])
+        self.assertIn(dup_b.email, log_row["details_text"])
+        self.assertTrue(
+            StoreActivityLog.objects.filter(
+                store=self.store,
+                action="invite_employee",
+            ).exists()
+        )

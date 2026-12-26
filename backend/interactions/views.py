@@ -208,11 +208,16 @@ class ProductLikeToggleView(APIView):
             product=product,
         )
         likes_count = ProductLike.objects.filter(product=product).count()
+        store_likes_count = ProductLike.objects.filter(
+            product__store_id=product.store_id
+        ).count()
         return Response(
             {
                 "product_id": product.id,
                 "is_liked": True,
                 "likes_count": likes_count,
+                "store_id": product.store_id,
+                "store_likes_count": store_likes_count,
             },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
@@ -229,11 +234,16 @@ class ProductLikeToggleView(APIView):
             product=product,
         ).delete()
         likes_count = ProductLike.objects.filter(product=product).count()
+        store_likes_count = ProductLike.objects.filter(
+            product__store_id=product.store_id
+        ).count()
         return Response(
             {
                 "product_id": product.id,
                 "is_liked": False,
                 "likes_count": likes_count,
+                "store_id": product.store_id,
+                "store_likes_count": store_likes_count,
             },
             status=status.HTTP_200_OK,
         )

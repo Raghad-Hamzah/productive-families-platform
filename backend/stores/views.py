@@ -1,5 +1,6 @@
 import mimetypes
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
@@ -24,6 +25,7 @@ from interactions.models import (
 )
 from security.permissions import has_admin_permission_with_2fa
 
+from .activity import record_store_activity
 from .analytics import (
     can_view_store_analytics,
     compute_store_analytics_metrics,
@@ -31,6 +33,7 @@ from .analytics import (
 )
 from .models import (
     Store,
+    StoreActivityLog,
     StoreBlockedUser,
     StoreEmployee,
     StorePaymentAccount,
@@ -39,10 +42,12 @@ from .models import (
 from .serializers import (
     AdminStoreSerializer,
     EmployeeInvitationRespondSerializer,
+    StoreActivityLogSerializer,
     StoreAnalyticsMetricsSerializer,
     StoreBlockedUserCreateSerializer,
     StoreBlockedUserSerializer,
     StoreCreateSerializer,
+    StoreEmployeeCandidateSerializer,
     StoreEmployeeInviteSerializer,
     StoreEmployeeSerializer,
     StoreEmployeeUpdateSerializer,
@@ -57,6 +62,8 @@ from .serializers import (
     VerificationDocumentReviewSerializer,
     VerificationDocumentSerializer,
 )
+
+User = get_user_model()
 
 STORE_MODERATION_EMPLOYEE_PERMISSIONS = {
     "reply_to_conversations",
@@ -381,6 +388,15 @@ class StoreDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         updated_store = serializer.save()
+        updated_store = _prefetched_stores_queryset().get(pk=updated_store.pk)
+        record_store_activity(
+            store=updated_store,
+            actor=request.user,
+            action="update_store",
+            target_type="Store",
+            target_id=updated_store.id,
+            details={"fields": sorted(serializer.validated_data.keys())},
+        )
         return Response(
             StoreSerializer(updated_store, context={"request": request}).data,
             status=status.HTTP_200_OK,
@@ -431,6 +447,14 @@ class StorePaymentAccountListCreateView(generics.ListCreateAPIView):
         )
         serializer.is_valid(raise_exception=True)
         account = serializer.save()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="create_payment_account",
+            target_type="StorePaymentAccount",
+            target_id=account.id,
+            details={"provider_name": account.provider_name},
+        )
         return Response(
             StorePaymentAccountSerializer(account).data,
             status=status.HTTP_201_CREATED,
@@ -468,6 +492,14 @@ class StorePaymentAccountDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         updated_account = serializer.save()
+        record_store_activity(
+            store=updated_account.store,
+            actor=request.user,
+            action="update_payment_account",
+            target_type="StorePaymentAccount",
+            target_id=updated_account.id,
+            details={"provider_name": updated_account.provider_name},
+        )
         return Response(
             StorePaymentAccountSerializer(updated_account).data,
             status=status.HTTP_200_OK,
@@ -480,7 +512,18 @@ class StorePaymentAccountDetailView(APIView):
     )
     def delete(self, request, store_id, account_id):
         account = self._get_owner_account(request, store_id, account_id)
+        deleted_id = account.id
+        provider_name = account.provider_name
+        store = account.store
         account.delete()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="delete_payment_account",
+            target_type="StorePaymentAccount",
+            target_id=deleted_id,
+            details={"provider_name": provider_name},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -540,6 +583,14 @@ class StoreVerificationDocumentListCreateView(generics.ListCreateAPIView):
         )
         serializer.is_valid(raise_exception=True)
         document = serializer.save()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="upload_verification_document",
+            target_type="VerificationDocument",
+            target_id=document.id,
+            details={"document_type": document.document_type},
+        )
         return Response(
             VerificationDocumentSerializer(
                 document,
@@ -570,12 +621,22 @@ class StoreVerificationDocumentDetailView(APIView):
         if document.status == VerificationDocument.Status.APPROVED:
             raise ConflictError("لا يمكن حذف وثيقة تحقق معتمدة.")
 
+        deleted_id = document.id
+        doc_type = document.document_type
         file_name = document.file.name if document.file else ""
         file_storage = document.file.storage if document.file else None
         document.delete()
         if file_name and file_storage and file_storage.exists(file_name):
             file_storage.delete(file_name)
 
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="delete_verification_document",
+            target_type="VerificationDocument",
+            target_id=deleted_id,
+            details={"document_type": doc_type},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -660,10 +721,111 @@ class StoreEmployeeListCreateView(generics.ListCreateAPIView):
         )
         serializer.is_valid(raise_exception=True)
         employee = serializer.save()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="invite_employee",
+            target_type="StoreEmployee",
+            target_id=employee.id,
+            details={
+                "employee_email": employee.user.email,
+                "employee_name": employee.user.full_name,
+                "permissions": employee.permissions,
+            },
+        )
         return Response(
             StoreEmployeeSerializer(employee).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+@extend_schema(
+    tags=["Store Employees"],
+    summary="البحث عن مرشحين لدعوتهم كموظفين بالمتجر بالبريد أو اليوزر أو الاسم (للمالك فقط)",
+    parameters=[
+        OpenApiParameter(
+            name="q",
+            type=str,
+            required=False,
+            description="بحث بالبريد الإلكتروني أو اسم المستخدم أو الاسم الكامل",
+        ),
+    ],
+    responses={200: StoreEmployeeCandidateSerializer(many=True)},
+)
+class StoreEmployeeCandidateListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = StoreEmployeeCandidateSerializer
+
+    def get_queryset(self):
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        if store.owner_id != self.request.user.id:
+            raise PermissionDenied(
+                "فقط مالك المتجر يمكنه البحث عن مرشحي التوظيف لمتجره."
+            )
+
+        active_emp_user_ids = StoreEmployee.objects.filter(
+            store=store,
+            employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+        ).values_list("user_id", flat=True)
+
+        queryset = (
+            User.objects.filter(is_active=True)
+            .exclude(pk=store.owner_id)
+            .exclude(pk__in=active_emp_user_ids)
+        )
+
+        q = (self.request.query_params.get("q") or "").strip()
+        if q:
+            cleaned_q = q.lstrip("@").strip()
+            name_or_email_q = Q(email__icontains=q) | Q(full_name__icontains=q)
+            if cleaned_q:
+                name_or_email_q |= Q(username__icontains=cleaned_q) | Q(
+                    stores__username__icontains=cleaned_q
+                )
+            queryset = queryset.filter(name_or_email_q).distinct()
+
+        return queryset.order_by("full_name", "id")
+
+
+@extend_schema(
+    tags=["Store Activity Logs"],
+    summary="عرض سجل نشاطات المالك والموظفين داخل المتجر مترجماً بالعربية (للمالك فقط)",
+    parameters=[
+        OpenApiParameter(
+            name="actor_id",
+            type=int,
+            required=False,
+            description="تصفية السجلات حسب معرف المنفذ (موظف أو مالك)",
+        ),
+        OpenApiParameter(
+            name="user_id",
+            type=int,
+            required=False,
+            description="مرادف لـ actor_id لتصفية السجلات حسب معرف المنفذ",
+        ),
+    ],
+    responses={200: StoreActivityLogSerializer(many=True)},
+)
+class StoreActivityLogListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = StoreActivityLogSerializer
+
+    def get_queryset(self):
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        if store.owner_id != self.request.user.id:
+            raise PermissionDenied(
+                "فقط مالك المتجر يمكنه استعراض سجل نشاطات المتجر."
+            )
+
+        queryset = StoreActivityLog.objects.filter(store=store).select_related(
+            "actor"
+        )
+        actor_id = _parse_positive_int_query_param(self.request, "actor_id")
+        if actor_id is None:
+            actor_id = _parse_positive_int_query_param(self.request, "user_id")
+        if actor_id is not None:
+            queryset = queryset.filter(actor_id=actor_id)
+        return queryset.order_by("-created_at", "-id")
 
 
 class StoreEmployeeLeaveView(APIView):
@@ -723,6 +885,18 @@ class StoreEmployeeDetailUpdateView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         updated_employee = serializer.save()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="update_employee",
+            target_type="StoreEmployee",
+            target_id=updated_employee.id,
+            details={
+                "employee_email": updated_employee.user.email,
+                "employment_status": updated_employee.employment_status,
+                "permissions": updated_employee.permissions,
+            },
+        )
         return Response(
             StoreEmployeeSerializer(updated_employee).data,
             status=status.HTTP_200_OK,
@@ -836,6 +1010,14 @@ class StoreBlockListCreateView(generics.ListCreateAPIView):
         )
         serializer.is_valid(raise_exception=True)
         block = serializer.save()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="block_user",
+            target_type="StoreBlockedUser",
+            target_id=block.user_id,
+            details={"blocked_user_email": block.user.email},
+        )
         return Response(
             StoreBlockedUserSerializer(block).data,
             status=status.HTTP_201_CREATED,
@@ -855,11 +1037,20 @@ class StoreBlockDeleteView(APIView):
         _require_store_moderation_access(request.user, store)
 
         block = get_object_or_404(
-            StoreBlockedUser,
+            StoreBlockedUser.objects.select_related("user"),
             store=store,
             user_id=user_id,
         )
+        blocked_email = block.user.email
         block.delete()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="unblock_user",
+            target_type="StoreBlockedUser",
+            target_id=user_id,
+            details={"unblocked_user_email": blocked_email},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -898,11 +1089,20 @@ class StoreFollowerRemoveView(APIView):
         _require_store_moderation_access(request.user, store)
 
         follow = get_object_or_404(
-            StoreFollow,
+            StoreFollow.objects.select_related("user"),
             store=store,
             user_id=user_id,
         )
+        follower_email = follow.user.email
         follow.delete()
+        record_store_activity(
+            store=store,
+            actor=request.user,
+            action="remove_follower",
+            target_type="StoreFollow",
+            target_id=user_id,
+            details={"follower_email": follower_email},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

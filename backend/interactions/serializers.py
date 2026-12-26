@@ -60,6 +60,8 @@ class ProductLikeResponseSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     is_liked = serializers.BooleanField()
     likes_count = serializers.IntegerField()
+    store_id = serializers.IntegerField()
+    store_likes_count = serializers.IntegerField()
 
 
 class StoreFollowResponseSerializer(serializers.Serializer):

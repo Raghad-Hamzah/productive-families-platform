@@ -413,14 +413,37 @@ class AccountsAPITests(APITestCase):
             reverse("auth-me"),
             {
                 "full_name": "  New   Name  ",
+                "username": "@Abrar_Motea",
                 "district_id": self.district_sanaa.id,
             },
             format="json",
         )
         self.assertEqual(patch_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(patch_resp.data["full_name"], "New Name")
+        self.assertEqual(patch_resp.data["username"], "abrar_motea")
         self.assertEqual(patch_resp.data["district_id"], self.district_sanaa.id)
         self.assertEqual(patch_resp.data["governorate_id"], self.sanaa.id)
+
+        other_user = User.objects.create_user(
+            email="other-handle@example.com",
+            full_name="Other User",
+            district=self.district_ibb,
+            password="StrongPassword123!",
+        )
+        other_tokens = issue_tokens_for_user(other_user)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {other_tokens['access']}"
+        )
+        dup_username = self.client.patch(
+            reverse("auth-me"),
+            {"username": "abrar_motea"},
+            format="json",
+        )
+        self.assertEqual(dup_username.status_code, status.HTTP_409_CONFLICT)
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"
+        )
 
         forbidden_resp = self.client.patch(
             reverse("auth-me"),

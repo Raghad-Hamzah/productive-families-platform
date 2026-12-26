@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from audit.services import record_audit_log
 from locations.models import District
 from security.permissions import has_admin_permission_with_2fa
+from stores.activity import record_store_activity
 from stores.models import Store
 from stores.views import _parse_positive_int_query_param
 
@@ -354,6 +355,14 @@ class ProductListCreateView(generics.ListCreateAPIView):
         )
         serializer.is_valid(raise_exception=True)
         product = serializer.save()
+        record_store_activity(
+            store=product.store,
+            actor=request.user,
+            action="create_product",
+            target_type="Product",
+            target_id=product.id,
+            details={"product_name": product.name},
+        )
         return Response(
             ProductSerializer(product, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -443,6 +452,17 @@ class ProductDetailUpdateDeleteView(APIView):
             serializer.is_valid(raise_exception=True)
             updated_product = serializer.save()
             _sync_product_vectors_after_update(updated_product, was_hidden)
+            record_store_activity(
+                store=updated_product.store,
+                actor=request.user,
+                action="update_product",
+                target_type="Product",
+                target_id=updated_product.id,
+                details={
+                    "product_name": updated_product.name,
+                    "fields": sorted(serializer.validated_data.keys()),
+                },
+            )
             return Response(
                 ProductSerializer(
                     updated_product,
@@ -517,7 +537,19 @@ class ProductDetailUpdateDeleteView(APIView):
                     "updated_at",
                 ]
             )
-            if not is_merchant and is_admin:
+            if is_merchant:
+                record_store_activity(
+                    store=product.store,
+                    actor=request.user,
+                    action="archive_product",
+                    target_type="Product",
+                    target_id=product.id,
+                    details={
+                        "product_name": product.name,
+                        "previous_status": previous_status,
+                    },
+                )
+            elif is_admin:
                 record_audit_log(
                     actor=request.user,
                     action="archive_product",
@@ -607,6 +639,18 @@ class ProductImageListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         product_image = serializer.save()
 
+        record_store_activity(
+            store=product.store,
+            actor=request.user,
+            action="upload_product_image",
+            target_type="ProductImage",
+            target_id=product_image.id,
+            details={
+                "product_id": product.id,
+                "product_name": product.name,
+            },
+        )
+
         ai_indexed, ai_index_warning = try_index_product_image(product_image)
         payload = ProductImageSerializer(
             product_image,
@@ -657,6 +701,17 @@ class ProductImageDetailUpdateDeleteView(APIView):
         serializer.is_valid(raise_exception=True)
         image_replaced = "image" in serializer.validated_data
         updated_image = serializer.save()
+        record_store_activity(
+            store=updated_image.product.store,
+            actor=request.user,
+            action="update_product_image",
+            target_type="ProductImage",
+            target_id=updated_image.id,
+            details={
+                "product_id": updated_image.product_id,
+                "image_replaced": image_replaced,
+            },
+        )
 
         payload = ProductImageSerializer(
             updated_image,
@@ -678,7 +733,7 @@ class ProductImageDetailUpdateDeleteView(APIView):
         responses={204: None},
     )
     def delete(self, request, product_id, image_id):
-        _, product_image = self._get_product_and_image(
+        product, product_image = self._get_product_and_image(
             request,
             product_id,
             image_id,
@@ -686,6 +741,17 @@ class ProductImageDetailUpdateDeleteView(APIView):
         deleted_image_id = product_image.id
         product_image.delete()
         try_delete_product_image_vector(deleted_image_id)
+        record_store_activity(
+            store=product.store,
+            actor=request.user,
+            action="delete_product_image",
+            target_type="ProductImage",
+            target_id=deleted_image_id,
+            details={
+                "product_id": product.id,
+                "product_name": product.name,
+            },
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -62,6 +62,13 @@ class CoordinatorTranscribeResponseSerializer(serializers.Serializer):
 
 class CoordinatorSpeakRequestSerializer(serializers.Serializer):
     text = serializers.CharField(max_length=4000)
+    voice = serializers.CharField(
+        max_length=120,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default=None,
+    )
 
     def validate_text(self, value):
         cleaned = (value or "").strip()
@@ -70,6 +77,12 @@ class CoordinatorSpeakRequestSerializer(serializers.Serializer):
                 "النص مطلوب لتحويله إلى صوت ولا يمكن أن يكون فارغاً."
             )
         return cleaned
+
+    def validate_voice(self, value):
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
 
 
 class CoordinatorPlanRequestSerializer(serializers.Serializer):
@@ -390,6 +403,11 @@ class CoordinatorChatContextSerializer(serializers.Serializer):
         allow_null=True,
         default=None,
     )
+    visually_matched_product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        default=list,
+    )
 
     def validate(self, attrs):
         occasion = (attrs.get("occasion") or "").strip() or None
@@ -478,11 +496,40 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         allow_null=True,
         default=None,
     )
+    visually_matched_product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        default=list,
+    )
+    voice_mode = serializers.JSONField(
+        required=False,
+        allow_null=True,
+        default=None,
+    )
     image = serializers.ImageField(
         required=False,
         allow_null=True,
         validators=[validate_image_file],
     )
+
+    def validate_voice_mode(self, value):
+        if value is None or isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if not cleaned:
+                return None
+            lowered = cleaned.lower()
+            if lowered == "true":
+                return True
+            if lowered == "false":
+                return False
+            if len(cleaned) > 32:
+                raise serializers.ValidationError(
+                    "قيمة voice_mode طويلة جداً."
+                )
+            return cleaned
+        raise serializers.ValidationError("قيمة voice_mode غير صالحة.")
 
     def to_internal_value(self, data):
         if isinstance(data, QueryDict):
@@ -518,6 +565,7 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
             "governorate_id",
             "district_id",
             "guest_count",
+            "voice_mode",
             "image",
         ):
             if normalized.get(nullable_scalar) in ("", "null"):
@@ -574,6 +622,7 @@ class CoordinatorChatRequestSerializer(serializers.Serializer):
         context_data.setdefault("single_store_preferred", False)
         context_data.setdefault("price_mode", "balanced")
         context_data.setdefault("guest_count", None)
+        context_data.setdefault("visually_matched_product_ids", [])
 
         clear_location = bool(
             attrs.get("clear_location") or context_data.get("clear_location")
@@ -654,6 +703,15 @@ class CoordinatorChatResponseSerializer(serializers.Serializer):
         allow_null=True,
         required=False,
         default=None,
+    )
+    similar_products = serializers.ListField(
+        child=serializers.JSONField(),
+        required=False,
+        default=list,
+    )
+    image_match_mode = serializers.CharField(
+        required=False,
+        default="none",
     )
     plan = CoordinatorPlanResponseSerializer(allow_null=True)
     source = serializers.ChoiceField(choices=["gemini", "fallback"])

@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.urls import reverse
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -17,8 +18,10 @@ from config.uploads import (
 )
 from interactions.models import ProductLike, ProductReport, StoreFollow
 
+from .activity import format_store_activity_details
 from .models import (
     Store,
+    StoreActivityLog,
     StoreBlockedUser,
     StoreEmployee,
     StorePaymentAccount,
@@ -728,10 +731,65 @@ class VerificationDocumentCreateSerializer(serializers.Serializer):
         )
 
 
+class StoreEmployeeCandidateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "full_name", "username", "email"]
+
+
+class StoreActivityLogSerializer(serializers.ModelSerializer):
+    store_id = serializers.IntegerField(read_only=True)
+    actor_id = serializers.IntegerField(read_only=True, allow_null=True)
+    actor_name = serializers.SerializerMethodField()
+    actor_email = serializers.SerializerMethodField()
+    actor_username = serializers.SerializerMethodField()
+    details_text = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StoreActivityLog
+        fields = [
+            "id",
+            "store_id",
+            "actor_id",
+            "actor_name",
+            "actor_email",
+            "actor_username",
+            "action",
+            "action_label",
+            "target_type",
+            "target_label",
+            "target_id",
+            "details",
+            "details_text",
+            "created_at",
+        ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_actor_name(self, obj):
+        return obj.actor.full_name if obj.actor else None
+
+    @extend_schema_field(serializers.EmailField(allow_null=True))
+    def get_actor_email(self, obj):
+        return obj.actor.email if obj.actor else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_actor_username(self, obj):
+        return obj.actor.username if obj.actor else None
+
+    @extend_schema_field(serializers.CharField())
+    def get_details_text(self, obj):
+        return format_store_activity_details(obj)
+
+
 class StoreEmployeeSerializer(serializers.ModelSerializer):
     user_id = serializers.IntegerField(read_only=True)
     user_email = serializers.EmailField(source="user.email", read_only=True)
     user_name = serializers.CharField(source="user.full_name", read_only=True)
+    user_username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+        allow_null=True,
+    )
     store_id = serializers.IntegerField(read_only=True)
     store_name = serializers.CharField(source="store.name", read_only=True)
     owner_name = serializers.CharField(
@@ -747,6 +805,7 @@ class StoreEmployeeSerializer(serializers.ModelSerializer):
             "user_id",
             "user_email",
             "user_name",
+            "user_username",
             "store_id",
             "store_name",
             "owner_name",
@@ -759,7 +818,29 @@ class StoreEmployeeSerializer(serializers.ModelSerializer):
 
 
 class StoreEmployeeInviteSerializer(serializers.Serializer):
-    email = serializers.EmailField()
+    user_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    identifier = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    username = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    email = serializers.EmailField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
     permissions = serializers.ListField(
         child=serializers.CharField(),
         allow_empty=True,
@@ -767,26 +848,99 @@ class StoreEmployeeInviteSerializer(serializers.Serializer):
         default=list,
     )
 
+    def validate_identifier(self, value):
+        return (value or "").strip()
+
+    def validate_username(self, value):
+        return (value or "").strip()
+
     def validate_email(self, value):
-        return value.strip().lower()
+        return (value or "").strip().lower()
 
     def validate_permissions(self, value):
         return _validate_employee_permissions(value)
 
     def validate(self, attrs):
         store = self.context["store"]
-        target_user = User.objects.filter(
-            email=attrs["email"],
-            is_active=True,
-        ).first()
-        if target_user is None:
-            raise serializers.ValidationError(
-                {"email": "لا يوجد مستخدم مسجل وفعّال بهذا البريد الإلكتروني."}
-            )
+        active_users = User.objects.filter(is_active=True)
+
+        requested_user_id = attrs.get("user_id")
+        if requested_user_id is not None:
+            error_key = "user_id"
+            target_user = active_users.filter(pk=requested_user_id).first()
+            if target_user is None:
+                raise serializers.ValidationError(
+                    {
+                        "user_id": (
+                            "لا يوجد مستخدم مسجل وفعّال بهذا المعرف."
+                        )
+                    }
+                )
+        else:
+            if attrs.get("identifier"):
+                error_key = "identifier"
+            elif attrs.get("username"):
+                error_key = "username"
+            else:
+                error_key = "email"
+
+            raw_lookup = (
+                attrs.get("identifier")
+                or attrs.get("email")
+                or attrs.get("username")
+                or ""
+            ).strip()
+            if not raw_lookup:
+                raise serializers.ValidationError(
+                    {
+                        "identifier": (
+                            "يرجى إدخال البريد الإلكتروني أو اسم المستخدم أو الاسم الكامل للموظف."
+                        )
+                    }
+                )
+
+            target_user = active_users.filter(email=raw_lookup.lower()).first()
+
+            if target_user is None:
+                handle = raw_lookup.lstrip("@").strip().lower()
+                if handle:
+                    target_user = active_users.filter(username=handle).first()
+                    if target_user is None:
+                        store_owner_matches = list(
+                            active_users.filter(stores__username=handle)
+                            .distinct()[:2]
+                        )
+                        if len(store_owner_matches) == 1:
+                            target_user = store_owner_matches[0]
+
+            if target_user is None:
+                normalized_name = " ".join(raw_lookup.split())
+                exact_name_matches = list(
+                    active_users.filter(full_name__iexact=normalized_name)[:2]
+                )
+                if len(exact_name_matches) > 1:
+                    raise serializers.ValidationError(
+                        {
+                            error_key: (
+                                "يوجد أكثر من مستخدم بهذا الاسم الكامل؛ يرجى التحديد بالبريد الإلكتروني أو اسم المستخدم (@username)."
+                            )
+                        }
+                    )
+                if len(exact_name_matches) == 1:
+                    target_user = exact_name_matches[0]
+
+            if target_user is None:
+                raise serializers.ValidationError(
+                    {
+                        error_key: (
+                            "لا يوجد مستخدم مسجل وفعّال مطابق للبريد أو اسم المستخدم أو الاسم المدخل."
+                        )
+                    }
+                )
 
         if target_user.id == store.owner_id:
             raise serializers.ValidationError(
-                {"email": "مالك المتجر لا يحتاج إلى دعوته كموظف في متجره."}
+                {error_key: "مالك المتجر لا يحتاج إلى دعوته كموظف في متجره."}
             )
 
         if StoreEmployee.objects.filter(
@@ -794,13 +948,15 @@ class StoreEmployeeInviteSerializer(serializers.Serializer):
             store=store,
         ).exists():
             raise ConflictError(
-                {"email": ["هذا المستخدم مرتبط بهذا المتجر أو مدعو مسبقاً."]}
+                {error_key: ["هذا المستخدم مرتبط بهذا المتجر أو مدعو مسبقاً."]}
             )
 
         attrs["target_user"] = target_user
+        attrs["error_key"] = error_key
         return attrs
 
     def create(self, validated_data):
+        error_key = validated_data.get("error_key", "email")
         try:
             employee = StoreEmployee.objects.create(
                 user=validated_data["target_user"],
@@ -811,7 +967,7 @@ class StoreEmployeeInviteSerializer(serializers.Serializer):
             )
         except IntegrityError as exc:
             raise ConflictError(
-                {"email": ["هذا المستخدم مرتبط بهذا المتجر أو مدعو مسبقاً."]}
+                {error_key: ["هذا المستخدم مرتبط بهذا المتجر أو مدعو مسبقاً."]}
             ) from exc
 
         return StoreEmployee.objects.select_related(

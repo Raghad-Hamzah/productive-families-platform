@@ -1,10 +1,38 @@
+import re
+
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 
 from locations.models import District
+
+USER_USERNAME_PATTERN = re.compile(r"^[a-z0-9_.]{3,50}$")
+
+
+def normalize_and_validate_user_username(raw_username):
+    if raw_username is None:
+        return None
+    cleaned = str(raw_username).strip().lower()
+    if cleaned.startswith("@"):
+        cleaned = cleaned[1:].strip()
+    if not cleaned:
+        return None
+    if not USER_USERNAME_PATTERN.match(cleaned):
+        raise ValidationError(
+            "اسم المستخدم يجب أن يكون بين 3 و50 حرفاً إنجليزياً صغيراً أو أرقاماً أو _ أو . فقط."
+        )
+    if cleaned.startswith(".") or cleaned.endswith(".") or ".." in cleaned:
+        raise ValidationError(
+            "اسم المستخدم لا يمكن أن يبدأ أو ينتهي بنقطة أو يحتوي على نقطتين متتاليتين."
+        )
+    if not re.search(r"[a-z]", cleaned):
+        raise ValidationError(
+            "اسم المستخدم لا يمكن أن يكون أرقاماً فقط؛ يجب أن يحتوي على حرف إنجليزي واحد على الأقل."
+        )
+    return cleaned
 
 
 class UserManager(BaseUserManager):
@@ -54,6 +82,12 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(unique=True)
+    username = models.CharField(
+        max_length=50,
+        null=True,
+        blank=True,
+        unique=True,
+    )
     full_name = models.CharField(max_length=255)
     district = models.ForeignKey(
         District,
@@ -84,10 +118,19 @@ class User(AbstractBaseUser, PermissionsMixin):
         super().clean()
         self.email = self.email.strip().lower()
         self.full_name = " ".join(self.full_name.split())
+        if self.username is not None:
+            try:
+                self.username = normalize_and_validate_user_username(
+                    self.username
+                )
+            except ValidationError as exc:
+                raise ValidationError({"username": exc.messages})
 
     def save(self, *args, **kwargs):
         self.email = self.email.strip().lower()
         self.full_name = " ".join(self.full_name.split())
+        if self.username is not None:
+            self.username = normalize_and_validate_user_username(self.username)
         super().save(*args, **kwargs)
 
 

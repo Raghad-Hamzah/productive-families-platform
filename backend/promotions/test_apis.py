@@ -442,6 +442,21 @@ class PromotionsAPITests(APITestCase):
             ).exists()
         )
 
+        from stores.models import StoreActivityLog
+
+        self.assertTrue(
+            StoreActivityLog.objects.filter(
+                store=self.store,
+                action="add_campaign_product",
+            ).exists()
+        )
+        self.assertTrue(
+            StoreActivityLog.objects.filter(
+                store=self.store,
+                action="remove_campaign_product",
+            ).exists()
+        )
+
     def test_campaign_without_home_banner_image_is_allowed(self):
         now = timezone.now()
         self._auth(self.admin_user, admin_2fa=True)

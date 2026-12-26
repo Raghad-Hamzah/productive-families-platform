@@ -14,7 +14,7 @@ from security.models import (
 )
 from stores.models import Store, StoreEmployee
 
-from .models import User
+from .models import User, normalize_and_validate_user_username
 
 FORBIDDEN_PROFILE_FIELDS = {
     "role",
@@ -107,6 +107,7 @@ class UserSessionSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "email",
+            "username",
             "full_name",
             "district_id",
             "district_name",
@@ -344,6 +345,12 @@ class LoginSerializer(serializers.Serializer):
 
 class MeUpdateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255, required=False)
+    username = serializers.CharField(
+        max_length=50,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
     district_id = serializers.IntegerField(min_value=1, required=False)
     governorate_id = serializers.IntegerField(
         min_value=1,
@@ -357,6 +364,22 @@ class MeUpdateSerializer(serializers.Serializer):
         if not cleaned:
             raise serializers.ValidationError("الاسم الكامل لا يمكن أن يكون فارغاً.")
         return cleaned
+
+    def validate_username(self, value):
+        try:
+            normalized = normalize_and_validate_user_username(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+        if normalized is not None:
+            qs = User.objects.filter(username=normalized)
+            if self.instance is not None:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise ConflictError(
+                    {"username": ["اسم المستخدم مستخدم مسبقاً."]}
+                )
+        return normalized
 
     def validate(self, attrs):
         _reject_forbidden_fields(
@@ -383,9 +406,16 @@ class MeUpdateSerializer(serializers.Serializer):
     def update(self, instance, validated_data):
         if "full_name" in validated_data:
             instance.full_name = validated_data["full_name"]
+        if "username" in validated_data:
+            instance.username = validated_data["username"]
         if "district" in validated_data:
             instance.district = validated_data["district"]
-        instance.save()
+        try:
+            instance.save()
+        except IntegrityError as exc:
+            raise ConflictError(
+                {"username": ["اسم المستخدم مستخدم مسبقاً."]}
+            ) from exc
         return User.objects.select_related("district__governorate").get(
             pk=instance.pk
         )

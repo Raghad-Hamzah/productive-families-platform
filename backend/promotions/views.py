@@ -21,6 +21,7 @@ from catalog.permissions import (
 from catalog.serializers import ProductSerializer
 from config.exceptions import ConflictError
 from security.permissions import has_admin_permission_with_2fa
+from stores.activity import record_store_activity
 from stores.models import Store
 from stores.views import _parse_positive_int_query_param
 
@@ -298,6 +299,14 @@ class MyOfferListCreateView(generics.ListCreateAPIView):
         )
         serializer.is_valid(raise_exception=True)
         offer = serializer.save()
+        record_store_activity(
+            store=product.store,
+            actor=request.user,
+            action="create_offer",
+            target_type="Offer",
+            target_id=offer.id,
+            details={"title": offer.title, "product_id": product.id},
+        )
 
         refetched = _offers_base_queryset().get(pk=offer.pk)
         return Response(
@@ -356,6 +365,19 @@ class OfferDetailUpdateDeleteView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         updated = serializer.save()
+        offer_action = (
+            "deactivate_offer"
+            if updated.status == Offer.Status.CANCELLED
+            else "update_offer"
+        )
+        record_store_activity(
+            store=offer.product.store,
+            actor=request.user,
+            action=offer_action,
+            target_type="Offer",
+            target_id=updated.id,
+            details={"title": updated.title, "status": updated.status},
+        )
 
         refetched = _offers_base_queryset().get(pk=updated.pk)
         return Response(
@@ -375,6 +397,9 @@ class OfferDetailUpdateDeleteView(APIView):
                 "ليس لديك صلاحية حذف هذا العرض."
             )
 
+        offer_id_val = offer.id
+        offer_title = offer.title
+        offer_store = offer.product.store
         try:
             offer.delete()
         except ProtectedError as exc:
@@ -382,6 +407,14 @@ class OfferDetailUpdateDeleteView(APIView):
                 "لا يمكن حذف هذا العرض لارتباطه بطلبات قائمة؛ يمكنك إلغاؤه بدلاً من الحذف."
             ) from exc
 
+        record_store_activity(
+            store=offer_store,
+            actor=request.user,
+            action="delete_offer",
+            target_type="Offer",
+            target_id=offer_id_val,
+            details={"title": offer_title},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -485,6 +518,19 @@ def _add_product_to_campaign(request, campaign):
         .prefetch_related("product__images")
         .get(pk=membership.pk)
     )
+    record_store_activity(
+        store=product.store,
+        actor=request.user,
+        action="add_campaign_product",
+        target_type="CampaignProduct",
+        target_id=membership.id,
+        details={
+            "campaign_id": campaign.id,
+            "campaign_name": campaign.name,
+            "product_id": product.id,
+            "product_name": product.name,
+        },
+    )
     return Response(
         CampaignProductSerializer(
             membership,
@@ -507,7 +553,22 @@ def _remove_product_from_campaign(request, campaign, product_id):
         raise PermissionDenied(
             "ليس لديك صلاحية إزالة منتجات هذا المتجر من الحملة الموسمية."
         )
+    membership_id = membership.id
+    store = membership.product.store
+    product_name = membership.product.name
     membership.delete()
+    record_store_activity(
+        store=store,
+        actor=request.user,
+        action="remove_campaign_product",
+        target_type="CampaignProduct",
+        target_id=membership_id,
+        details={
+            "campaign_id": campaign.id,
+            "product_id": product_id,
+            "product_name": product_name,
+        },
+    )
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

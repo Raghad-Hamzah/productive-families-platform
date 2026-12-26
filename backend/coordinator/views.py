@@ -37,6 +37,8 @@ from .serializers import (
     CoordinatorTranscribeResponseSerializer,
 )
 from .services import (
+    build_platform_live_snapshot,
+    build_similar_products_payload,
     enrich_extracted_context,
     get_active_categories_payload,
     get_candidate_products,
@@ -223,14 +225,18 @@ class CoordinatorSpeakView(APIView):
     def post(self, request):
         serializer = CoordinatorSpeakRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        audio_bytes, content_type = request_coordinator_speak(
-            serializer.validated_data["text"]
+        audio_bytes, content_type, tts_engine = request_coordinator_speak(
+            serializer.validated_data["text"],
+            voice=serializer.validated_data.get("voice"),
         )
-        return HttpResponse(
+        http_response = HttpResponse(
             audio_bytes,
             content_type=content_type,
             status=status.HTTP_200_OK,
         )
+        if tts_engine:
+            http_response["X-TTS-Engine"] = tts_engine
+        return http_response
 
 
 class CoordinatorChatView(APIView):
@@ -291,12 +297,14 @@ class CoordinatorChatView(APIView):
         image_base64 = None
         image_mime_type = None
         visually_matched_product_ids = []
+        visual_score_map = {}
         image_note = None
         if has_image:
             (
                 image_base64,
                 image_mime_type,
                 visually_matched_product_ids,
+                visual_score_map,
                 cleaned_filename,
             ) = prepare_chat_image_payload(uploaded_image)
             image_note = cleaned_filename or "تم إرفاق صورة للبحث والاستشارة."
@@ -322,6 +330,26 @@ class CoordinatorChatView(APIView):
 
         ctx_budget = parse_positive_decimal(ctx.get("budget"))
         req_guest_count = parse_positive_int(ctx.get("guest_count"))
+        voice_mode = data.get("voice_mode")
+        saved_session_matched_ids = (
+            parse_positive_int_list(
+                session_obj.context.get("visually_matched_product_ids")
+            )
+            if session_obj and isinstance(session_obj.context, dict)
+            else []
+        )
+        ctx_matched_ids = parse_positive_int_list(
+            ctx.get("visually_matched_product_ids")
+        )
+        session_visually_matched_ids = (
+            visually_matched_product_ids
+            if has_image
+            else list(
+                dict.fromkeys(
+                    [*saved_session_matched_ids, *ctx_matched_ids]
+                )
+            )
+        )
         ai_context = {
             "occasion": ctx.get("occasion"),
             "budget": f"{ctx_budget}" if ctx_budget is not None else None,
@@ -333,6 +361,7 @@ class CoordinatorChatView(APIView):
             "current_plan_items": current_plan_items,
             "single_store_preferred": req_single_store,
             "price_mode": req_price_mode,
+            "visually_matched_product_ids": session_visually_matched_ids,
         }
         if req_guest_count is not None:
             ai_context["guest_count"] = req_guest_count
@@ -343,15 +372,37 @@ class CoordinatorChatView(APIView):
             "context": ai_context,
             "active_categories": active_categories,
             "candidates": candidates_payload,
+            "platform_snapshot": build_platform_live_snapshot(message),
         }
+        if voice_mode is not None:
+            chat_request_payload["voice_mode"] = voice_mode
         if has_image:
             chat_request_payload["image_base64"] = image_base64
             chat_request_payload["image_mime_type"] = image_mime_type
             chat_request_payload["visually_matched_product_ids"] = (
                 visually_matched_product_ids
             )
+        elif session_visually_matched_ids:
+            chat_request_payload["visually_matched_product_ids"] = (
+                session_visually_matched_ids
+            )
 
         ai_response = request_coordinator_chat(chat_request_payload)
+
+        raw_matched_ids = ai_response.get("matched_product_ids")
+        effective_matched_ids = (
+            parse_positive_int_list(raw_matched_ids)
+            if isinstance(raw_matched_ids, list) and raw_matched_ids
+            else visually_matched_product_ids
+        )
+        similar_products = build_similar_products_payload(
+            effective_matched_ids,
+            request,
+            score_map=visual_score_map,
+        )
+        image_match_mode = (
+            str(ai_response.get("image_match_mode") or "none").strip() or "none"
+        )
 
         extracted_context = enrich_extracted_context(
             ai_response.get("extracted_context")
@@ -475,9 +526,12 @@ class CoordinatorChatView(APIView):
                         "active_categories": active_categories,
                         "candidates": candidates_payload,
                     }
-                    if has_image:
+                    plan_visual_ids = (
+                        effective_matched_ids or session_visually_matched_ids
+                    )
+                    if has_image or plan_visual_ids:
                         plan_payload["visually_matched_product_ids"] = (
-                            visually_matched_product_ids
+                            plan_visual_ids
                         )
                     if guest_count is not None:
                         plan_payload["guest_count"] = guest_count
@@ -535,6 +589,11 @@ class CoordinatorChatView(APIView):
             "single_store_preferred": merged_single_store,
             "price_mode": merged_price_mode,
             "guest_count": guest_count,
+            "visually_matched_product_ids": (
+                effective_matched_ids
+                if (has_image or effective_matched_ids)
+                else session_visually_matched_ids
+            ),
         }
 
         persisted_session_id = persist_chat_turn(
@@ -552,6 +611,8 @@ class CoordinatorChatView(APIView):
             guest_count=guest_count,
             has_image=has_image,
             image_note=image_note,
+            similar_products=similar_products,
+            image_match_mode=image_match_mode,
         )
 
         return Response(
@@ -563,6 +624,8 @@ class CoordinatorChatView(APIView):
                 "suggested_replies": suggested_replies,
                 "budget_options": budget_options,
                 "guest_count": guest_count,
+                "similar_products": similar_products,
+                "image_match_mode": image_match_mode,
                 "plan": verified_plan,
                 "source": source,
             },
