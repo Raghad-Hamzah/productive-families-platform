@@ -6,7 +6,6 @@ import {
   ChevronDownIcon,
   FollowPersonIcon,
   SearchIcon,
-  StoreIcon,
 } from '../components/AppIcons';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
@@ -183,13 +182,6 @@ export function StoresListPage() {
               <span aria-hidden="true">🗺️</span>
               <span>عرض على الخريطة</span>
             </Link>
-
-            {isAuthenticated ? (
-              <Link to="/stores/new" className="nataj-sage-pill">
-                <StoreIcon size={18} />
-                <span>إنشاء متجر جديد</span>
-              </Link>
-            ) : null}
           </div>
 
           <div

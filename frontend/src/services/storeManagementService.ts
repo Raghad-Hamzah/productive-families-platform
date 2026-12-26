@@ -408,7 +408,7 @@ export async function listStoreActivityLogs(
 ): Promise<StoreActivityLogItem[]> {
   const query =
     typeof employeeUserId === 'number' && employeeUserId > 0
-      ? `?user_id=${employeeUserId}`
+      ? `?actor_id=${employeeUserId}`
       : '';
   const response = await apiClient<unknown>(
     `/api/v1/stores/${storeId}/activity-logs${query}`,
@@ -419,16 +419,49 @@ export async function listStoreActivityLogs(
       typeof raw.metadata === 'object' && raw.metadata !== null
         ? (raw.metadata as Record<string, unknown>)
         : null;
-    const detailsText =
-      typeof raw.details === 'string' && raw.details.trim()
-        ? raw.details.trim()
-        : typeof raw.description === 'string' && raw.description.trim()
-          ? raw.description.trim()
-          : typeof meta?.name === 'string'
-            ? meta.name
-            : typeof meta?.product_name === 'string'
-              ? meta.product_name
-              : undefined;
+    const detailsObj =
+      typeof raw.details === 'object' &&
+      raw.details !== null &&
+      !Array.isArray(raw.details)
+        ? (raw.details as Record<string, unknown>)
+        : null;
+
+    let detailsText: string | undefined;
+    if (typeof raw.details_text === 'string' && raw.details_text.trim()) {
+      detailsText = raw.details_text.trim();
+    } else if (typeof raw.details === 'string' && raw.details.trim()) {
+      detailsText = raw.details.trim();
+    } else if (detailsObj) {
+      const candidateKeys = [
+        'product_name',
+        'title',
+        'employee_name',
+        'campaign_name',
+        'provider_name',
+        'blocked_user_email',
+        'follower_email',
+        'name',
+        'store_name',
+        'email',
+        'username',
+      ];
+      const parts: string[] = [];
+      for (const key of candidateKeys) {
+        const val = detailsObj[key];
+        if (typeof val === 'string' && val.trim()) {
+          parts.push(val.trim());
+        }
+      }
+      if (parts.length > 0) {
+        detailsText = parts.join(' • ');
+      }
+    } else if (typeof raw.description === 'string' && raw.description.trim()) {
+      detailsText = raw.description.trim();
+    } else if (typeof meta?.name === 'string' && meta.name.trim()) {
+      detailsText = meta.name.trim();
+    } else if (typeof meta?.product_name === 'string' && meta.product_name.trim()) {
+      detailsText = meta.product_name.trim();
+    }
 
     return {
       id: typeof raw.id === 'number' ? raw.id : 0,

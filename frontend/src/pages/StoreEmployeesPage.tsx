@@ -904,9 +904,9 @@ export function StoreEmployeesPage() {
                     ))}
                   </div>
                 ) : null}
-                {inviteFieldErrors.email ? (
+                {inviteFieldErrors.identifier || inviteFieldErrors.email ? (
                   <span className="field-error" role="alert">
-                    {inviteFieldErrors.email}
+                    {inviteFieldErrors.identifier ?? inviteFieldErrors.email}
                   </span>
                 ) : null}
               </div>
