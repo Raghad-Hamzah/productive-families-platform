@@ -5,7 +5,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from stores.models import Store, StoreEmployee
 
-from .models import SupportTicket
+from .models import StoreSupportMessage, SupportTicket
 
 
 class SupportTicketSerializer(serializers.ModelSerializer):
@@ -136,3 +136,65 @@ class AdminSupportTicketUpdateSerializer(serializers.Serializer):
                 {"detail": "يجب تحديد status أو admin_reply لتحديث التذكرة."}
             )
         return attrs
+
+
+class StoreSupportMessageSerializer(serializers.ModelSerializer):
+    store_id = serializers.IntegerField(read_only=True)
+    store_name = serializers.CharField(source="store.name", read_only=True)
+    sender_id = serializers.IntegerField(read_only=True)
+    sender_name = serializers.CharField(
+        source="sender.full_name",
+        read_only=True,
+    )
+    sender_email = serializers.EmailField(
+        source="sender.email",
+        read_only=True,
+    )
+
+    class Meta:
+        model = StoreSupportMessage
+        fields = [
+            "id",
+            "store_id",
+            "store_name",
+            "sender_id",
+            "sender_name",
+            "sender_email",
+            "is_from_admin",
+            "body",
+            "is_read",
+            "created_at",
+        ]
+
+
+class StoreSupportMessageCreateSerializer(serializers.Serializer):
+    body = serializers.CharField(max_length=4000)
+
+    def validate_body(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("نص الرسالة مطلوب.")
+        return cleaned
+
+
+class AdminStoreSupportLastMessageSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    sender_id = serializers.IntegerField()
+    sender_name = serializers.CharField()
+    is_from_admin = serializers.BooleanField()
+    body = serializers.CharField()
+    is_read = serializers.BooleanField()
+    created_at = serializers.DateTimeField()
+
+
+class AdminStoreSupportChatSummarySerializer(serializers.Serializer):
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+    store_username = serializers.CharField(allow_null=True)
+    owner_id = serializers.IntegerField()
+    owner_name = serializers.CharField()
+    owner_email = serializers.EmailField()
+    last_message = AdminStoreSupportLastMessageSerializer(allow_null=True)
+    unread_count = serializers.IntegerField()
+    messages_count = serializers.IntegerField()
+    last_message_at = serializers.DateTimeField(allow_null=True)

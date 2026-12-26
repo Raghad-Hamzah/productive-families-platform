@@ -9,9 +9,9 @@ from audit.models import AuditLog
 from locations.models import District, Governorate
 from notifications.models import Notification
 from security.models import AdminPanelSecurity, SupervisorPermission
-from stores.models import Store
+from stores.models import Store, StoreEmployee
 
-from .models import SupportTicket
+from .models import StoreSupportMessage, SupportTicket
 
 User = get_user_model()
 
@@ -168,3 +168,104 @@ class SupportTicketAPITests(APITestCase):
                 target_id=ticket_id,
             ).exists()
         )
+
+    def test_store_direct_support_chat_with_admin(self):
+        emp = User.objects.create_user(
+            email="sup-store-emp@example.com",
+            full_name="Store Staff",
+            district=self.district,
+            password="StrongPassword123!",
+        )
+        StoreEmployee.objects.create(
+            store=self.store,
+            user=emp,
+            employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+            permissions=["view_notifications"],
+            invited_by=self.merchant,
+        )
+
+        store_chat_url = reverse(
+            "store-support-chat",
+            kwargs={"store_id": self.store.id},
+        )
+        admin_chats_url = reverse("admin-support-store-chat-list")
+        admin_msgs_url = reverse(
+            "admin-support-store-chat-messages",
+            kwargs={"store_id": self.store.id},
+        )
+
+        # طرف خارجي مرفوض من محادثة المتجر
+        self._auth(self.customer)
+        self.assertEqual(
+            self.client.get(store_chat_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # المالك أو الموظف النشط يرسل رسالة دعم للإدارة
+        self._auth(self.merchant)
+        post_msg = self.client.post(
+            store_chat_url,
+            {"body": "مرحباً، نحتاج مساعدة بخصوص توثيق متجرنا."},
+            format="json",
+        )
+        self.assertEqual(post_msg.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(post_msg.data["is_from_admin"])
+
+        # الإدارة بدون جلسة موثقة تُرفض
+        self._auth(self.supervisor, admin_password_verified=False)
+        self.assertEqual(
+            self.client.get(admin_chats_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # الإدارة ترى المتجر مع unread_count=1 وlast_message
+        self._auth(self.supervisor, admin_password_verified=True)
+        chats_list = self.client.get(admin_chats_url)
+        self.assertEqual(chats_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(chats_list.data["count"], 1)
+        chat_row = chats_list.data["results"][0]
+        self.assertEqual(chat_row["store_id"], self.store.id)
+        self.assertEqual(chat_row["unread_count"], 1)
+        self.assertIn("توثيق متجرنا", chat_row["last_message"]["body"])
+
+        # الإدارة تفتح المحادثة ثم ترد -> تصفر غير المقروء وتنبه أعضاء المتجر وتسجل AuditLog
+        msgs_get = self.client.get(admin_msgs_url)
+        self.assertEqual(msgs_get.status_code, status.HTTP_200_OK)
+        self.assertEqual(msgs_get.data["count"], 1)
+        self.assertEqual(
+            self.client.get(admin_chats_url).data["results"][0]["unread_count"],
+            0,
+        )
+
+        admin_reply = self.client.post(
+            admin_msgs_url,
+            {"body": "تمت المراجعة، أرسلوا صورة الرخصة وسنعتمدها فوراً."},
+            format="json",
+        )
+        self.assertEqual(admin_reply.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(admin_reply.data["is_from_admin"])
+
+        # المالك والموظف استلما إشعار ADMIN_NOTICE
+        for member in (self.merchant, emp):
+            self.assertTrue(
+                Notification.objects.filter(
+                    recipient=member,
+                    notification_type=Notification.NotificationType.ADMIN_NOTICE,
+                    related_object_type="StoreSupportMessage",
+                    related_object_id=admin_reply.data["id"],
+                ).exists()
+            )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.supervisor,
+                action="reply_store_support_chat",
+                target_type="StoreSupportMessage",
+                target_id=admin_reply.data["id"],
+            ).exists()
+        )
+
+        # الموظف يقرأ المحادثة المحدثة فتصبح رسائل الإدارة مقروءة
+        self._auth(emp)
+        emp_chat = self.client.get(store_chat_url)
+        self.assertEqual(emp_chat.status_code, status.HTTP_200_OK)
+        self.assertEqual(emp_chat.data["count"], 2)

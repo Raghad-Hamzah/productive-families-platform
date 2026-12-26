@@ -329,6 +329,20 @@ class AccountPasswordFlowsAPITests(APITestCase):
         me_after = self.client.get(reverse("auth-me"))
         self.assertTrue(me_after.data["has_usable_password"])
 
+        # التحقق من مسار تهيئة جوجل العام AllowAny
+        self.client.credentials()
+        with override_settings(GOOGLE_OAUTH_CLIENT_ID=""):
+            cfg_off = self.client.get(reverse("auth-google-config"))
+            self.assertEqual(cfg_off.status_code, status.HTTP_200_OK)
+            self.assertFalse(cfg_off.data["enabled"])
+            self.assertEqual(cfg_off.data["client_id"], "")
+
+        with override_settings(GOOGLE_OAUTH_CLIENT_ID="google-client-id-123"):
+            cfg_on = self.client.get(reverse("auth-google-config"))
+            self.assertEqual(cfg_on.status_code, status.HTTP_200_OK)
+            self.assertTrue(cfg_on.data["enabled"])
+            self.assertEqual(cfg_on.data["client_id"], "google-client-id-123")
+
         # 4) رفض aud غير مطابق
         wrong_aud = MagicMock()
         wrong_aud.status_code = 200

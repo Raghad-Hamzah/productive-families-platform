@@ -12,7 +12,11 @@ from accounts.serializers import (
 )
 from config.exceptions import ConflictError
 from stores.serializers import (
+    AnalyticsHeatmapRowSerializer,
     AnalyticsInsightsSerializer,
+    AnalyticsOffersVsRegularOrdersSerializer,
+    AnalyticsOrdersByStatusSerializer,
+    AnalyticsProductsByStatusSerializer,
     StoreAnalyticsCategoryCountSerializer,
 )
 
@@ -457,6 +461,176 @@ class AdminEngagementStatsSerializer(serializers.Serializer):
     open_reports = serializers.IntegerField()
 
 
+class AdminOverviewKpisSerializer(serializers.Serializer):
+    total_users = serializers.IntegerField()
+    approved_stores = serializers.IntegerField()
+    active_products = serializers.IntegerField()
+    total_orders = serializers.IntegerField()
+    completed_orders = serializers.IntegerField()
+    total_coordinator_sessions = serializers.IntegerField()
+
+
+class AdminMonthlyGrowthItemSerializer(serializers.Serializer):
+    month = serializers.CharField()
+    new_users = serializers.IntegerField()
+    new_stores = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+
+
+class AdminCategoryActivityItemSerializer(serializers.Serializer):
+    category_id = serializers.IntegerField()
+    category_name = serializers.CharField()
+    products_count = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+    views_count = serializers.IntegerField()
+    activity_score = serializers.IntegerField()
+
+
+class AdminOverviewAnalyticsSerializer(serializers.Serializer):
+    kpis = AdminOverviewKpisSerializer()
+    monthly_growth = AdminMonthlyGrowthItemSerializer(many=True)
+    orders_by_status = AnalyticsOrdersByStatusSerializer()
+    top_categories_activity = AdminCategoryActivityItemSerializer(many=True)
+    activity_heatmap = AnalyticsHeatmapRowSerializer(many=True)
+
+
+class AdminMonthlyCountItemSerializer(serializers.Serializer):
+    month = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+class AdminUsersAccountTypesSerializer(serializers.Serializer):
+    customers = serializers.IntegerField()
+    store_owners = serializers.IntegerField()
+    store_employees = serializers.IntegerField()
+    supervisors = serializers.IntegerField()
+
+
+class AdminUsersGovernorateItemSerializer(serializers.Serializer):
+    governorate_id = serializers.IntegerField()
+    governorate_name = serializers.CharField()
+    users_count = serializers.IntegerField()
+
+
+class AdminActiveVsInactiveSerializer(serializers.Serializer):
+    active = serializers.IntegerField()
+    inactive = serializers.IntegerField()
+
+
+class AdminCustomersVsOwnersMonthSerializer(serializers.Serializer):
+    month = serializers.CharField()
+    customers = serializers.IntegerField()
+    store_owners = serializers.IntegerField()
+
+
+class AdminUsersAnalyticsSerializer(serializers.Serializer):
+    new_users_monthly = AdminMonthlyCountItemSerializer(many=True)
+    account_types = AdminUsersAccountTypesSerializer()
+    users_by_governorate = AdminUsersGovernorateItemSerializer(many=True)
+    active_vs_inactive = AdminActiveVsInactiveSerializer()
+    customers_vs_owners_monthly = AdminCustomersVsOwnersMonthSerializer(
+        many=True
+    )
+
+
+class AdminStoresStatusBucketSerializer(serializers.Serializer):
+    approved = serializers.IntegerField()
+    pending = serializers.IntegerField()
+    rejected = serializers.IntegerField()
+    suspended = serializers.IntegerField()
+
+
+class AdminVerifiedVsUnverifiedSerializer(serializers.Serializer):
+    verified = serializers.IntegerField()
+    unverified = serializers.IntegerField()
+
+
+class AdminStoresMonthlyGrowthItemSerializer(serializers.Serializer):
+    month = serializers.CharField()
+    new_stores = serializers.IntegerField()
+    approved_stores = serializers.IntegerField()
+
+
+class AdminTopStoreRankedItemSerializer(serializers.Serializer):
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+    username = serializers.CharField(allow_null=True)
+    governorate_name = serializers.CharField()
+    followers_count = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+    active_products = serializers.IntegerField()
+    score = serializers.IntegerField()
+
+
+class AdminStoresStatusGovernorateItemSerializer(serializers.Serializer):
+    governorate_id = serializers.IntegerField()
+    governorate_name = serializers.CharField()
+    approved = serializers.IntegerField()
+    pending = serializers.IntegerField()
+    rejected = serializers.IntegerField()
+    suspended = serializers.IntegerField()
+    total = serializers.IntegerField()
+
+
+class AdminStoresAnalyticsSerializer(serializers.Serializer):
+    stores_by_status = AdminStoresStatusBucketSerializer()
+    verified_vs_unverified = AdminVerifiedVsUnverifiedSerializer()
+    stores_monthly_growth = AdminStoresMonthlyGrowthItemSerializer(many=True)
+    top_stores_ranked = AdminTopStoreRankedItemSerializer(many=True)
+    stores_by_governorate = AdminAnalyticsGovernorateItemSerializer(many=True)
+    stores_status_by_governorate = AdminStoresStatusGovernorateItemSerializer(
+        many=True
+    )
+
+
+class AdminProductOrderedItemSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    total_quantity = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+    views_count = serializers.IntegerField()
+
+
+class AdminProductLikedItemSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+    likes_count = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+    views_count = serializers.IntegerField()
+
+
+class AdminProductViewedItemSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+    views_count = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+
+
+class AdminProductsOrdersMonthSerializer(serializers.Serializer):
+    month = serializers.CharField()
+    new_products = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+
+
+class AdminProductsOffersAnalyticsSerializer(serializers.Serializer):
+    top_ordered_products = AdminProductOrderedItemSerializer(many=True)
+    top_liked_products = AdminProductLikedItemSerializer(many=True)
+    top_viewed_products = AdminProductViewedItemSerializer(many=True)
+    products_orders_monthly = AdminProductsOrdersMonthSerializer(many=True)
+    products_by_status = AnalyticsProductsByStatusSerializer()
+    offers_vs_regular_orders = AnalyticsOffersVsRegularOrdersSerializer()
+
+
 class AdminPlatformMetricsSerializer(serializers.Serializer):
     total_stores = serializers.IntegerField()
     approved_stores = serializers.IntegerField()
@@ -476,7 +650,15 @@ class AdminPlatformMetricsSerializer(serializers.Serializer):
     stores_by_governorate = AdminAnalyticsGovernorateItemSerializer(many=True)
     products_by_category = StoreAnalyticsCategoryCountSerializer(many=True)
     top_stores = AdminAnalyticsTopStoreItemSerializer(many=True)
+    overview = AdminOverviewAnalyticsSerializer()
+    users_analytics = AdminUsersAnalyticsSerializer()
+    stores_analytics = AdminStoresAnalyticsSerializer()
+    products_offers_analytics = AdminProductsOffersAnalyticsSerializer()
     generated_at = serializers.DateTimeField()
+
+
+class AdminPlatformMetricsFlatResponseSerializer(AdminPlatformMetricsSerializer):
+    insights = AnalyticsInsightsSerializer()
 
 
 class AdminPlatformAnalyticsResponseSerializer(serializers.Serializer):

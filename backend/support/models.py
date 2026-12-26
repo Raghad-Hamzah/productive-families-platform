@@ -60,3 +60,28 @@ class SupportTicket(models.Model):
 
     def __str__(self):
         return f"#{self.pk} - {self.subject}"
+
+
+class StoreSupportMessage(models.Model):
+    store = models.ForeignKey(
+        "stores.Store",
+        on_delete=models.CASCADE,
+        related_name="support_messages",
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="store_support_messages",
+    )
+    is_from_admin = models.BooleanField(default=False)
+    body = models.TextField()
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        verbose_name = "Store support message"
+        verbose_name_plural = "Store support messages"
+
+    def __str__(self):
+        return f"Store #{self.store_id} support msg #{self.pk}"

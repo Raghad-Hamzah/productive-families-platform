@@ -7,6 +7,7 @@ from .views import (
     AdminPasswordSetupView,
     AdminPasswordStatusView,
     AdminPasswordVerifyView,
+    AdminPlatformAnalyticsMetricsView,
     AdminPlatformAnalyticsView,
     AdminSupervisorPermissionDetailUpdateView,
     AdminSupervisorPermissionListCreateView,
@@ -82,6 +83,11 @@ urlpatterns = [
         "admin/analytics",
         AdminPlatformAnalyticsView.as_view(),
         name="admin-analytics",
+    ),
+    path(
+        "admin/analytics/metrics",
+        AdminPlatformAnalyticsMetricsView.as_view(),
+        name="admin-analytics-metrics",
     ),
     path(
         "admin/users",

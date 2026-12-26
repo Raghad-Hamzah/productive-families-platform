@@ -19,6 +19,7 @@ from .serializers import (
     ChangePasswordSerializer,
     GoogleAuthRequiresDistrictSerializer,
     GoogleAuthSerializer,
+    GoogleConfigResponseSerializer,
     LoginSerializer,
     MessageDetailSerializer,
     MeUpdateSerializer,
@@ -279,6 +280,32 @@ class GoogleAuthServiceError(APIException):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_detail = "خدمة التحقق من جوجل غير متاحة حالياً."
     default_code = "service_unavailable"
+
+
+class GoogleConfigView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Auth"],
+        summary="جلب إعدادات تسجيل الدخول عبر جوجل العامة",
+        responses={200: GoogleConfigResponseSerializer},
+    )
+    def get(self, request):
+        from django.conf import settings
+
+        raw_value = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "") or ""
+        client_ids = [
+            item.strip() for item in raw_value.split(",") if item.strip()
+        ]
+        client_id = client_ids[0] if client_ids else ""
+        return Response(
+            {
+                "client_id": client_id,
+                "enabled": bool(client_id),
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class GoogleAuthView(APIView):

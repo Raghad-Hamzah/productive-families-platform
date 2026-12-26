@@ -17,6 +17,8 @@ from .thumbnails import generate_product_thumbnail, sanitize_product_image
 FORBIDDEN_CATEGORY_FIELDS = {"store", "store_id"}
 FORBIDDEN_PRODUCT_FIELDS = {
     "likes_count",
+    "is_liked",
+    "views_count",
     "rating",
     "campaign",
     "campaign_id",
@@ -156,6 +158,8 @@ class ProductSerializer(serializers.ModelSerializer):
     )
     primary_image = serializers.SerializerMethodField()
     primary_thumbnail = serializers.SerializerMethodField()
+    likes_count = serializers.SerializerMethodField()
+    is_liked = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -178,6 +182,9 @@ class ProductSerializer(serializers.ModelSerializer):
             "quantity",
             "availability_status",
             "payment_options",
+            "views_count",
+            "likes_count",
+            "is_liked",
             "is_active",
             "primary_image",
             "primary_thumbnail",
@@ -217,6 +224,24 @@ class ProductSerializer(serializers.ModelSerializer):
             self.context.get("request"),
             image_obj.thumbnail,
         )
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_likes_count(self, obj):
+        annotated = getattr(obj, "_likes_count", None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.likes.count()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_is_liked(self, obj):
+        annotated = getattr(obj, "_is_liked", None)
+        if annotated is not None:
+            return bool(annotated)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            return obj.likes.filter(user_id=user.id).exists()
+        return False
 
 
 class ProductCreateSerializer(serializers.Serializer):

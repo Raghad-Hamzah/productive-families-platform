@@ -1,7 +1,20 @@
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
-from django.db.models import Case, Exists, IntegerField, OuterRef, Q, Value, When
+from django.db.models import (
+    BooleanField,
+    Case,
+    Count,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -13,6 +26,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit.services import record_audit_log
+from interactions.models import ProductLike
 from locations.models import District
 from security.permissions import has_admin_permission_with_2fa
 from stores.activity import record_store_activity
@@ -88,14 +102,41 @@ def _sync_product_vectors_after_update(
             try_index_product_image(img)
 
 
-def _search_eligible_products_queryset():
+def _with_product_social_annotations(queryset, user=None):
+    likes_subquery = (
+        ProductLike.objects.filter(product_id=OuterRef("pk"))
+        .order_by()
+        .values("product_id")
+        .annotate(total=Count("id"))
+        .values("total")[:1]
+    )
+    annotated = queryset.annotate(
+        _likes_count=Coalesce(Subquery(likes_subquery), 0),
+    )
+    if user is not None and getattr(user, "is_authenticated", False):
+        annotated = annotated.annotate(
+            _is_liked=Exists(
+                ProductLike.objects.filter(
+                    product_id=OuterRef("pk"),
+                    user_id=user.id,
+                )
+            )
+        )
+    else:
+        annotated = annotated.annotate(
+            _is_liked=Value(False, output_field=BooleanField())
+        )
+    return annotated
+
+
+def _search_eligible_products_queryset(user=None):
     has_primary_image = Exists(
         ProductImage.objects.filter(
             product_id=OuterRef("pk"),
             is_primary=True,
         )
     )
-    return (
+    return _with_product_social_annotations(
         Product.objects.filter(
             has_primary_image,
             store__status=Store.Status.APPROVED,
@@ -105,7 +146,8 @@ def _search_eligible_products_queryset():
             availability_status=Product.AvailabilityStatus.ACTIVE,
         )
         .select_related("store__district__governorate", "category")
-        .prefetch_related("images")
+        .prefetch_related("images"),
+        user=user,
     )
 
 
@@ -315,10 +357,11 @@ class ProductListCreateView(generics.ListCreateAPIView):
         return ProductSerializer
 
     def get_queryset(self):
-        queryset = (
+        queryset = _with_product_social_annotations(
             Product.objects.filter(get_public_products_queryset_filter())
             .select_related("store__district__governorate", "category")
-            .prefetch_related("images")
+            .prefetch_related("images"),
+            user=self.request.user,
         )
         queryset = _apply_product_filters(queryset, self.request)
         return queryset.order_by("-created_at")
@@ -386,10 +429,11 @@ class MyProductsListView(generics.ListAPIView):
 
     def get_queryset(self):
         store_ids = get_manageable_product_store_ids(self.request.user)
-        queryset = (
+        queryset = _with_product_social_annotations(
             Product.objects.filter(store_id__in=store_ids)
             .select_related("store__district__governorate", "category")
-            .prefetch_related("images")
+            .prefetch_related("images"),
+            user=self.request.user,
         )
         queryset = _apply_product_filters(queryset, self.request)
         return queryset.order_by("-created_at")
@@ -401,12 +445,15 @@ class ProductDetailUpdateDeleteView(APIView):
             return [IsAuthenticated()]
         return [AllowAny()]
 
-    def _get_product(self, product_id):
+    def _get_product(self, product_id, user=None):
         return get_object_or_404(
-            Product.objects.select_related(
-                "store__district__governorate",
-                "category",
-            ).prefetch_related("images"),
+            _with_product_social_annotations(
+                Product.objects.select_related(
+                    "store__district__governorate",
+                    "category",
+                ).prefetch_related("images"),
+                user=user,
+            ),
             pk=product_id,
         )
 
@@ -416,7 +463,7 @@ class ProductDetailUpdateDeleteView(APIView):
         responses={200: ProductSerializer},
     )
     def get(self, request, product_id):
-        product = self._get_product(product_id)
+        product = self._get_product(product_id, user=request.user)
         if not _is_product_public(product):
             can_manage = can_manage_store_products(
                 request.user,
@@ -428,6 +475,10 @@ class ProductDetailUpdateDeleteView(APIView):
             )
             if not (can_manage or is_admin):
                 raise Http404("المنتج غير موجود.")
+        Product.objects.filter(pk=product.pk).update(
+            views_count=F("views_count") + 1
+        )
+        product.refresh_from_db(fields=["views_count"])
         return Response(
             ProductSerializer(product, context={"request": request}).data,
             status=status.HTTP_200_OK,
@@ -775,7 +826,7 @@ class ProductSearchView(generics.ListAPIView):
     serializer_class = ProductSerializer
 
     def get_queryset(self):
-        queryset = _search_eligible_products_queryset()
+        queryset = _search_eligible_products_queryset(user=self.request.user)
 
         query_text = (
             self.request.query_params.get("q")
@@ -929,7 +980,7 @@ class ImageSearchView(APIView):
                 status=status.HTTP_200_OK,
             )
 
-        products = _search_eligible_products_queryset().filter(
+        products = _search_eligible_products_queryset(user=request.user).filter(
             id__in=ordered_product_ids
         )
         product_map = {product.id: product for product in products}

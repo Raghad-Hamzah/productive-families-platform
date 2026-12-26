@@ -543,3 +543,8 @@ class GoogleAuthRequiresDistrictSerializer(serializers.Serializer):
     requires_district = serializers.BooleanField()
     email = serializers.EmailField()
     full_name = serializers.CharField()
+
+
+class GoogleConfigResponseSerializer(serializers.Serializer):
+    client_id = serializers.CharField(allow_blank=True)
+    enabled = serializers.BooleanField()
