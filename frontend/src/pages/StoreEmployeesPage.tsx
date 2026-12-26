@@ -21,8 +21,11 @@ import { LoadingState } from '../components/LoadingState';
 import { inviteEmployeeSchema } from '../schemas/storeManagementSchemas';
 import {
   inviteStoreEmployee,
+  listStoreActivityLogs,
   listStoreEmployees,
+  searchEmployeeCandidates,
   updateStoreEmployee,
+  type EmployeeCandidateItem,
   type StoreEmployeeItem,
 } from '../services/storeManagementService';
 import type { StoreEmployeePermission } from '../types/stores';
@@ -101,16 +104,60 @@ function PermissionsChecklist({
   );
 }
 
+const ACTIVITY_ACTION_LABELS: Record<string, string> = {
+  create_product: 'إضافة منتج',
+  update_product: 'تعديل منتج',
+  delete_product: 'حذف / أرشفة منتج',
+  create_offer: 'إنشاء عرض',
+  update_offer: 'تعديل عرض',
+  cancel_offer: 'إلغاء عرض',
+  upload_verification_document: 'رفع وثيقة تحقق',
+  update_store: 'تحديث بيانات المتجر',
+  invite_employee: 'دعوة موظف',
+  update_employee: 'تحديث صلاحيات موظف',
+  add_campaign_product: 'إضافة منتج لحملة موسمية',
+  remove_campaign_product: 'إزالة منتج من حملة موسمية',
+};
+
+const ACTIVITY_TARGET_LABELS: Record<string, string> = {
+  product: 'منتج',
+  offer: 'عرض',
+  store: 'متجر',
+  order: 'طلب',
+  verificationdocument: 'وثيقة تحقق',
+  storeemployee: 'موظف',
+  campaign: 'حملة موسمية',
+};
+
+function formatActivityDate(iso: string): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('ar-YE', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function StoreEmployeesPage() {
   const queryClient = useQueryClient();
   const { activeStoreId, myStoresQuery, storeQuery, isOwner } = useActiveStore();
 
+  const [sectionTab, setSectionTab] = useState<'employees' | 'activity'>(
+    'employees',
+  );
+  const [activityFilterUserId, setActivityFilterUserId] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
+  const [selectedCandidate, setSelectedCandidate] =
+    useState<EmployeeCandidateItem | null>(null);
   const [invitePermissions, setInvitePermissions] = useState<
     StoreEmployeePermission[]
   >(['manage_products']);
@@ -133,6 +180,31 @@ export function StoreEmployeesPage() {
     queryKey: ['store-employees', activeStoreId],
     queryFn: () => listStoreEmployees(activeStoreId!),
     enabled: Boolean(activeStoreId && isOwner),
+  });
+
+  const candidatesQuery = useQuery({
+    queryKey: ['store-employee-candidates', activeStoreId, inviteEmail.trim()],
+    queryFn: () =>
+      searchEmployeeCandidates(activeStoreId!, inviteEmail.trim()),
+    enabled: Boolean(
+      activeStoreId &&
+        isOwner &&
+        addOpen &&
+        inviteEmail.trim().length >= 2 &&
+        !selectedCandidate,
+    ),
+    retry: false,
+  });
+
+  const activityLogsQuery = useQuery({
+    queryKey: ['store-activity-logs', activeStoreId, activityFilterUserId],
+    queryFn: () =>
+      listStoreActivityLogs(
+        activeStoreId!,
+        activityFilterUserId > 0 ? activityFilterUserId : undefined,
+      ),
+    enabled: Boolean(activeStoreId && isOwner && sectionTab === 'activity'),
+    retry: false,
   });
 
   const inviteMutation = useMutation({
@@ -160,32 +232,59 @@ export function StoreEmployeesPage() {
     setInviteError(null);
     setBannerSuccess(null);
 
-    const parsed = inviteEmployeeSchema.safeParse({
-      email: inviteEmail,
-      permissions: invitePermissions,
-    });
+    const rawInput = inviteEmail.trim();
+    const resolvedEmail = selectedCandidate?.email || (rawInput.includes('@') && !rawInput.startsWith('@') ? rawInput : '');
+    const resolvedUsername =
+      selectedCandidate?.username ||
+      (rawInput.startsWith('@') ? rawInput.replace(/^@+/, '') : '');
 
-    if (!parsed.success) {
-      setInviteFieldErrors(mapZodErrorToFieldErrors(parsed.error));
+    if (!rawInput && !selectedCandidate) {
+      setInviteFieldErrors({
+        email: 'يرجى إدخال البريد الإلكتروني أو اسم المستخدم أو الاسم للبحث.',
+      });
       return;
+    }
+
+    if (invitePermissions.length === 0) {
+      setInviteFieldErrors({
+        permissions: 'يجب تحديد صلاحية واحدة على الأقل للموظف.',
+      });
+      return;
+    }
+
+    if (resolvedEmail) {
+      const parsed = inviteEmployeeSchema.safeParse({
+        email: resolvedEmail,
+        permissions: invitePermissions,
+      });
+      if (!parsed.success) {
+        setInviteFieldErrors(mapZodErrorToFieldErrors(parsed.error));
+        return;
+      }
     }
 
     setInviteFieldErrors({});
 
     try {
       await inviteMutation.mutateAsync({
-        email: parsed.data.email,
-        permissions: parsed.data.permissions,
+        ...(resolvedEmail ? { email: resolvedEmail } : {}),
+        ...(resolvedUsername ? { username: resolvedUsername } : {}),
+        ...(!resolvedEmail && !resolvedUsername
+          ? { identifier: rawInput }
+          : {}),
+        ...(selectedCandidate?.id ? { user_id: selectedCandidate.id } : {}),
+        permissions: invitePermissions,
       });
       await refreshEmployees();
       setInviteEmail('');
+      setSelectedCandidate(null);
       setInvitePermissions(['manage_products']);
       setAddOpen(false);
       setBannerSuccess('تم إرسال دعوة العمل للموظف بنجاح.');
     } catch (error) {
       const parsedError = extractSubmissionError(
         error,
-        'تعذر إرسال دعوة الموظف. تأكد من تسجيل البريد الإلكتروني مسبقًا في المنصة.',
+        'تعذر إرسال دعوة الموظف. تأكد من تسجيل المستخدم مسبقًا في المنصة.',
       );
       setInviteError(parsedError.message);
       setInviteFieldErrors(parsedError.fieldErrors);
@@ -304,8 +403,13 @@ export function StoreEmployeesPage() {
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredEmployees = (employeesQuery.data ?? []).filter((emp) => {
     if (!normalizedQuery) return true;
-    const target = `${emp.user_name ?? ''} ${emp.user_email ?? ''} #${emp.id}`.toLowerCase();
+    const target = `${emp.user_name ?? ''} ${emp.user_username ?? ''} ${emp.user_email ?? ''} #${emp.id}`.toLowerCase();
     return target.includes(normalizedQuery);
+  });
+
+  const filteredActivityLogs = (activityLogsQuery.data ?? []).filter((log) => {
+    if (activityFilterUserId <= 0) return true;
+    return log.actor_id === activityFilterUserId;
   });
 
   return (
@@ -354,11 +458,160 @@ export function StoreEmployeesPage() {
           </div>
         ) : null}
 
+        <div
+          role="tablist"
+          aria-label="أقسام إدارة الموظفين"
+          style={{
+            display: 'flex',
+            gap: '0.5rem',
+            marginBottom: '1rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sectionTab === 'employees'}
+            className={
+              sectionTab === 'employees'
+                ? 'nataj-olive-pill'
+                : 'nataj-sage-pill'
+            }
+            onClick={() => setSectionTab('employees')}
+          >
+            الموظفون والصلاحيات
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sectionTab === 'activity'}
+            className={
+              sectionTab === 'activity'
+                ? 'nataj-olive-pill'
+                : 'nataj-sage-pill'
+            }
+            onClick={() => setSectionTab('activity')}
+          >
+            سجل نشاط الموظفين
+          </button>
+        </div>
+
+        {sectionTab === 'activity' ? (
+          <section
+            aria-label="سجل نشاط موظفي المتجر"
+            className="nataj-table-card"
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.75rem',
+                padding: '1rem 1.25rem 0.75rem',
+              }}
+            >
+              <div>
+                <h2 style={{ margin: '0 0 0.2rem', color: '#2f4329', fontSize: '1.1rem' }}>
+                  سجل نشاط الموظفين
+                </h2>
+                <p style={{ margin: 0, color: '#5b6157', fontSize: '0.86rem' }}>
+                  متابعة العمليات التي ينفذها موظفو المتجر حسب الصلاحيات الممنوحة
+                </p>
+              </div>
+
+              <select
+                aria-label="تصفية السجل حسب الموظف"
+                className="nataj-pill-input"
+                style={{ minWidth: '210px', width: 'auto' }}
+                value={activityFilterUserId}
+                onChange={(event) =>
+                  setActivityFilterUserId(Number(event.target.value) || 0)
+                }
+              >
+                <option value={0}>جميع الموظفين</option>
+                {(employeesQuery.data ?? []).map((emp) => (
+                  <option key={emp.id} value={emp.user_id}>
+                    {emp.user_name ?? emp.user_email ?? `موظف #${emp.id}`}
+                    {emp.user_username ? ` (@${emp.user_username.replace(/^@/, '')})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {activityLogsQuery.isPending ? (
+              <LoadingState label="جاري تحميل سجل نشاط الموظفين..." />
+            ) : activityLogsQuery.isError ? (
+              <ErrorState
+                message="تعذر تحميل سجل نشاط الموظفين حاليًا."
+                onRetry={() => void activityLogsQuery.refetch()}
+              />
+            ) : filteredActivityLogs.length === 0 ? (
+              <EmptyState
+                title="لا توجد نشاطات مسجلة بعد"
+                description="ستظهر هنا تلقائيًا العمليات التي ينفذها موظفو المتجر."
+              />
+            ) : (
+              <div className="nataj-table-scroll">
+                <table className="nataj-emp-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">اسم الموظف</th>
+                      <th scope="col">العملية</th>
+                      <th scope="col">العنصر / التفاصيل</th>
+                      <th scope="col">التاريخ والوقت</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredActivityLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td>
+                          <div className="nataj-emp-name-cell">
+                            <strong>{log.actor_name}</strong>
+                            {log.actor_username ? (
+                              <span dir="ltr">
+                                @{log.actor_username.replace(/^@/, '')}
+                              </span>
+                            ) : log.actor_email ? (
+                              <span dir="ltr">{log.actor_email}</span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          <strong>
+                            {log.action_label ||
+                              ACTIVITY_ACTION_LABELS[log.action.toLowerCase()] ||
+                              log.action.replace(/_/g, ' ')}
+                          </strong>
+                        </td>
+                        <td>
+                          <span>
+                            {log.target_label ||
+                              ACTIVITY_TARGET_LABELS[
+                                log.target_type.toLowerCase()
+                              ] ||
+                              log.target_type}
+                            {log.target_id !== null ? ` #${log.target_id}` : ''}
+                            {log.details ? ` — ${log.details}` : ''}
+                          </span>
+                        </td>
+                        <td className="tabular-nums">
+                          {formatActivityDate(log.created_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
         <div className="nataj-search-bar-wrap">
           <input
             type="search"
             className="nataj-search-pill"
-            placeholder="ابحث عن موظف بالاسم أو البريد الإلكتروني..."
+            placeholder="ابحث عن موظف بالاسم أو @username أو البريد الإلكتروني..."
             aria-label="ابحث عن موظف"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
@@ -409,8 +662,13 @@ export function StoreEmployeesPage() {
                         <td>
                           <div className="nataj-emp-name-cell">
                             <strong>{displayName}</strong>
+                            {emp.user_username ? (
+                              <span dir="ltr" style={{ color: '#3d6e4c', fontWeight: 700 }}>
+                                @{emp.user_username.replace(/^@/, '')}
+                              </span>
+                            ) : null}
                             {emp.user_email && emp.user_name ? (
-                              <span>{emp.user_email}</span>
+                              <span dir="ltr">{emp.user_email}</span>
                             ) : null}
                           </div>
                         </td>
@@ -480,6 +738,8 @@ export function StoreEmployeesPage() {
             </div>
           )}
         </section>
+          </>
+        )}
       </main>
 
       {addOpen ? (
@@ -527,17 +787,123 @@ export function StoreEmployeesPage() {
             >
               <div className="form-field">
                 <label htmlFor="invite_employee_email">
-                  البريد الإلكتروني للموظف (مسجل مسبقًا)
+                  البريد الإلكتروني للموظف أو @username أو الاسم الكامل (مسجل مسبقًا)
                 </label>
                 <input
                   id="invite_employee_email"
-                  type="email"
+                  type="text"
                   className="nataj-pill-input"
-                  placeholder="employee@example.com"
+                  placeholder="ابحث بالاسم أو @username أو employee@example.com..."
                   value={inviteEmail}
-                  onChange={(event) => setInviteEmail(event.target.value)}
+                  onChange={(event) => {
+                    setInviteEmail(event.target.value);
+                    setSelectedCandidate(null);
+                  }}
                   required
                 />
+                {selectedCandidate ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.5rem',
+                      marginTop: '0.35rem',
+                      padding: '0.45rem 0.75rem',
+                      borderRadius: '12px',
+                      backgroundColor: '#eef5ea',
+                      border: '1px solid #b5caaa',
+                      fontSize: '0.84rem',
+                    }}
+                  >
+                    <span>
+                      <strong>{selectedCandidate.full_name}</strong>
+                      {selectedCandidate.username
+                        ? ` (@${selectedCandidate.username.replace(/^@/, '')})`
+                        : ''}{' '}
+                      — {selectedCandidate.email}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCandidate(null);
+                        setInviteEmail('');
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#9e2a25',
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                      }}
+                    >
+                      تغيير
+                    </button>
+                  </div>
+                ) : candidatesQuery.data && candidatesQuery.data.length > 0 ? (
+                  <div
+                    role="listbox"
+                    aria-label="نتائج البحث عن الموظف"
+                    style={{
+                      marginTop: '0.35rem',
+                      border: '1px solid #d8d5cc',
+                      borderRadius: '12px',
+                      backgroundColor: '#ffffff',
+                      maxHeight: '180px',
+                      overflowY: 'auto',
+                      boxShadow: '0 6px 16px rgba(40, 50, 40, 0.08)',
+                    }}
+                  >
+                    {candidatesQuery.data.map((cand) => (
+                      <button
+                        key={cand.id || cand.email}
+                        type="button"
+                        role="option"
+                        aria-selected={false}
+                        onClick={() => {
+                          setSelectedCandidate(cand);
+                          setInviteEmail(cand.email);
+                          setInviteFieldErrors({});
+                        }}
+                        style={{
+                          width: '100%',
+                          textAlign: 'right',
+                          padding: '0.55rem 0.85rem',
+                          border: 'none',
+                          borderBottom: '1px solid #efeae0',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.12rem',
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        <strong style={{ color: '#1f331e', fontSize: '0.9rem' }}>
+                          {cand.full_name}
+                          {cand.username ? (
+                            <span
+                              dir="ltr"
+                              style={{
+                                marginInlineStart: '0.45rem',
+                                color: '#3d6e4c',
+                                fontWeight: 600,
+                              }}
+                            >
+                              @{cand.username.replace(/^@/, '')}
+                            </span>
+                          ) : null}
+                        </strong>
+                        <span
+                          dir="ltr"
+                          style={{ color: '#6b7166', fontSize: '0.8rem' }}
+                        >
+                          {cand.email}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 {inviteFieldErrors.email ? (
                   <span className="field-error" role="alert">
                     {inviteFieldErrors.email}

@@ -49,6 +49,7 @@ import type {
   CoordinatorPlanResponse,
   CoordinatorPriceMode,
   CoordinatorSessionDetail,
+  CoordinatorSimilarProduct,
   CoordinatorSwapAlternative,
   GeoPriority,
 } from '../types/coordinator';
@@ -123,6 +124,8 @@ type ChatMessage =
       text: string;
       time: string;
       subtle?: boolean;
+      similarProducts?: CoordinatorSimilarProduct[];
+      imageMatchMode?: string;
     }
   | {
       id: string;
@@ -382,6 +385,10 @@ function hydrateSessionMessages(session: CoordinatorSessionDetail): ChatMessage[
       const msgRole = entry.role ?? entry.sender_type;
       const msgText = entry.content ?? entry.message ?? '';
       const msgPlan = entry.plan ?? entry.metadata?.plan ?? null;
+      const msgSimilar =
+        entry.similar_products ?? entry.metadata?.similar_products ?? undefined;
+      const msgImageMode =
+        entry.image_match_mode ?? entry.metadata?.image_match_mode ?? undefined;
 
       if (msgRole === 'user') {
         restored.push({
@@ -405,6 +412,10 @@ function hydrateSessionMessages(session: CoordinatorSessionDetail): ChatMessage[
           kind: 'assistant_text',
           text: msgText,
           time,
+          ...(Array.isArray(msgSimilar) && msgSimilar.length > 0
+            ? { similarProducts: msgSimilar }
+            : {}),
+          ...(msgImageMode ? { imageMatchMode: msgImageMode } : {}),
         });
       }
     }
@@ -654,7 +665,6 @@ export function CoordinatorPage() {
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [liveCallOpen, setLiveCallOpen] = useState(false);
   const [liveCallPhase, setLiveCallPhase] = useState<LiveCallPhase>('idle');
-  const [liveCallTranscript, setLiveCallTranscript] = useState('');
 
   const [swapState, setSwapState] = useState<{
     messageId: string;
@@ -672,9 +682,32 @@ export function CoordinatorPage() {
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string | null>(null);
   const speakAbortRef = useRef<AbortController | null>(null);
+  const bargeInStreamRef = useRef<MediaStream | null>(null);
+  const bargeInContextRef = useRef<AudioContext | null>(null);
+  const bargeInIntervalRef = useRef<number | null>(null);
   const liveCallActiveRef = useRef(false);
   const initialAutoSentRef = useRef(false);
   const autoRestoredRef = useRef(false);
+
+  // Refs synced to latest state so live-call closures never become stale
+  const sessionIdRef = useRef<number | string | null>(sessionId);
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  const contextRef = useRef<LocalChatContext>(context);
+  const lockedProductIdsRef = useRef<number[]>(lockedProductIds);
+  const excludedProductIdsRef = useRef<number[]>(excludedProductIds);
+  const handleSendMessageRef = useRef<
+    (
+      rawMessage: string,
+      overrides?: {
+        lockedIds?: number[];
+        excludedIds?: number[];
+        imageFile?: File | null;
+        imagePreview?: string | null;
+        voiceMode?: boolean;
+      },
+    ) => Promise<string | null>
+  >(async () => null);
+  const startLiveCallTurnRef = useRef<() => void>(() => {});
 
   const effectiveGovernorateId = locationClearedByUser
     ? 0
@@ -746,16 +779,6 @@ export function CoordinatorPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [messages.length]);
-
-  const latestPlan = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) {
-      const msg = messages[i];
-      if (msg.kind === 'assistant_plan') {
-        return msg.plan;
-      }
-    }
-    return null;
-  }, [messages]);
 
   const selectedGovName =
     context.governorateName ||
@@ -1236,6 +1259,9 @@ export function CoordinatorPage() {
       const fallbackReply =
         replyText ||
         'مرحبًا بك! أخبرني بمناسبتك وميزانيتك وسأنسّق لك أفضل باقة من الأسر القريبة.';
+      const similarProducts = Array.isArray(response.similar_products)
+        ? response.similar_products
+        : undefined;
       setMessages((prev) =>
         prev.map((msg) =>
           msg.id === loadingId
@@ -1244,6 +1270,12 @@ export function CoordinatorPage() {
                 kind: 'assistant_text',
                 text: fallbackReply,
                 time: getNowHHMM(),
+                ...(similarProducts && similarProducts.length > 0
+                  ? { similarProducts }
+                  : {}),
+                ...(response.image_match_mode
+                  ? { imageMatchMode: response.image_match_mode }
+                  : {}),
               }
             : msg,
         ),
@@ -1278,6 +1310,7 @@ export function CoordinatorPage() {
       excludedIds?: number[];
       imageFile?: File | null;
       imagePreview?: string | null;
+      voiceMode?: boolean;
     },
   ): Promise<string | null> {
     const fileToSend = overrides?.imageFile ?? pendingImageFile;
@@ -1287,6 +1320,10 @@ export function CoordinatorPage() {
     if (!trimmed || chatMutation.isPending) {
       return null;
     }
+
+    const latestContext = contextRef.current;
+    const latestMessages = messagesRef.current;
+    const latestSessionId = sessionIdRef.current;
 
     setInputText('');
     setPendingImageFile(null);
@@ -1303,7 +1340,7 @@ export function CoordinatorPage() {
           title: trimmed.slice(0, 36),
           preview: trimmed.slice(0, 50),
           updated_at: new Date().toISOString(),
-          context,
+          context: latestContext,
           messages: [],
           suggestedReplies: [],
           budgetOptions: [],
@@ -1314,11 +1351,21 @@ export function CoordinatorPage() {
       ]);
     }
 
-    const activeLockedIds = overrides?.lockedIds ?? lockedProductIds;
-    const activeExcludedIds = overrides?.excludedIds ?? excludedProductIds;
-    const currentPlanItems = latestPlan ? mapPlanToCurrentItems(latestPlan) : [];
+    const activeLockedIds = overrides?.lockedIds ?? lockedProductIdsRef.current;
+    const activeExcludedIds =
+      overrides?.excludedIds ?? excludedProductIdsRef.current;
+    const activePlan = (() => {
+      for (let i = latestMessages.length - 1; i >= 0; i -= 1) {
+        const entry = latestMessages[i];
+        if (entry.kind === 'assistant_plan') {
+          return entry.plan;
+        }
+      }
+      return null;
+    })();
+    const currentPlanItems = activePlan ? mapPlanToCurrentItems(activePlan) : [];
 
-    const historySnapshot = serializeHistory(messages);
+    const historySnapshot = serializeHistory(latestMessages);
     const userMsgId = createMessageId('user');
     setMessages((prev) => [
       ...prev,
@@ -1332,11 +1379,11 @@ export function CoordinatorPage() {
     ]);
 
     const contextPayload: CoordinatorChatContext = {
-      ...(context.occasion ? { occasion: context.occasion } : {}),
-      ...(context.budget ? { budget: context.budget } : {}),
-      currency: context.currency,
-      ...(context.preferences.length > 0
-        ? { preferences: context.preferences }
+      ...(latestContext.occasion ? { occasion: latestContext.occasion } : {}),
+      ...(latestContext.budget ? { budget: latestContext.budget } : {}),
+      currency: latestContext.currency,
+      ...(latestContext.preferences.length > 0
+        ? { preferences: latestContext.preferences }
         : {}),
       ...(!locationClearedByUser && effectiveGovernorateId > 0
         ? { governorate_id: effectiveGovernorateId }
@@ -1351,8 +1398,8 @@ export function CoordinatorPage() {
         ? { district_name: selectedDistName }
         : {}),
       ...(locationClearedByUser ? { clear_location: true } : {}),
-      single_store_preferred: context.singleStorePreferred,
-      price_mode: context.priceMode,
+      single_store_preferred: latestContext.singleStorePreferred,
+      price_mode: latestContext.priceMode,
       ...(activeLockedIds.length > 0
         ? { locked_product_ids: activeLockedIds }
         : {}),
@@ -1365,11 +1412,11 @@ export function CoordinatorPage() {
     };
 
     const payload: CoordinatorChatPayload = {
-      ...(sessionId !== null ? { session_id: sessionId } : {}),
+      ...(latestSessionId !== null ? { session_id: latestSessionId } : {}),
       message: trimmed,
       history: historySnapshot,
       context: contextPayload,
-      ...(context.currency ? { currency: context.currency } : {}),
+      ...(latestContext.currency ? { currency: latestContext.currency } : {}),
       ...(activeLockedIds.length > 0
         ? { locked_product_ids: activeLockedIds }
         : {}),
@@ -1377,6 +1424,7 @@ export function CoordinatorPage() {
         ? { excluded_product_ids: activeExcludedIds }
         : {}),
       ...(fileToSend ? { inspiration_image: fileToSend } : {}),
+      ...(overrides?.voiceMode ? { voice_mode: true } : {}),
       ...(locationClearedByUser
         ? { clear_location: true }
         : {
@@ -1543,11 +1591,95 @@ export function CoordinatorPage() {
     setVoiceNotice('متصفحك لا يدعم التسجيل الصوتي حاليًا.');
   }
 
+  function stopBargeInMonitor() {
+    if (bargeInIntervalRef.current !== null) {
+      window.clearInterval(bargeInIntervalRef.current);
+      bargeInIntervalRef.current = null;
+    }
+    if (bargeInStreamRef.current) {
+      bargeInStreamRef.current.getTracks().forEach((track) => track.stop());
+      bargeInStreamRef.current = null;
+    }
+    if (bargeInContextRef.current) {
+      void bargeInContextRef.current.close().catch(() => {});
+      bargeInContextRef.current = null;
+    }
+  }
+
+  function handleInterruptSpeaking() {
+    stopBargeInMonitor();
+    stopSpeakingAudio();
+    setSpeakingMsgId(null);
+    if (liveCallActiveRef.current) {
+      startLiveCallTurnRef.current();
+    }
+  }
+
+  function startBargeInMonitor() {
+    stopBargeInMonitor();
+    if (
+      typeof window === 'undefined' ||
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof AudioContext === 'undefined'
+    ) {
+      return;
+    }
+
+    void navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((stream) => {
+        if (!liveCallActiveRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        bargeInStreamRef.current = stream;
+        const audioCtx = new AudioContext();
+        bargeInContextRef.current = audioCtx;
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512;
+        source.connect(analyser);
+
+        const dataArray = new Uint8Array(analyser.fftSize);
+        const startedAt = Date.now();
+        let loudFrames = 0;
+
+        bargeInIntervalRef.current = window.setInterval(() => {
+          if (!liveCallActiveRef.current) {
+            stopBargeInMonitor();
+            return;
+          }
+          // مهلة قصيرة (500ms) لتجنّب التقاط بداية صوت السماعة نفسه
+          if (Date.now() - startedAt < 500) return;
+
+          analyser.getByteTimeDomainData(dataArray);
+          let sumSquares = 0;
+          for (let i = 0; i < dataArray.length; i += 1) {
+            const normalized = (dataArray[i] - 128) / 128;
+            sumSquares += normalized * normalized;
+          }
+          const rms = Math.sqrt(sumSquares / dataArray.length);
+          if (rms > 0.085) {
+            loudFrames += 1;
+            if (loudFrames >= 2) {
+              handleInterruptSpeaking();
+            }
+          } else {
+            loudFrames = 0;
+          }
+        }, 90);
+      })
+      .catch(() => {
+        // تعذر فتح المايكروفون للمقاطعة التلقائية — يبقى زر «إيقاف الرد» متاحًا
+      });
+  }
+
   function stopLiveCall() {
     liveCallActiveRef.current = false;
     setLiveCallOpen(false);
     setLiveCallPhase('idle');
-    setLiveCallTranscript('');
+    stopBargeInMonitor();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -1562,6 +1694,7 @@ export function CoordinatorPage() {
 
   function startLiveCallTurn() {
     if (!liveCallActiveRef.current) return;
+    stopBargeInMonitor();
     const RecognitionCtor = getSpeechRecognitionCtor();
     if (!RecognitionCtor) {
       setVoiceNotice(
@@ -1572,7 +1705,6 @@ export function CoordinatorPage() {
     }
 
     setLiveCallPhase('listening');
-    setLiveCallTranscript('');
 
     const recognition = new RecognitionCtor();
     recognition.lang = 'ar-SA';
@@ -1582,22 +1714,25 @@ export function CoordinatorPage() {
     recognition.onresult = (event) => {
       const spoken = (event.results?.[0]?.[0]?.transcript ?? '').trim();
       if (!spoken || !liveCallActiveRef.current) return;
-      setLiveCallTranscript(spoken);
       setLiveCallPhase('analyzing');
 
-      void handleSendMessage(spoken).then((replyText) => {
-        if (!liveCallActiveRef.current) return;
-        if (replyText) {
-          setLiveCallPhase('speaking');
-          speakArabicText(replyText, undefined, () => {
-            if (liveCallActiveRef.current) {
-              startLiveCallTurn();
-            }
-          });
-        } else {
-          startLiveCallTurn();
-        }
-      });
+      void handleSendMessageRef.current(spoken, { voiceMode: true }).then(
+        (replyText) => {
+          if (!liveCallActiveRef.current) return;
+          if (replyText) {
+            setLiveCallPhase('speaking');
+            startBargeInMonitor();
+            speakArabicText(replyText, undefined, () => {
+              stopBargeInMonitor();
+              if (liveCallActiveRef.current) {
+                startLiveCallTurnRef.current();
+              }
+            });
+          } else {
+            startLiveCallTurnRef.current();
+          }
+        },
+      );
     };
 
     recognition.onerror = () => {
@@ -1618,12 +1753,23 @@ export function CoordinatorPage() {
     setVoiceNotice(null);
     liveCallActiveRef.current = true;
     setLiveCallOpen(true);
-    startLiveCallTurn();
+    startLiveCallTurnRef.current();
   }
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+    messagesRef.current = messages;
+    contextRef.current = context;
+    lockedProductIdsRef.current = lockedProductIds;
+    excludedProductIdsRef.current = excludedProductIds;
+    handleSendMessageRef.current = handleSendMessage;
+    startLiveCallTurnRef.current = startLiveCallTurn;
+  });
 
   useEffect(() => {
     return () => {
       liveCallActiveRef.current = false;
+      stopBargeInMonitor();
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -2205,18 +2351,12 @@ export function CoordinatorPage() {
                   {liveCallPhase === 'listening'
                     ? 'جاري الاستماع...'
                     : liveCallPhase === 'analyzing'
-                      ? 'جاري تحليل طلبك...'
+                      ? 'جاري التحليل...'
                       : liveCallPhase === 'speaking'
-                        ? 'المنسّق يتحدث الآن...'
+                        ? 'يتحدث الآن...'
                         : 'المكالمة جاهزة — اضغط للتحدث'}
                 </span>
               </div>
-
-              {liveCallTranscript ? (
-                <p className="nataj-live-stage-transcript">
-                  «{liveCallTranscript}»
-                </p>
-              ) : null}
 
               <div
                 className={`nataj-live-orb-wrap is-${liveCallPhase}`}
@@ -2252,11 +2392,22 @@ export function CoordinatorPage() {
               </div>
 
               <div className="nataj-live-stage-controls">
+                {liveCallPhase === 'speaking' ? (
+                  <button
+                    type="button"
+                    className="nataj-live-stop-reply-btn"
+                    onClick={handleInterruptSpeaking}
+                  >
+                    <span aria-hidden="true">⏹</span>
+                    <span>إيقاف الرد</span>
+                  </button>
+                ) : null}
+
                 {liveCallPhase === 'idle' ? (
                   <button
                     type="button"
                     className="nataj-olive-pill"
-                    onClick={startLiveCallTurn}
+                    onClick={() => startLiveCallTurnRef.current()}
                   >
                     تحدث مجددًا
                   </button>
@@ -2388,6 +2539,96 @@ export function CoordinatorPage() {
                               >
                                 <p className="nataj-chat-text">{msg.text}</p>
                               </article>
+
+                              {msg.similarProducts &&
+                              msg.similarProducts.length > 0 ? (
+                                <div
+                                  className="nataj-coord-similar-grid"
+                                  aria-label="المنتجات الشبيهة بالصورة"
+                                >
+                                  {msg.similarProducts.map((prod) => {
+                                    const imgUrl =
+                                      prod.primary_thumbnail ||
+                                      prod.primary_image ||
+                                      '/images/hero-banner.jpg';
+                                    const shortCur = formatShortCurrency(
+                                      prod.currency,
+                                    );
+                                    return (
+                                      <article
+                                        key={prod.id}
+                                        className="nataj-coord-similar-card"
+                                      >
+                                        <div className="nataj-coord-similar-media">
+                                          <Link
+                                            to={`/products/${prod.id}`}
+                                            state={{
+                                              backTo: `${location.pathname}${location.search}`,
+                                            }}
+                                          >
+                                            <img src={imgUrl} alt={prod.name} />
+                                          </Link>
+                                          {typeof prod.similarity_score ===
+                                          'number' ? (
+                                            <span className="nataj-product-badge is-match">
+                                              تطابق{' '}
+                                              {Math.round(
+                                                prod.similarity_score <= 1
+                                                  ? prod.similarity_score * 100
+                                                  : prod.similarity_score,
+                                              )}
+                                              %
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                        <div className="nataj-coord-similar-body">
+                                          <h3 className="nataj-coord-item-title">
+                                            <Link
+                                              to={`/products/${prod.id}`}
+                                              state={{
+                                                backTo: `${location.pathname}${location.search}`,
+                                              }}
+                                            >
+                                              {prod.name}
+                                            </Link>
+                                          </h3>
+                                          <span className="nataj-coord-store-link">
+                                            <StoreIcon size={13} />
+                                            <span>{prod.store_name}</span>
+                                            {prod.store_is_verified ? (
+                                              <VerifiedBadgeIcon size={13} />
+                                            ) : null}
+                                          </span>
+                                          <strong className="nataj-coord-effective-price">
+                                            {formatNumericAmount(prod.price)}{' '}
+                                            {shortCur}
+                                          </strong>
+                                          <div className="nataj-coord-item-actions">
+                                            <Link
+                                              to={`/products/${prod.id}`}
+                                              state={{
+                                                backTo: `${location.pathname}${location.search}`,
+                                              }}
+                                              className="nataj-coord-card-btn"
+                                            >
+                                              عرض المنتج
+                                            </Link>
+                                            <button
+                                              type="button"
+                                              disabled
+                                              aria-disabled="true"
+                                              title="سيتوفر لاحقًا"
+                                              className="nataj-coord-card-btn"
+                                            >
+                                              أضف للسلة
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </article>
+                                    );
+                                  })}
+                                </div>
+                              ) : null}
                               <div className="nataj-chat-meta-under is-assistant">
                                 <button
                                   type="button"

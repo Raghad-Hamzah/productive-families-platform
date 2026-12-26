@@ -2,7 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   PinIcon,
   SearchIcon,
@@ -16,6 +16,10 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFilterPopover } from '../components/LocationFilterPopover';
 import { listMapStores, type StoreDetails } from '../services/storesService';
+import {
+  attachResilientTileLayer,
+  type MapLayerMode,
+} from '../utils/leafletTiles';
 import './storesMap.css';
 
 const DEFAULT_CENTER: [number, number] = [14.5, 44.2];
@@ -60,6 +64,8 @@ type MapStoreWithDistance = StoreDetails & {
 };
 
 export function StoresMapPage() {
+  const [searchParams] = useSearchParams();
+  const initialStoreIdParam = Number(searchParams.get('storeId'));
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -77,7 +83,13 @@ export function StoresMapPage() {
   } | null>(null);
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
-  const [selectedStoreId, setSelectedStoreId] = useState<number | null>(null);
+  const [layerMode, setLayerMode] = useState<MapLayerMode>('streets');
+  const [tilesUnavailable, setTilesUnavailable] = useState(false);
+  const [selectedStoreId, setSelectedStoreId] = useState<number | null>(() =>
+    Number.isInteger(initialStoreIdParam) && initialStoreIdParam > 0
+      ? initialStoreIdParam
+      : null,
+  );
 
   const storesMapQuery = useQuery({
     queryKey: ['stores', 'map'],
@@ -166,11 +178,6 @@ export function StoresMapPage() {
       zoomControl: true,
     });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
-    }).addTo(map);
-
     markersLayerRef.current = L.layerGroup().addTo(map);
     mapInstanceRef.current = map;
 
@@ -200,6 +207,16 @@ export function StoresMapPage() {
       markersLayerRef.current = null;
     };
   }, []);
+
+  // ربط طبقة البلاطات مع تبديل تلقائي بين CARTO / Esri / OSM أو وضع القمر الصناعي
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    return attachResilientTileLayer(map, layerMode, {
+      onTileLoaded: () => setTilesUnavailable(false),
+      onAllFailed: () => setTilesUnavailable(true),
+    });
+  }, [layerMode]);
 
   // تحديث الدبابيس عند تغيّر المتاجر أو التحديد أو موقع المستخدم
   useEffect(() => {
@@ -249,6 +266,27 @@ export function StoresMapPage() {
       map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
     }
   }, [filteredStores, selectedStore, selectedStoreId, userCoords]);
+
+  function handleRecenterMap() {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    setSelectedStoreId(null);
+    if (filteredStores.length > 0) {
+      const bounds: [number, number][] = filteredStores.map((s) => [
+        s.latNum,
+        s.lngNum,
+      ]);
+      if (userCoords) {
+        bounds.push([userCoords.lat, userCoords.lng]);
+      }
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+    } else if (userCoords) {
+      map.setView([userCoords.lat, userCoords.lng], 12);
+    } else {
+      map.setView(DEFAULT_CENTER, 7);
+    }
+    map.invalidateSize();
+  }
 
   function handleNearestToMe() {
     setGeoError(null);
@@ -323,11 +361,40 @@ export function StoresMapPage() {
               {geoLoading ? 'جارٍ تحديد موقعك...' : 'الأقرب لموقعي 📍'}
             </span>
           </button>
+
+          <button
+            type="button"
+            className="nataj-sage-pill"
+            onClick={() => {
+              setTilesUnavailable(false);
+              setLayerMode((prev) =>
+                prev === 'streets' ? 'satellite' : 'streets',
+              );
+            }}
+          >
+            <span>
+              {layerMode === 'streets' ? '🛰️ قمر صناعي' : '🗺️ خريطة شوارع'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="nataj-sage-pill"
+            onClick={handleRecenterMap}
+          >
+            <span>🎯 إعادة التوسيط</span>
+          </button>
         </section>
 
         {geoError ? (
           <p className="field-error" role="alert">
             {geoError}
+          </p>
+        ) : null}
+
+        {tilesUnavailable ? (
+          <p className="field-error" role="status">
+            تعذر الاتصال بخوادم صور الخريطة حاليًا. يرجى التحقق من اتصال الإنترنت ثم إعادة المحاولة.
           </p>
         ) : null}
 

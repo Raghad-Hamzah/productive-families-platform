@@ -21,6 +21,10 @@ import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import {
+  ImageLightbox,
+  type LightboxImageItem,
+} from '../components/ImageLightbox';
 import { LoadingState } from '../components/LoadingState';
 import { ProductCard } from '../components/ProductCard';
 import { getStoreAnalytics } from '../services/analyticsService';
@@ -69,6 +73,13 @@ export function StoreDetailsPage() {
   const [noticeMessage] = useState<string | null>(initialNotice);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [draftFollowState, setDraftFollowState] = useState<boolean | null>(null);
+  const [draftFollowersCount, setDraftFollowersCount] = useState<number | null>(
+    null,
+  );
+  const [storeLightboxImages, setStoreLightboxImages] = useState<
+    LightboxImageItem[]
+  >([]);
+  const [storeLightboxIndex, setStoreLightboxIndex] = useState(0);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
 
@@ -129,6 +140,9 @@ export function StoreDetailsPage() {
     onSuccess: (res) => {
       if (res) {
         setDraftFollowState(res.is_following);
+        if (typeof res.followers_count === 'number') {
+          setDraftFollowersCount(res.followers_count);
+        }
       }
       setErrorBanner(null);
       void queryClient.invalidateQueries({
@@ -264,13 +278,39 @@ export function StoreDetailsPage() {
           className="nataj-store-identity-hero"
         >
           <div className="nataj-store-identity-main">
-            <div className="nataj-store-avatar-lg" aria-hidden="true">
-              {store.logo ? (
+            {store.logo ? (
+              <button
+                type="button"
+                className="nataj-store-avatar-lg"
+                aria-label={`عرض صورة متجر ${store.name} مكبرة`}
+                title="اضغط لعرض الصورة مكبرة وتنزيلها"
+                style={{ cursor: 'zoom-in', padding: 0, border: 'none' }}
+                onClick={() => {
+                  const imgs: LightboxImageItem[] = [
+                    {
+                      url: store.logo as string,
+                      alt: `شعار متجر ${store.name}`,
+                      filename: `${store.name.replace(/\s+/g, '-')}-logo.jpg`,
+                    },
+                  ];
+                  if (store.cover_image) {
+                    imgs.push({
+                      url: store.cover_image,
+                      alt: `غلاف متجر ${store.name}`,
+                      filename: `${store.name.replace(/\s+/g, '-')}-cover.jpg`,
+                    });
+                  }
+                  setStoreLightboxImages(imgs);
+                  setStoreLightboxIndex(0);
+                }}
+              >
                 <img src={store.logo} alt={store.name} />
-              ) : (
-                store.name.trim().charAt(0) || <StoreIcon size={36} />
-              )}
-            </div>
+              </button>
+            ) : (
+              <div className="nataj-store-avatar-lg" aria-hidden="true">
+                {store.name.trim().charAt(0) || <StoreIcon size={36} />}
+              </div>
+            )}
 
             <span className="nataj-vertical-divider" aria-hidden="true" />
 
@@ -308,16 +348,50 @@ export function StoreDetailsPage() {
                 ) : null}
 
                 {store.show_on_map && store.latitude && store.longitude ? (
-                  <a
-                    href={`https://www.openstreetmap.org/?mlat=${encodeURIComponent(store.latitude)}&mlon=${encodeURIComponent(store.longitude)}#map=16/${encodeURIComponent(store.latitude)}/${encodeURIComponent(store.longitude)}`}
-                    target="_blank"
-                    rel="noreferrer"
+                  <Link
+                    to={`/stores/map?storeId=${store.id}`}
                     className="nataj-store-loc-inline"
                     style={{ color: '#3e4f37', fontWeight: 700 }}
                   >
                     <PinIcon size={16} />
                     <span>عرض الموقع على الخريطة</span>
-                  </a>
+                  </Link>
+                ) : null}
+
+                {store.cover_image ? (
+                  <button
+                    type="button"
+                    className="nataj-store-loc-inline"
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      cursor: 'pointer',
+                      color: '#3e4f37',
+                      fontWeight: 700,
+                      fontFamily: 'inherit',
+                    }}
+                    onClick={() => {
+                      const imgs: LightboxImageItem[] = [
+                        {
+                          url: store.cover_image as string,
+                          alt: `غلاف متجر ${store.name}`,
+                          filename: `${store.name.replace(/\s+/g, '-')}-cover.jpg`,
+                        },
+                      ];
+                      if (store.logo) {
+                        imgs.push({
+                          url: store.logo,
+                          alt: `شعار متجر ${store.name}`,
+                          filename: `${store.name.replace(/\s+/g, '-')}-logo.jpg`,
+                        });
+                      }
+                      setStoreLightboxImages(imgs);
+                      setStoreLightboxIndex(0);
+                    }}
+                  >
+                    <span>🖼️ عرض غلاف المتجر</span>
+                  </button>
                 ) : null}
 
                 <span className="nataj-store-loc-inline">
@@ -338,7 +412,7 @@ export function StoreDetailsPage() {
             </div>
             <span className="nataj-metric-sep" aria-hidden="true" />
             <div className="nataj-metric-cell">
-              <strong>{store.followers_count ?? 0}</strong>
+              <strong>{draftFollowersCount ?? store.followers_count ?? 0}</strong>
               <span>المتابعون</span>
             </div>
             <span className="nataj-metric-sep" aria-hidden="true" />
@@ -568,6 +642,15 @@ export function StoreDetailsPage() {
           </div>
         )}
       </div>
+
+      <ImageLightbox
+        open={storeLightboxImages.length > 0}
+        images={storeLightboxImages}
+        currentIndex={storeLightboxIndex}
+        onChangeIndex={setStoreLightboxIndex}
+        onClose={() => setStoreLightboxImages([])}
+        ariaLabel={`عرض صورة متجر ${store.name} مكبرة`}
+      />
 
       {shareModalOpen ? (
         <div

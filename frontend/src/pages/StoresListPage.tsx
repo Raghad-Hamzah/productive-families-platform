@@ -60,8 +60,34 @@ export function StoresListPage() {
       }
       return followStore(storeId);
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       setFollowNotice(null);
+      if (res && typeof res.followers_count === 'number') {
+        queryClient.setQueriesData(
+          { queryKey: ['stores', 'list'] },
+          (old: unknown) => {
+            if (
+              typeof old !== 'object' ||
+              old === null ||
+              !('results' in old) ||
+              !Array.isArray((old as { results?: unknown }).results)
+            ) {
+              return old;
+            }
+            const paginatedOld = old as {
+              results: Array<{ id: number; followers_count?: number }>;
+            };
+            return {
+              ...paginatedOld,
+              results: paginatedOld.results.map((item) =>
+                item.id === res.store_id
+                  ? { ...item, followers_count: res.followers_count }
+                  : item,
+              ),
+            };
+          },
+        );
+      }
       void queryClient.invalidateQueries({
         queryKey: ['interactions', 'following-stores'],
       });

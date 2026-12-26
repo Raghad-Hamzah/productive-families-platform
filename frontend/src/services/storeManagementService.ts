@@ -55,8 +55,31 @@ export type VerificationDocumentItem = VerificationDocument & {
 export type StoreEmployeeItem = StoreEmployee & {
   user_email?: string;
   user_name?: string;
+  user_username?: string | null;
   store_name?: string;
   owner_name?: string;
+};
+
+export type EmployeeCandidateItem = {
+  id: number;
+  full_name: string;
+  email: string;
+  username?: string | null;
+};
+
+export type StoreActivityLogItem = {
+  id: number;
+  actor_id: number | null;
+  actor_name: string;
+  actor_username?: string | null;
+  actor_email?: string | null;
+  action: string;
+  action_label?: string;
+  target_type: string;
+  target_label?: string;
+  target_id: number | null;
+  details?: string;
+  created_at: string;
 };
 
 export type UploadVerificationDocumentPayload = {
@@ -74,7 +97,10 @@ export type StorePaymentAccountPayload = {
 };
 
 export type InviteEmployeePayload = {
-  email: string;
+  email?: string;
+  username?: string;
+  identifier?: string;
+  user_id?: number;
   permissions: StoreEmployeePermission[];
 };
 
@@ -203,6 +229,12 @@ function normalizeStoreEmployee(input: unknown): StoreEmployeeItem {
         : typeof raw.full_name === 'string'
           ? raw.full_name
           : undefined,
+    user_username:
+      typeof raw.user_username === 'string' && raw.user_username
+        ? raw.user_username
+        : typeof raw.username === 'string' && raw.username
+          ? raw.username
+          : null,
     store_name: typeof raw.store_name === 'string' ? raw.store_name : undefined,
     owner_name: typeof raw.owner_name === 'string' ? raw.owner_name : undefined,
     employment_status: status,
@@ -311,17 +343,130 @@ export async function inviteStoreEmployee(
   storeId: number,
   payload: InviteEmployeePayload,
 ): Promise<StoreEmployeeItem> {
+  const bodyPayload: Record<string, unknown> = {
+    permissions: payload.permissions,
+  };
+  if (payload.email?.trim()) {
+    bodyPayload.email = payload.email.trim().toLowerCase();
+  }
+  if (payload.username?.trim()) {
+    bodyPayload.username = payload.username.trim().replace(/^@+/, '');
+  }
+  if (payload.identifier?.trim()) {
+    bodyPayload.identifier = payload.identifier.trim();
+  }
+  if (typeof payload.user_id === 'number' && payload.user_id > 0) {
+    bodyPayload.user_id = payload.user_id;
+  }
+
   const response = await apiClient<unknown>(
     `/api/v1/stores/${storeId}/employees`,
     {
       method: 'POST',
-      body: JSON.stringify({
-        email: payload.email.trim().toLowerCase(),
-        permissions: payload.permissions,
-      }),
+      body: JSON.stringify(bodyPayload),
     },
   );
   return normalizeStoreEmployee(response);
+}
+
+export async function searchEmployeeCandidates(
+  storeId: number,
+  query: string,
+): Promise<EmployeeCandidateItem[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/employee-candidates?q=${encodeURIComponent(trimmed)}`,
+  );
+  return unwrapList<unknown>(response)
+    .map((entry): EmployeeCandidateItem | null => {
+      const raw = unwrapObject(entry);
+      const id = typeof raw.id === 'number' ? raw.id : 0;
+      const email = typeof raw.email === 'string' ? raw.email : '';
+      if (!id && !email) return null;
+      return {
+        id,
+        full_name:
+          typeof raw.full_name === 'string'
+            ? raw.full_name
+            : typeof raw.user_name === 'string'
+              ? raw.user_name
+              : email || `مستخدم #${id}`,
+        email,
+        username:
+          typeof raw.username === 'string' && raw.username
+            ? raw.username
+            : null,
+      };
+    })
+    .filter((item): item is EmployeeCandidateItem => item !== null);
+}
+
+export async function listStoreActivityLogs(
+  storeId: number,
+  employeeUserId?: number,
+): Promise<StoreActivityLogItem[]> {
+  const query =
+    typeof employeeUserId === 'number' && employeeUserId > 0
+      ? `?user_id=${employeeUserId}`
+      : '';
+  const response = await apiClient<unknown>(
+    `/api/v1/stores/${storeId}/activity-logs${query}`,
+  );
+  return unwrapList<unknown>(response).map((entry) => {
+    const raw = unwrapObject(entry);
+    const meta =
+      typeof raw.metadata === 'object' && raw.metadata !== null
+        ? (raw.metadata as Record<string, unknown>)
+        : null;
+    const detailsText =
+      typeof raw.details === 'string' && raw.details.trim()
+        ? raw.details.trim()
+        : typeof raw.description === 'string' && raw.description.trim()
+          ? raw.description.trim()
+          : typeof meta?.name === 'string'
+            ? meta.name
+            : typeof meta?.product_name === 'string'
+              ? meta.product_name
+              : undefined;
+
+    return {
+      id: typeof raw.id === 'number' ? raw.id : 0,
+      actor_id:
+        typeof raw.actor_id === 'number'
+          ? raw.actor_id
+          : typeof raw.user_id === 'number'
+            ? raw.user_id
+            : null,
+      actor_name:
+        typeof raw.actor_name === 'string' && raw.actor_name.trim()
+          ? raw.actor_name.trim()
+          : typeof raw.user_name === 'string' && raw.user_name.trim()
+            ? raw.user_name.trim()
+            : typeof raw.actor_email === 'string'
+              ? raw.actor_email
+              : 'موظف',
+      actor_username:
+        typeof raw.actor_username === 'string' && raw.actor_username
+          ? raw.actor_username
+          : null,
+      actor_email:
+        typeof raw.actor_email === 'string' ? raw.actor_email : null,
+      action: typeof raw.action === 'string' ? raw.action : '',
+      action_label:
+        typeof raw.action_label === 'string' && raw.action_label.trim()
+          ? raw.action_label.trim()
+          : undefined,
+      target_type: typeof raw.target_type === 'string' ? raw.target_type : '',
+      target_label:
+        typeof raw.target_label === 'string' && raw.target_label.trim()
+          ? raw.target_label.trim()
+          : undefined,
+      target_id: typeof raw.target_id === 'number' ? raw.target_id : null,
+      details: detailsText,
+      created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+    };
+  });
 }
 
 export async function updateStoreEmployee(

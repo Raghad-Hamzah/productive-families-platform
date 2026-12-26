@@ -27,6 +27,7 @@ import { BackButton } from '../components/BackButton';
 import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { ImageLightbox } from '../components/ImageLightbox';
 import { LoadingState } from '../components/LoadingState';
 import {
   PRODUCT_REPORT_REASONS,
@@ -156,12 +157,26 @@ export function ProductDetailsPage() {
       setDraftLikesCount(res.likes_count);
       setInteractionNotice(null);
       setShowGuestPrompt(false);
+      if (storeId && typeof res.store_likes_count === 'number') {
+        queryClient.setQueryData(
+          ['stores', 'detail', storeId],
+          (old: unknown) =>
+            typeof old === 'object' && old !== null
+              ? { ...(old as Record<string, unknown>), likes_count: res.store_likes_count }
+              : old,
+        );
+      }
       void queryClient.invalidateQueries({
         queryKey: ['catalog', 'product', parsedProductId],
       });
       void queryClient.invalidateQueries({
         queryKey: ['stores'],
       });
+      if (storeId) {
+        void queryClient.invalidateQueries({
+          queryKey: ['stores', 'detail', storeId],
+        });
+      }
     },
     onError: (err) => {
       const apiErr = err as { status?: number };
@@ -722,68 +737,18 @@ export function ProductDetailsPage() {
         )}
       </main>
 
-      {lightboxOpen && activeImage ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="عرض صورة المنتج مكبرة"
-          className="nataj-lightbox-backdrop"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) {
-              setLightboxOpen(false);
-            }
-          }}
-        >
-          <button
-            type="button"
-            aria-label="إغلاق عرض الصورة"
-            className="nataj-lightbox-close-btn"
-            onClick={() => setLightboxOpen(false)}
-          >
-            <CloseIcon size={22} />
-          </button>
-
-          {galleryImages.length > 1 ? (
-            <button
-              type="button"
-              aria-label="الصورة السابقة"
-              className="nataj-gallery-nav-btn is-prev"
-              onClick={() =>
-                setCurrentIdx(
-                  (prev) =>
-                    (prev - 1 + galleryImages.length) % galleryImages.length,
-                )
-              }
-            >
-              <ChevronRightIcon size={24} />
-            </button>
-          ) : null}
-
-          <div className="nataj-lightbox-content">
-            <img
-              src={activeImage.image}
-              alt={activeImage.alt_text || product?.name || 'صورة المنتج'}
-              className="nataj-lightbox-img"
-            />
-            <span className="nataj-lightbox-counter">
-              {safeIdx + 1} / {galleryImages.length}
-            </span>
-          </div>
-
-          {galleryImages.length > 1 ? (
-            <button
-              type="button"
-              aria-label="الصورة التالية"
-              className="nataj-gallery-nav-btn is-next"
-              onClick={() =>
-                setCurrentIdx((prev) => (prev + 1) % galleryImages.length)
-              }
-            >
-              <ChevronLeftIcon size={24} />
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      <ImageLightbox
+        open={lightboxOpen && Boolean(activeImage)}
+        images={galleryImages.map((img, idx) => ({
+          url: img.image,
+          alt: img.alt_text || product?.name || `صورة المنتج ${idx + 1}`,
+          filename: `${(product?.name || 'product').replace(/\s+/g, '-')}-${idx + 1}.jpg`,
+        }))}
+        currentIndex={safeIdx}
+        onChangeIndex={setCurrentIdx}
+        onClose={() => setLightboxOpen(false)}
+        ariaLabel="عرض صورة المنتج مكبرة"
+      />
 
       {/* Comments Modal / Drawer */}
       {commentsOpen && product ? (

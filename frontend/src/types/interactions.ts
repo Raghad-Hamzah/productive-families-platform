@@ -25,6 +25,7 @@ export type ProductLikeResponse = {
   product_id: number;
   is_liked: boolean;
   likes_count: number;
+  store_likes_count?: number;
 };
 
 export type ProductFavorite = {

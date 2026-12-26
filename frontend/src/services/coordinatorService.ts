@@ -55,6 +55,9 @@ export async function chatCoordinator(
       if (payload.clear_location) {
         formData.append('clear_location', 'true');
       }
+      if (payload.voice_mode) {
+        formData.append('voice_mode', 'true');
+      }
       if (payload.governorate_id) {
         formData.append('governorate_id', String(payload.governorate_id));
       }
