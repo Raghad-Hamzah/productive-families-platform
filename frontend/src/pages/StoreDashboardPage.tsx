@@ -227,7 +227,7 @@ export function StoreDashboardPage() {
       id: 'support',
       label: 'الدعم والمساعدة',
       icon: <SupportIcon size={24} />,
-      onSelect: () => navigate(`/support?storeId=${store.id}`),
+      onSelect: () => navigate(`/store/${store.id}/support`),
     },
   ];
 

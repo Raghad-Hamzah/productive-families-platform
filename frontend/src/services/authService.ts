@@ -530,6 +530,24 @@ export async function googleAuth(payload: {
   };
 }
 
+export async function getGoogleAuthConfig(): Promise<{
+  client_id: string;
+  enabled: boolean;
+}> {
+  const response = await apiClient<unknown>('/api/v1/auth/google/config');
+  const raw = unwrapDataPayload<Record<string, unknown>>(response);
+  const clientId =
+    typeof raw?.client_id === 'string'
+      ? raw.client_id.trim()
+      : typeof raw?.google_client_id === 'string'
+        ? raw.google_client_id.trim()
+        : '';
+  return {
+    client_id: clientId,
+    enabled: Boolean(raw?.enabled ?? clientId.length > 0),
+  };
+}
+
 export async function requestPasswordReset(email: string): Promise<void> {
   await apiClient<unknown>('/api/v1/auth/password-reset/request', {
     method: 'POST',

@@ -47,6 +47,7 @@ import { StoreOffersPage } from '../pages/StoreOffersPage';
 import { StoreOrdersPage } from '../pages/StoreOrdersPage';
 import { StoreProductFormPage } from '../pages/StoreProductFormPage';
 import { StoreProductsPage } from '../pages/StoreProductsPage';
+import { StoreSupportChatPage } from '../pages/StoreSupportChatPage';
 import { StoresListPage } from '../pages/StoresListPage';
 import { StoresMapPage } from '../pages/StoresMapPage';
 import { SupportPage } from '../pages/SupportPage';
@@ -177,6 +178,12 @@ export function AppRoutes() {
               path=":storeId/messages"
               element={<MessagesPage mode="store" />}
             />
+          </Route>
+        </Route>
+
+        <Route element={<RequireStoreAccess />}>
+          <Route path="/store" element={<StoreLayout />}>
+            <Route path=":storeId/support" element={<StoreSupportChatPage />} />
           </Route>
         </Route>
 

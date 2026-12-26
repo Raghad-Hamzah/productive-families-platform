@@ -379,22 +379,42 @@ export function StoresMapPage() {
           </p>
         ) : null}
 
-        {storesMapQuery.isPending ? (
-          <LoadingState label="جارٍ تحميل خريطة المتاجر..." />
-        ) : storesMapQuery.isError ? (
+        {storesMapQuery.isError ? (
           <ErrorState
             message="تعذر تحميل بيانات خريطة المتاجر حاليًا."
             onRetry={() => void storesMapQuery.refetch()}
           />
-        ) : (
-          <div className="nataj-stores-map-grid">
-            <div className="nataj-stores-map-stage">
+        ) : null}
+
+        <div className="nataj-stores-map-grid">
+          <div
+            className="nataj-stores-map-stage"
+            style={{ position: 'relative' }}
+          >
+            <div
+              ref={mapContainerRef}
+              className="nataj-stores-map-canvas"
+              style={{ width: '100%', minHeight: '420px' }}
+              aria-label="خريطة المتاجر التفاعلية"
+            />
+
+            {storesMapQuery.isPending ? (
               <div
-                ref={mapContainerRef}
-                className="nataj-stores-map-canvas"
-                style={{ width: '100%', minHeight: '420px' }}
-                aria-label="خريطة المتاجر التفاعلية"
-              />
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  zIndex: 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'rgba(252, 250, 245, 0.78)',
+                  backdropFilter: 'blur(2px)',
+                  borderRadius: 'inherit',
+                }}
+              >
+                <LoadingState label="جارٍ تحميل خريطة المتاجر..." />
+              </div>
+            ) : null}
 
               {selectedStore ? (
                 <article
@@ -522,7 +542,6 @@ export function StoresMapPage() {
               )}
             </aside>
           </div>
-        )}
       </main>
     </div>
   );

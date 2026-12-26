@@ -170,6 +170,17 @@ export function ProductDetailsPage() {
               : old,
         );
       }
+      queryClient.setQueryData(
+        ['catalog', 'product', parsedProductId],
+        (old: unknown) =>
+          typeof old === 'object' && old !== null
+            ? {
+                ...(old as Record<string, unknown>),
+                is_liked: res.is_liked,
+                likes_count: res.likes_count,
+              }
+            : old,
+      );
       void queryClient.invalidateQueries({
         queryKey: ['catalog', 'product', parsedProductId],
       });

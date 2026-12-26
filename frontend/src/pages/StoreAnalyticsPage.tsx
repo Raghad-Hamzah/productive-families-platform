@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  AiRecommendationsList,
+  ActivityHeatmapChart,
   DonutDistributionChart,
+  GroupedBarChart,
   HorizontalBarChart,
+  LineAreaChart,
 } from '../components/AnalyticsCharts';
 import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
@@ -11,15 +13,6 @@ import { LoadingState } from '../components/LoadingState';
 import { getStoreAnalytics } from '../services/analyticsService';
 import { useActiveStore } from './useActiveStore';
 import './analyticsPages.css';
-
-function formatCurrencyValue(value: string): string {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return '0';
-  return num.toLocaleString('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-}
 
 export function StoreAnalyticsPage() {
   const { activeStoreId, storeQuery } = useActiveStore();
@@ -44,10 +37,9 @@ export function StoreAnalyticsPage() {
       <main className="nataj-page-container nataj-analytics-container">
         <header className="nataj-analytics-header">
           <div>
-            <h1>نشاطات وتحليلات المتجر — {store?.name ?? ''}</h1>
+            <h1>نشاطات المتجر — {store?.name ?? ''}</h1>
             <p>
-              متابعة الأداء الحقيقي والمبيعات والتفاعل والتوصيات الذكية لتطوير
-              متجرك
+              متابعة تفاعل العملاء ونمو الطلبات وأداء المنتجات والعروض وأوقات الذروة
             </p>
           </div>
           <BackButton to={`/store/${activeStoreId}`} label="العودة للوحة المتجر" />
@@ -87,6 +79,10 @@ export function StoreAnalyticsPage() {
                 <strong>{data.participating_campaigns}</strong>
               </article>
               <article className="nataj-analytics-kpi-card">
+                <span>إجمالي الطلبات</span>
+                <strong>{data.total_orders}</strong>
+              </article>
+              <article className="nataj-analytics-kpi-card">
                 <span>الطلبات المكتملة</span>
                 <strong>{data.completed_orders}</strong>
               </article>
@@ -94,28 +90,19 @@ export function StoreAnalyticsPage() {
                 <span>الطلبات المرفوضة</span>
                 <strong>{data.rejected_orders}</strong>
               </article>
-              <article className="nataj-analytics-kpi-card">
-                <span>إجمالي الطلبات</span>
-                <strong>{data.total_orders}</strong>
-              </article>
             </section>
 
-            <section
-              className="nataj-analytics-sales-grid"
-              aria-label="إجمالي المبيعات حسب العملة"
-            >
-              <article className="nataj-analytics-sales-card">
-                <span>إجمالي المبيعات (ريال يمني)</span>
-                <strong>
-                  {formatCurrencyValue(data.total_order_value_yer)} ر.ي
-                </strong>
-              </article>
-              <article className="nataj-analytics-sales-card is-sar">
-                <span>إجمالي المبيعات (ريال سعودي)</span>
-                <strong>
-                  {formatCurrencyValue(data.total_order_value_sar)} ر.س
-                </strong>
-              </article>
+            <section className="nataj-analytics-charts-grid">
+              <LineAreaChart
+                title="نمو طلبات المتجر"
+                data={data.orders_trend}
+                primaryLabel="الطلبات"
+              />
+              <DonutDistributionChart
+                title="توزيع حالات الطلبات"
+                data={data.order_status_distribution}
+                emptyMessage="ستظهر حالات الطلبات بمجرد استلام طلبات جديدة."
+              />
             </section>
 
             <section className="nataj-analytics-charts-grid">
@@ -133,17 +120,17 @@ export function StoreAnalyticsPage() {
               />
             </section>
 
-            <DonutDistributionChart
-              title="توزيع المنتجات حسب التصنيفات"
-              data={data.category_distribution}
-              emptyMessage="أضيفي منتجات في تصنيفات مختلفة لعرض التوزيع."
-            />
-
-            <AiRecommendationsList
-              title="توصيات الذكاء الاصطناعي لمتجرك"
-              summary={data.insights_summary}
-              recommendations={data.recommendations}
-            />
+            <section className="nataj-analytics-charts-grid">
+              <GroupedBarChart
+                title="مقارنة أداء العروض مقابل المنتجات العادية"
+                data={data.offers_comparison}
+                seriesLabels={['بعروض', 'عادي']}
+              />
+              <ActivityHeatmapChart
+                title="أوقات الذروة والتفاعل على المتجر"
+                cells={data.peak_hours_heatmap}
+              />
+            </section>
           </>
         )}
       </main>
