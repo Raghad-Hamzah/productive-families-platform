@@ -71,6 +71,8 @@ export type AuthMeProfile = {
   isActive: boolean;
   isVerified: boolean;
   hasTwoFactorEnabled: boolean;
+  hasAdminPassword: boolean;
+  mustChangeAdminPassword: boolean;
   lastLogin?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -133,6 +135,12 @@ type RawAuthMe = {
   employeeStores?: unknown;
   admin_two_factor_verified?: unknown;
   adminTwoFactorVerified?: unknown;
+  admin_password_verified?: unknown;
+  adminPasswordVerified?: unknown;
+  has_admin_password?: unknown;
+  hasAdminPassword?: unknown;
+  must_change_admin_password?: unknown;
+  mustChangeAdminPassword?: unknown;
   has_two_factor_enabled?: unknown;
   hasTwoFactorEnabled?: unknown;
   last_login?: unknown;
@@ -341,6 +349,17 @@ export function mapAuthMeToProfile(payload: unknown): AuthMeProfile {
   const adminTwoFactorVerified = Boolean(
     raw.admin_two_factor_verified ?? raw.adminTwoFactorVerified,
   );
+  const adminPasswordVerified = Boolean(
+    raw.admin_password_verified ??
+      raw.adminPasswordVerified ??
+      adminTwoFactorVerified,
+  );
+  const hasAdminPassword = Boolean(
+    raw.has_admin_password ?? raw.hasAdminPassword,
+  );
+  const mustChangeAdminPassword = Boolean(
+    raw.must_change_admin_password ?? raw.mustChangeAdminPassword,
+  );
   const hasTwoFactorEnabled = Boolean(
     raw.has_two_factor_enabled ?? raw.hasTwoFactorEnabled,
   );
@@ -353,6 +372,9 @@ export function mapAuthMeToProfile(payload: unknown): AuthMeProfile {
     ownedStoreIds,
     employeeStores,
     adminTwoFactorVerified,
+    adminPasswordVerified,
+    hasAdminPassword,
+    mustChangeAdminPassword,
   };
 
   return {
@@ -366,6 +388,8 @@ export function mapAuthMeToProfile(payload: unknown): AuthMeProfile {
     isActive: raw.is_active === undefined ? true : Boolean(raw.is_active),
     isVerified: Boolean(raw.is_verified),
     hasTwoFactorEnabled,
+    hasAdminPassword,
+    mustChangeAdminPassword,
     lastLogin:
       typeof raw.last_login === 'string'
         ? raw.last_login
@@ -472,4 +496,72 @@ export async function updateMe(
 
 export function logout(): void {
   tokenStorage.clear();
+}
+
+export type GoogleAuthResponse =
+  | {
+      requires_district: true;
+      email: string;
+      full_name: string;
+    }
+  | ({
+      requires_district?: false;
+    } & AuthResult);
+
+export async function googleAuth(payload: {
+  id_token: string;
+  district_id?: number;
+}): Promise<GoogleAuthResponse> {
+  const response = await apiClient<unknown>('/api/v1/auth/google', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  const raw = unwrapDataPayload<Record<string, unknown>>(response);
+  if (raw?.requires_district) {
+    return {
+      requires_district: true,
+      email: typeof raw.email === 'string' ? raw.email : '',
+      full_name: typeof raw.full_name === 'string' ? raw.full_name : '',
+    };
+  }
+  return {
+    requires_district: false,
+    ...normalizeAuthResult(response),
+  };
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await apiClient<unknown>('/api/v1/auth/password-reset/request', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim().toLowerCase() }),
+  });
+}
+
+export async function confirmPasswordReset(payload: {
+  email: string;
+  otp_code: string;
+  new_password: string;
+  totp_code?: string;
+}): Promise<void> {
+  await apiClient<unknown>('/api/v1/auth/password-reset/confirm', {
+    method: 'POST',
+    body: JSON.stringify({
+      email: payload.email.trim().toLowerCase(),
+      otp_code: payload.otp_code.trim(),
+      new_password: payload.new_password,
+      ...(payload.totp_code?.trim()
+        ? { totp_code: payload.totp_code.trim() }
+        : {}),
+    }),
+  });
+}
+
+export async function changePassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<void> {
+  await apiClient<unknown>('/api/v1/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }

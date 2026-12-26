@@ -1,5 +1,6 @@
-import type { MouseEvent } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useCart } from '../app/useCart';
 import type { Product } from '../types/catalog';
 import { formatCurrencyArabic } from '../services/catalogService';
 import {
@@ -54,6 +55,13 @@ export function ProductCard({
 }: ProductCardProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { addToCart } = useCart();
+  const [addedFeedback, setAddedFeedback] = useState(false);
+
+  const isUnavailable =
+    product.availability_status === 'out_of_stock' ||
+    product.availability_status === 'archived' ||
+    product.quantity <= 0;
 
   function handleOpen() {
     if (onOpenProduct) {
@@ -70,8 +78,23 @@ export function ProductCard({
     onToggleFavorite?.(product);
   }
 
-  function handleLockedClick(event: MouseEvent<HTMLButtonElement>) {
+  function handleOrderNowClick(event: MouseEvent<HTMLButtonElement>) {
     event.stopPropagation();
+    if (isUnavailable) return;
+    navigate(`/checkout?mode=direct&productId=${product.id}&quantity=1`);
+  }
+
+  function handleAddToCartClick(event: MouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+    if (isUnavailable) return;
+    void addToCart(product, 1)
+      .then(() => {
+        setAddedFeedback(true);
+        window.setTimeout(() => setAddedFeedback(false), 1800);
+      })
+      .catch(() => {
+        // خطأ الشبكة يُعالج داخل useCart
+      });
   }
 
   const imageUrl =
@@ -189,35 +212,25 @@ export function ProductCard({
           <div className="nataj-v05-btn-wrap">
             <button
               type="button"
-              disabled
-              aria-disabled="true"
-              title="سيتوفر لاحقًا"
+              disabled={isUnavailable}
               className="nataj-fav-pill-btn is-olive"
-              onClick={handleLockedClick}
+              onClick={handleOrderNowClick}
             >
               <CartIcon size={16} />
-              <span>الطلب الآن</span>
+              <span>{isUnavailable ? 'غير متوفر' : 'الطلب الآن'}</span>
             </button>
-            <span role="tooltip" className="nataj-v05-tooltip">
-              سيتوفر لاحقًا
-            </span>
           </div>
 
           <div className="nataj-v05-btn-wrap">
             <button
               type="button"
-              disabled
-              aria-disabled="true"
-              title="سيتوفر لاحقًا"
+              disabled={isUnavailable}
               className="nataj-fav-pill-btn is-cream"
-              onClick={handleLockedClick}
+              onClick={handleAddToCartClick}
             >
               <CartIcon size={16} />
-              <span>إضافة للسلة</span>
+              <span>{addedFeedback ? 'تمت الإضافة ✓' : 'إضافة للسلة'}</span>
             </button>
-            <span role="tooltip" className="nataj-v05-tooltip">
-              سيتوفر لاحقًا
-            </span>
           </div>
         </div>
       </div>

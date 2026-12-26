@@ -5,7 +5,9 @@ import { useAuth } from '../app/useAuth';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import {
   BarChartIcon,
+  ChatIcon,
   ChevronLeftIcon,
+  ClipboardOrdersIcon,
   FollowPersonIcon,
   GroupIcon,
   ShieldCheckIcon,
@@ -171,6 +173,18 @@ export function StoreDashboardPage() {
       onSelect: () => navigate(`/store/${store.id}/offers`),
     },
     {
+      id: 'orders',
+      label: 'الطلبات',
+      icon: <ClipboardOrdersIcon size={24} />,
+      onSelect: () => navigate(`/store/${store.id}/orders`),
+    },
+    {
+      id: 'messages',
+      label: 'المحادثات',
+      icon: <ChatIcon size={24} />,
+      onSelect: () => navigate(`/store/${store.id}/messages`),
+    },
+    {
       id: 'details',
       label: 'بيانات المتجر',
       icon: <StoreIcon size={24} />,
@@ -213,28 +227,22 @@ export function StoreDashboardPage() {
       id: 'support',
       label: 'الدعم والمساعدة',
       icon: <SupportIcon size={24} />,
-      onSelect: () =>
-        setInfoDialog({
-          title: 'الدعم والمساعدة',
-          icon: <SupportIcon size={22} />,
-          description:
-            'لأي استفسارات حول توثيق المتجر أو الصلاحيات، يمكنك التواصل مع فريق دعم منصة نتاج عبر البريد support@nataj.local.',
-        }),
+      onSelect: () => navigate(`/support?storeId=${store.id}`),
     },
   ];
 
   const employeeMenuItems: DashboardMenuItem[] = [
-    ...(employeePermissions.has('manage_products')
-      ? [ownerMenuItems[0]]
-      : []),
+    ...(employeePermissions.has('manage_products') ? [ownerMenuItems[0]] : []),
     ...(employeePermissions.has('manage_products') ||
     employeePermissions.has('manage_campaign_products')
       ? [ownerMenuItems[1]]
       : []),
-    ...(employeePermissions.has('view_analytics')
-      ? [ownerMenuItems[6]]
+    ...(employeePermissions.has('manage_orders') ? [ownerMenuItems[2]] : []),
+    ...(employeePermissions.has('reply_to_conversations')
+      ? [ownerMenuItems[3]]
       : []),
-    ownerMenuItems[8],
+    ...(employeePermissions.has('view_analytics') ? [ownerMenuItems[8]] : []),
+    ownerMenuItems[10],
   ];
 
   const menuItems = isOwner ? ownerMenuItems : employeeMenuItems;

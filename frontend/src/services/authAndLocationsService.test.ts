@@ -187,6 +187,9 @@ describe('locationsService and authService', () => {
         },
       ],
       adminTwoFactorVerified: false,
+      adminPasswordVerified: false,
+      hasAdminPassword: false,
+      mustChangeAdminPassword: false,
     });
 
     logout();

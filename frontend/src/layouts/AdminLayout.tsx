@@ -1,10 +1,14 @@
-﻿import {
+﻿import { useMutation } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
+import {
   Link,
   Outlet,
   useLocation,
   useSearchParams,
 } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
+import { changeAdminPassword } from '../services/adminService';
+import { extractSubmissionError } from '../utils/formErrors';
 import {
   BarChartIcon,
   ClipboardOrdersIcon,
@@ -14,18 +18,70 @@ import {
   LogoutIcon,
   MegaphoneIcon,
   NatajBrandMark,
+  PinIcon,
   SettingsIcon,
   ShieldCheckIcon,
   StoreIcon,
+  SupportIcon,
   TagIcon,
   UserIcon,
 } from '../components/AppIcons';
 import '../pages/storeManagement.css';
 
 export function AdminLayout() {
-  const { user, signOut } = useAuth();
+  const { user, profile, refreshSession, signOut } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+
+  const [dismissedForceChange, setDismissedForceChange] = useState(false);
+  const [showChangeForm, setShowChangeForm] = useState(false);
+  const [curAdminPass, setCurAdminPass] = useState('');
+  const [newAdminPass, setNewAdminPass] = useState('');
+  const [confirmAdminPass, setConfirmAdminPass] = useState('');
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [laterNotice, setLaterNotice] = useState(false);
+
+  const changeAdminPassMutation = useMutation({
+    mutationFn: () =>
+      changeAdminPassword({
+        current_admin_password: curAdminPass,
+        new_admin_password: newAdminPass,
+      }),
+    onSuccess: async () => {
+      setCurAdminPass('');
+      setNewAdminPass('');
+      setConfirmAdminPass('');
+      setModalError(null);
+      setDismissedForceChange(true);
+      await refreshSession();
+    },
+    onError: (err) => {
+      setModalError(
+        extractSubmissionError(err, 'تعذر تغيير كلمة مرور الإدارة.').message,
+      );
+    },
+  });
+
+  function handleForceChangeSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setModalError(null);
+    if (!curAdminPass) {
+      setModalError('يرجى إدخال كلمة المرور المبدئية الحالية.');
+      return;
+    }
+    if (newAdminPass.length < 8) {
+      setModalError('كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل.');
+      return;
+    }
+    if (newAdminPass !== confirmAdminPass) {
+      setModalError('تأكيد كلمة المرور غير متطابق.');
+      return;
+    }
+    changeAdminPassMutation.mutate();
+  }
+
+  const showMustChangeModal =
+    Boolean(profile?.mustChangeAdminPassword) && !dismissedForceChange;
 
   const isSuperuser = Boolean(user?.isSuperuser);
   const permissions = user?.adminPermissions ?? [];
@@ -121,16 +177,44 @@ export function AdminLayout() {
             ) : null}
 
             {canManageReports ? (
+              <>
+                <Link
+                  to="/admin?tab=reports"
+                  role="tab"
+                  aria-selected={activeTab === 'reports'}
+                  className={`nataj-admin-side-link${
+                    activeTab === 'reports' ? ' active' : ''
+                  }`}
+                >
+                  <FlagIcon size={20} />
+                  <span>إدارة البلاغات</span>
+                </Link>
+
+                <Link
+                  to="/admin?tab=support"
+                  role="tab"
+                  aria-selected={activeTab === 'support'}
+                  className={`nataj-admin-side-link${
+                    activeTab === 'support' ? ' active' : ''
+                  }`}
+                >
+                  <SupportIcon size={20} />
+                  <span>تذاكر الدعم</span>
+                </Link>
+              </>
+            ) : null}
+
+            {canManageStores ? (
               <Link
-                to="/admin?tab=reports"
+                to="/admin?tab=locations"
                 role="tab"
-                aria-selected={activeTab === 'reports'}
+                aria-selected={activeTab === 'locations'}
                 className={`nataj-admin-side-link${
-                  activeTab === 'reports' ? ' active' : ''
+                  activeTab === 'locations' ? ' active' : ''
                 }`}
               >
-                <FlagIcon size={20} />
-                <span>إدارة البلاغات</span>
+                <PinIcon size={20} />
+                <span>المحافظات والمديريات</span>
               </Link>
             ) : null}
 
@@ -190,13 +274,17 @@ export function AdminLayout() {
               </Link>
             ) : null}
 
-            <span
-              className="nataj-admin-side-link disabled"
-              title="سيتوفر في الإصدارات القادمة"
+            <Link
+              to="/admin?tab=settings"
+              role="tab"
+              aria-selected={activeTab === 'settings'}
+              className={`nataj-admin-side-link${
+                activeTab === 'settings' ? ' active' : ''
+              }`}
             >
               <SettingsIcon size={20} />
               <span>الإعدادات</span>
-            </span>
+            </Link>
           </nav>
 
           <div className="nataj-admin-sidebar-footer">
@@ -255,9 +343,126 @@ export function AdminLayout() {
         </header>
 
         <main className="nataj-admin-main">
+          {laterNotice ? (
+            <div className="form-banner-success" role="status" style={{ marginBottom: '0.85rem' }}>
+              يمكنك تغيير كلمة مرور الإدارة في أي وقت من قسم «الإعدادات» في القائمة الجانبية.
+            </div>
+          ) : null}
           <Outlet />
         </main>
       </div>
+
+      {showMustChangeModal ? (
+        <div className="nataj-modal-overlay" role="presentation">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="force-admin-pass-heading"
+            className="nataj-inline-modal"
+            style={{ maxWidth: '480px', width: '100%' }}
+          >
+            <div className="nataj-inline-modal-header">
+              <h2 id="force-admin-pass-heading">تغيير كلمة مرور الإدارة</h2>
+            </div>
+
+            <p style={{ margin: '0 0 1rem', color: '#4b5046', lineHeight: 1.65 }}>
+              تم الدخول باستخدام كلمة المرور المبدئية الممنوحة لك. هل تريد تغيير
+              كلمة مرور الإدارة الآن أم لاحقًا من إعدادات لوحة الإدارة؟
+            </p>
+
+            {modalError ? (
+              <div className="form-banner-error" role="alert">
+                {modalError}
+              </div>
+            ) : null}
+
+            {!showChangeForm ? (
+              <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setDismissedForceChange(true);
+                    setLaterNotice(true);
+                  }}
+                >
+                  تغيير لاحقًا
+                </button>
+                <button
+                  type="button"
+                  className="nataj-olive-pill"
+                  onClick={() => setShowChangeForm(true)}
+                >
+                  تغيير الآن
+                </button>
+              </div>
+            ) : (
+              <form className="form-stack" onSubmit={handleForceChangeSubmit}>
+                <div className="form-field">
+                  <label htmlFor="modal_cur_admin_pass">
+                    كلمة المرور المبدئية الحالية
+                  </label>
+                  <input
+                    id="modal_cur_admin_pass"
+                    type="password"
+                    className="nataj-pill-input"
+                    value={curAdminPass}
+                    onChange={(e) => setCurAdminPass(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="modal_new_admin_pass">
+                    كلمة مرور الإدارة الجديدة
+                  </label>
+                  <input
+                    id="modal_new_admin_pass"
+                    type="password"
+                    className="nataj-pill-input"
+                    value={newAdminPass}
+                    onChange={(e) => setNewAdminPass(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label htmlFor="modal_confirm_admin_pass">
+                    تأكيد كلمة المرور الجديدة
+                  </label>
+                  <input
+                    id="modal_confirm_admin_pass"
+                    type="password"
+                    className="nataj-pill-input"
+                    value={confirmAdminPass}
+                    onChange={(e) => setConfirmAdminPass(e.target.value)}
+                    required
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      setDismissedForceChange(true);
+                      setLaterNotice(true);
+                    }}
+                  >
+                    تغيير لاحقًا
+                  </button>
+                  <button
+                    type="submit"
+                    className="nataj-olive-pill"
+                    disabled={changeAdminPassMutation.isPending}
+                  >
+                    {changeAdminPassMutation.isPending
+                      ? 'جارٍ التحديث...'
+                      : 'حفظ كلمة المرور'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

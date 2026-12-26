@@ -10,6 +10,7 @@ import {
 } from '../components/AppIcons';
 import { markGuestAuthDismissed } from '../app/guestGate';
 import { AuthModalShell } from '../components/AuthModalShell';
+import { GoogleAuthButton } from '../components/GoogleAuthButton';
 import { LocationFields } from '../components/LocationFields';
 import { registerSchema } from '../schemas/authSchemas';
 import { getMe, register } from '../services/authService';
@@ -281,6 +282,20 @@ export function RegisterPage() {
         >
           {registerMutation.isPending ? 'جارٍ إنشاء الحساب...' : 'إنشاء حساب'}
         </button>
+
+        <div className="nataj-auth-oauth-wrap">
+          <div className="nataj-auth-oauth-divider">
+            <span>أو</span>
+          </div>
+          <GoogleAuthButton
+            disabled={registerMutation.isPending}
+            onError={setSubmitError}
+            onSuccess={(me) => {
+              signIn(me.sessionUser, me);
+              navigate('/', { replace: true });
+            }}
+          />
+        </div>
       </form>
 
       <p className="nataj-auth-switch">

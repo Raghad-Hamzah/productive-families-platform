@@ -9,6 +9,7 @@ import {
   LogoutIcon,
   PencilIcon,
   SettingsIcon,
+  SupportIcon,
   UserIcon,
 } from '../components/AppIcons';
 import { BackButton } from '../components/BackButton';
@@ -17,7 +18,18 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFields } from '../components/LocationFields';
 import { profileUpdateSchema } from '../schemas/authSchemas';
-import { getMe, updateMe, type AuthMeProfile } from '../services/authService';
+import {
+  changePassword,
+  getMe,
+  updateMe,
+  type AuthMeProfile,
+} from '../services/authService';
+import {
+  getNotificationPreferences,
+  updateNotificationPreferences,
+  type NotificationPreferences,
+} from '../services/notificationsService';
+import './commercePages.css';
 import {
   extractSubmissionError,
   mapZodErrorToFieldErrors,
@@ -43,8 +55,15 @@ export function ProfileSettingsPage() {
     {
       to: '/profile/settings/privacy',
       title: 'الخصوصية والأمان',
-      description: 'مراجعة بيانات الحساب وخيارات الأمان والخصوصية',
+      description: 'تغيير كلمة المرور وإدارة أمان حسابك',
       icon: <LockIcon size={22} />,
+      danger: false,
+    },
+    {
+      to: '/support',
+      title: 'الدعم والمساعدة',
+      description: 'الأسئلة الشائعة وإرسال تذاكر الدعم ومتابعتها',
+      icon: <SupportIcon size={22} />,
       danger: false,
     },
     {
@@ -317,7 +336,73 @@ export function ProfileEditAccountPage() {
   );
 }
 
+const NOTIFICATION_PREF_LABELS: Array<{
+  key: keyof NotificationPreferences;
+  title: string;
+  desc: string;
+}> = [
+  {
+    key: 'order_updates',
+    title: 'تحديثات الطلبات',
+    desc: 'إشعارات عند قبول الطلب أو تحضيره أو جاهزيته للتسليم',
+  },
+  {
+    key: 'new_messages',
+    title: 'الرسائل الجديدة',
+    desc: 'إشعارات عند وصول رسائل جديدة في المحادثات',
+  },
+  {
+    key: 'store_updates',
+    title: 'حالة المتجر والوثائق',
+    desc: 'إشعارات اعتماد المتجر ووثائق التحقق ودعوات الموظفين',
+  },
+  {
+    key: 'offers_and_campaigns',
+    title: 'العروض والحملات الموسمية',
+    desc: 'تنبيهات الخصومات الجديدة والحملات الموسمية النشطة',
+  },
+  {
+    key: 'product_comments',
+    title: 'تعليقات المنتجات',
+    desc: 'إشعارات عند إضافة تعليقات جديدة على منتجاتك',
+  },
+];
+
 export function ProfileNotificationsSettingsPage() {
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const [optimisticPrefs, setOptimisticPrefs] =
+    useState<NotificationPreferences | null>(null);
+
+  const prefsQuery = useQuery({
+    queryKey: ['notifications', 'preferences'],
+    queryFn: getNotificationPreferences,
+  });
+
+  const updatePrefsMutation = useMutation({
+    mutationFn: updateNotificationPreferences,
+    onSuccess: (updated) => {
+      setOptimisticPrefs(updated);
+      setErrorNotice(null);
+      setSavedNotice('تم حفظ تفضيلات الإشعارات بنجاح.');
+    },
+    onError: (err) => {
+      setErrorNotice(
+        extractSubmissionError(err, 'تعذر حفظ تفضيلات الإشعارات حاليًا.').message,
+      );
+    },
+  });
+
+  const prefs = optimisticPrefs ?? prefsQuery.data;
+
+  function handleToggle(key: keyof NotificationPreferences) {
+    if (!prefs) return;
+    const next = { ...prefs, [key]: !prefs[key] };
+    setOptimisticPrefs(next);
+    setSavedNotice(null);
+    updatePrefsMutation.mutate({ [key]: next[key] });
+  }
+
   return (
     <div className="nataj-botanical-page">
       <BotanicalCorners />
@@ -335,10 +420,46 @@ export function ProfileNotificationsSettingsPage() {
           <BackButton to="/profile/settings" label="العودة إلى الإعدادات" />
         </header>
 
-        <section className="nataj-settings-detail-card">
-          <p style={{ margin: 0, color: '#444840', lineHeight: 1.7 }}>
-            خيارات تخصيص إشعارات العروض والطلبات والمتاجر غير متاحة في هذا الإصدار وستتوفر قريبًا.
-          </p>
+        <section className="nataj-settings-detail-card form-stack">
+          {savedNotice ? (
+            <div className="form-banner-success" role="status">
+              {savedNotice}
+            </div>
+          ) : null}
+          {errorNotice ? (
+            <div className="form-banner-error" role="alert">
+              {errorNotice}
+            </div>
+          ) : null}
+
+          {prefsQuery.isPending ? (
+            <LoadingState label="جارٍ تحميل تفضيلات الإشعارات..." />
+          ) : prefsQuery.isError || !prefs ? (
+            <ErrorState
+              message="تعذر تحميل إعدادات الإشعارات حاليًا."
+              onRetry={() => void prefsQuery.refetch()}
+            />
+          ) : (
+            NOTIFICATION_PREF_LABELS.map((item) => (
+              <label key={item.key} className="nataj-toggle-row">
+                <div>
+                  <strong style={{ display: 'block', color: '#1f2b1f' }}>
+                    {item.title}
+                  </strong>
+                  <span style={{ fontSize: '0.84rem', color: '#5b6157' }}>
+                    {item.desc}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={prefs[item.key]}
+                  disabled={updatePrefsMutation.isPending}
+                  onChange={() => handleToggle(item.key)}
+                  style={{ width: 20, height: 20, accentColor: '#3d6e4c' }}
+                />
+              </label>
+            ))
+          )}
         </section>
       </div>
     </div>
@@ -347,6 +468,50 @@ export function ProfileNotificationsSettingsPage() {
 
 export function ProfilePrivacySettingsPage() {
   const { profile } = useAuth();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const changePassMutation = useMutation({
+    mutationFn: () =>
+      changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    onSuccess: () => {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setErrorMsg(null);
+      setSuccessMsg('تم تغيير كلمة المرور بنجاح.');
+    },
+    onError: (err) => {
+      setErrorMsg(
+        extractSubmissionError(err, 'تعذر تغيير كلمة المرور، تحقق من كلمة المرور الحالية.').message,
+      );
+    },
+  });
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSuccessMsg(null);
+    setErrorMsg(null);
+    if (!currentPassword) {
+      setErrorMsg('يرجى إدخال كلمة المرور الحالية.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setErrorMsg('كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setErrorMsg('تأكيد كلمة المرور الجديدة غير متطابق.');
+      return;
+    }
+    changePassMutation.mutate();
+  }
 
   return (
     <div className="nataj-botanical-page">
@@ -372,9 +537,70 @@ export function ProfilePrivacySettingsPage() {
               <input type="email" dir="ltr" value={profile.email} disabled readOnly />
             </div>
           ) : null}
-          <p style={{ margin: 0, color: '#444840', lineHeight: 1.7 }}>
-            خيارات تغيير كلمة المرور وإدارة الجلسات النشطة ستتوفر في الإصدارات القادمة.
-          </p>
+
+          {successMsg ? (
+            <div className="form-banner-success" role="status">
+              {successMsg}
+            </div>
+          ) : null}
+          {errorMsg ? (
+            <div className="form-banner-error" role="alert">
+              {errorMsg}
+            </div>
+          ) : null}
+
+          <form className="form-stack" onSubmit={handleSubmit} noValidate>
+            <h2 style={{ margin: '0.25rem 0 0', fontSize: '1.05rem', color: '#2f4329' }}>
+              تغيير كلمة المرور
+            </h2>
+
+            <div className="form-field">
+              <label htmlFor="privacy_current_pass">كلمة المرور الحالية</label>
+              <input
+                id="privacy_current_pass"
+                type="password"
+                className="nataj-pill-input"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="privacy_new_pass">كلمة المرور الجديدة</label>
+              <input
+                id="privacy_new_pass"
+                type="password"
+                className="nataj-pill-input"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="privacy_confirm_pass">تأكيد كلمة المرور الجديدة</label>
+              <input
+                id="privacy_confirm_pass"
+                type="password"
+                className="nataj-pill-input"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="nataj-olive-pill"
+              disabled={changePassMutation.isPending}
+              style={{ alignSelf: 'flex-start' }}
+            >
+              {changePassMutation.isPending
+                ? 'جارٍ التحديث...'
+                : 'تحديث كلمة المرور'}
+            </button>
+          </form>
         </section>
       </div>
     </div>

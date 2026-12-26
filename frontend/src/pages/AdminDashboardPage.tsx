@@ -26,7 +26,10 @@ import {
 } from '../components/AppIcons';
 import { AdminAnalyticsSection } from './AdminAnalyticsSection';
 import { AdminCampaignsSection } from './AdminCampaignsSection';
+import { AdminLocationsSection } from './AdminLocationsSection';
 import { AdminReportsSection } from './AdminReportsSection';
+import { AdminSettingsSection } from './AdminSettingsSection';
+import { AdminSupportSection } from './AdminSupportSection';
 import { AdminUsersPromoteSection } from './AdminUsersPromoteSection';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
@@ -79,10 +82,13 @@ type AdminTab =
   | 'documents'
   | 'categories'
   | 'reports'
+  | 'support'
+  | 'locations'
   | 'campaigns'
   | 'supervisors'
   | 'audit'
-  | 'analytics';
+  | 'analytics'
+  | 'settings';
 
 type DocumentPreviewState = {
   docId: number;
@@ -862,13 +868,14 @@ export function AdminDashboardPage() {
     isSuperuser || permissions.includes('view_platform_analytics');
 
   const availableTabs: AdminTab[] = [
-    ...(canManageStores ? (['stores'] as const) : []),
+    ...(canManageStores ? (['stores', 'locations'] as const) : []),
     ...(canManageDocs ? (['documents'] as const) : []),
     ...(canManageProducts ? (['categories'] as const) : []),
-    ...(canManageReports ? (['reports'] as const) : []),
+    ...(canManageReports ? (['reports', 'support'] as const) : []),
     ...(canManageCampaigns ? (['campaigns'] as const) : []),
     ...(isSuperuser ? (['supervisors', 'audit'] as const) : []),
     ...(canViewAnalytics ? (['analytics'] as const) : []),
+    'settings',
   ];
 
   const tabFromUrl = searchParams.get('tab') as AdminTab | null;
@@ -2426,12 +2433,24 @@ export function AdminDashboardPage() {
         <AdminReportsSection onBanner={setAdminActionBanner} />
       ) : null}
 
+      {activeTab === 'support' && canManageReports ? (
+        <AdminSupportSection onBanner={setAdminActionBanner} />
+      ) : null}
+
+      {activeTab === 'locations' && canManageStores ? (
+        <AdminLocationsSection onBanner={setAdminActionBanner} />
+      ) : null}
+
       {activeTab === 'campaigns' && canManageCampaigns ? (
         <AdminCampaignsSection onBanner={setAdminActionBanner} />
       ) : null}
 
       {activeTab === 'analytics' && canViewAnalytics ? (
         <AdminAnalyticsSection />
+      ) : null}
+
+      {activeTab === 'settings' ? (
+        <AdminSettingsSection onBanner={setAdminActionBanner} />
       ) : null}
 
       {reviewingStore ? (

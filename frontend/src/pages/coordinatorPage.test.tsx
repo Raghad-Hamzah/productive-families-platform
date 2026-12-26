@@ -213,7 +213,7 @@ describe('CoordinatorPage & campaign 409 regression', () => {
     expect(
       (screen.getByRole('button', { name: 'إضافة للطلب' }) as HTMLButtonElement)
         .disabled,
-    ).toBe(true);
+    ).toBe(false);
 
     // التأكد من إرسال history في الرسالة الثانية
     const chatCalls = fetchSpy.mock.calls.filter(([reqUrl]) =>

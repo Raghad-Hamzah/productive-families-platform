@@ -107,7 +107,11 @@ export function RequireAdminGate({
       ? user.adminPermissions.includes(requiredPermission)
       : user.adminPermissions.length > 0);
 
-  if (!hasPermission || !user.adminTwoFactorVerified) {
+  const isAdminVerified = Boolean(
+    user.adminPasswordVerified || user.adminTwoFactorVerified,
+  );
+
+  if (!hasPermission || !isAdminVerified) {
     return <Navigate to="/" replace />;
   }
 

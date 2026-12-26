@@ -110,12 +110,12 @@ describe('HomePage exact design & behavior', () => {
 
     renderApp('/');
 
-    const bellButtons = await screen.findAllByRole('button', { name: 'الإشعارات' });
-    const cartButtons = await screen.findAllByRole('button', { name: 'سلة التسوق' });
-    expect(bellButtons.length).toBeGreaterThan(0);
-    expect(cartButtons.length).toBeGreaterThan(0);
-    expect((bellButtons[0] as HTMLButtonElement).disabled).toBe(true);
-    expect((cartButtons[0] as HTMLButtonElement).disabled).toBe(true);
+    const bellLinks = await screen.findAllByRole('link', { name: 'الإشعارات' });
+    const cartLinks = await screen.findAllByRole('link', { name: 'سلة التسوق' });
+    expect(bellLinks.length).toBeGreaterThan(0);
+    expect(cartLinks.length).toBeGreaterThan(0);
+    expect(bellLinks[0].getAttribute('href')).toBe('/notifications');
+    expect(cartLinks[0].getAttribute('href')).toBe('/cart');
   });
 
   it('يفعّل بانر نسق مناسبتك والاقتراحات الذكية لتفتح صفحة المنسّق الذكي /coordinator', async () => {
