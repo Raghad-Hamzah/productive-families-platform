@@ -596,3 +596,20 @@ class ProductAPITests(APITestCase):
             both_res.data["payment_options"],
             Product.PaymentOptions.BOTH,
         )
+
+        from stores.models import StoreActivityLog
+
+        self.assertTrue(
+            StoreActivityLog.objects.filter(
+                store=self.store_a,
+                action="create_product",
+                target_id=prod_id,
+            ).exists()
+        )
+        self.assertTrue(
+            StoreActivityLog.objects.filter(
+                store=self.store_a,
+                action="update_product",
+                target_id=prod_id,
+            ).exists()
+        )

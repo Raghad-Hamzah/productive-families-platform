@@ -390,3 +390,33 @@ class StoreBlockedUser(models.Model):
 
     def __str__(self):
         return f"{self.user.email} blocked from {self.store.name}"
+
+
+class StoreActivityLog(models.Model):
+    store = models.ForeignKey(
+        Store,
+        on_delete=models.CASCADE,
+        related_name="activity_logs",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="store_activity_logs",
+    )
+    action = models.CharField(max_length=80, db_index=True)
+    action_label = models.CharField(max_length=150)
+    target_type = models.CharField(max_length=80, db_index=True)
+    target_label = models.CharField(max_length=150)
+    target_id = models.PositiveBigIntegerField(null=True, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Store activity log"
+        verbose_name_plural = "Store activity logs"
+
+    def __str__(self):
+        return f"{self.store_id} - {self.action}"

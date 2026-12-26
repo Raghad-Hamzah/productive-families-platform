@@ -128,10 +128,14 @@ def request_coordinator_transcribe(audio_file):
     )
 
 
-def request_coordinator_speak(text):
+def request_coordinator_speak(text, voice=None):
     """Forward text-to-speech synthesis request to coordinator-service /speak."""
+    speak_payload = {"text": text}
+    if voice:
+        speak_payload["voice"] = voice
+
     request_kwargs = {
-        "json": {"text": text},
+        "json": speak_payload,
         "timeout": _get_request_timeout(),
     }
     headers = get_ai_internal_headers()
@@ -173,7 +177,8 @@ def request_coordinator_speak(text):
         if raw_content_type.lower().startswith("audio/")
         else "audio/mpeg"
     )
-    return response.content, content_type
+    tts_engine = (response.headers.get("X-TTS-Engine") or "").strip() or None
+    return response.content, content_type, tts_engine
 
 
 def check_coordinator_health():

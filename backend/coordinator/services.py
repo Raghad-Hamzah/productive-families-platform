@@ -4,18 +4,23 @@ import os
 import re
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import (
     Case,
     Count,
     Exists,
+    F,
     IntegerField,
     OuterRef,
     Prefetch,
     Q,
+    Subquery,
     Value,
     When,
 )
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -24,9 +29,10 @@ from catalog.models import Category, Product
 from catalog.permissions import get_public_products_queryset_filter
 from catalog.serializers import ProductSerializer
 from catalog.thumbnails import sanitize_product_image
+from interactions.models import ProductLike, StoreFollow
 from locations.models import District, Governorate
-from promotions.models import Offer
-from stores.models import VerificationDocument
+from promotions.models import CampaignProduct, Offer, SeasonalCampaign
+from stores.models import Store, VerificationDocument
 
 from .models import CoordinatorMessage, CoordinatorSession
 
@@ -282,14 +288,32 @@ def prepare_chat_image_payload(uploaded_image):
     image_base64 = base64.b64encode(image_bytes).decode("ascii")
 
     visually_matched_product_ids = []
+    score_map = {}
     try:
-        raw_matches = search_similar_product_images(clean_image, top_k=10)
-        ordered_candidate_ids = parse_positive_int_list(
-            [
-                match.get("product_id")
-                for match in (raw_matches or [])
-                if isinstance(match, dict)
-            ]
+        raw_matches = search_similar_product_images(
+            clean_image,
+            top_k=10,
+            score_threshold=0.30,
+        )
+        raw_score_by_pid = {}
+        for match in raw_matches or []:
+            if not isinstance(match, dict):
+                continue
+            pid = parse_positive_int(match.get("product_id"))
+            if pid is None:
+                continue
+            raw_score = match.get("similarity_score", match.get("score"))
+            try:
+                score_val = float(raw_score) if raw_score is not None else 0.0
+            except (TypeError, ValueError):
+                score_val = 0.0
+            if pid not in raw_score_by_pid or score_val > raw_score_by_pid[pid]:
+                raw_score_by_pid[pid] = score_val
+
+        ordered_candidate_ids = sorted(
+            raw_score_by_pid.keys(),
+            key=lambda pid: raw_score_by_pid[pid],
+            reverse=True,
         )
         if ordered_candidate_ids:
             valid_ids = set(
@@ -303,6 +327,10 @@ def prepare_chat_image_payload(uploaded_image):
             visually_matched_product_ids = [
                 pid for pid in ordered_candidate_ids if pid in valid_ids
             ]
+            score_map = {
+                pid: round(raw_score_by_pid[pid], 6)
+                for pid in visually_matched_product_ids
+            }
     except Exception as exc:
         logger.warning(
             "Coordinator visual search fallback triggered: %s",
@@ -314,8 +342,309 @@ def prepare_chat_image_payload(uploaded_image):
         image_base64,
         image_mime_type,
         visually_matched_product_ids,
+        score_map,
         clean_image.name,
     )
+
+
+def build_similar_products_payload(matched_ids, request, score_map=None):
+    """Fetch active real PostgreSQL products for visual matches."""
+    ordered_ids = parse_positive_int_list(matched_ids)
+    if not ordered_ids:
+        return []
+
+    products = (
+        Product.objects.filter(
+            get_public_products_queryset_filter(),
+            pk__in=ordered_ids,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            quantity__gt=0,
+        )
+        .select_related(
+            "category",
+            "store",
+            "store__district",
+            "store__district__governorate",
+        )
+        .prefetch_related(
+            "images",
+            "store__verification_documents",
+        )
+    )
+    product_map = {product.id: product for product in products}
+
+    results = []
+    for pid in ordered_ids:
+        product = product_map.get(pid)
+        if product is None:
+            continue
+        item_data = ProductSerializer(
+            product,
+            context={"request": request},
+        ).data
+        if score_map and pid in score_map and score_map[pid] is not None:
+            item_data["similarity_score"] = round(float(score_map[pid]), 6)
+        results.append(item_data)
+    return results
+
+
+def _extract_message_tokens(message):
+    cleaned = re.sub(r"[^\w\u0600-\u06FF@]+", " ", (message or "").strip())
+    tokens = []
+    for raw in cleaned.split():
+        token = raw.lstrip("@").strip()
+        if len(token) >= 2:
+            tokens.append(token)
+    return list(dict.fromkeys(tokens))[:8]
+
+
+def _get_cached_platform_snapshot_stats(now):
+    cache_ttl = int(getattr(settings, "COORDINATOR_SNAPSHOT_CACHE_TTL", 30))
+    cache_key = "coordinator:platform_snapshot_stats:v1"
+    if cache_ttl > 0:
+        cached = cache.get(cache_key)
+        if isinstance(cached, dict):
+            return cached
+
+    approved_stores = Store.objects.filter(
+        status=Store.Status.APPROVED,
+        is_active=True,
+    ).count()
+    active_products = Product.objects.filter(
+        get_public_products_queryset_filter(),
+        availability_status=Product.AvailabilityStatus.ACTIVE,
+    ).count()
+    active_offers = (
+        Offer.objects.filter(
+            status=Offer.Status.ACTIVE,
+            starts_at__lte=now,
+            ends_at__gte=now,
+            product__is_active=True,
+            product__availability_status=Product.AvailabilityStatus.ACTIVE,
+            product__store__status=Store.Status.APPROVED,
+            product__store__is_active=True,
+            product__category__is_active=True,
+        )
+        .filter(Q(remaining_quantity__isnull=True) | Q(remaining_quantity__gt=0))
+        .count()
+    )
+    active_campaigns = SeasonalCampaign.objects.filter(
+        status=SeasonalCampaign.Status.ACTIVE,
+        starts_at__lte=now,
+        ends_at__gte=now,
+    ).count()
+
+    stats = {
+        "approved_stores": approved_stores,
+        "active_products": active_products,
+        "active_offers": active_offers,
+        "active_campaigns": active_campaigns,
+    }
+    if cache_ttl > 0:
+        cache.set(cache_key, stats, timeout=cache_ttl)
+    return stats
+
+
+def _serialize_snapshot_store(store):
+    is_verified = (
+        any(
+            doc.status == VerificationDocument.Status.APPROVED
+            for doc in store.verification_documents.all()
+        )
+        if hasattr(store, "verification_documents")
+        else False
+    )
+    return {
+        "id": store.id,
+        "name": store.name,
+        "username": store.username,
+        "owner_name": store.owner.full_name,
+        "governorate_name": store.district.governorate.name,
+        "district_name": store.district.name,
+        "is_verified_store": is_verified,
+        "followers_count": getattr(store, "_followers_count", 0),
+        "likes_count": getattr(store, "_likes_count", 0),
+        "active_products_count": getattr(store, "_active_products_count", 0),
+        "active_offers_count": getattr(store, "_active_offers_count", 0),
+    }
+
+
+def build_platform_live_snapshot(message=""):
+    """Build live database snapshot of platform stats, campaigns, stores, and products."""
+    now = timezone.now()
+    stats = _get_cached_platform_snapshot_stats(now)
+    tokens = _extract_message_tokens(message)
+
+    active_campaigns_qs = SeasonalCampaign.objects.filter(
+        status=SeasonalCampaign.Status.ACTIVE,
+        starts_at__lte=now,
+        ends_at__gte=now,
+    ).annotate(
+        _products_count=Count(
+            "campaign_products",
+            filter=Q(
+                campaign_products__product__is_active=True,
+                campaign_products__product__availability_status=Product.AvailabilityStatus.ACTIVE,
+                campaign_products__product__store__status=Store.Status.APPROVED,
+                campaign_products__product__store__is_active=True,
+                campaign_products__product__category__is_active=True,
+            ),
+            distinct=True,
+        )
+    )
+    active_campaigns = [
+        {
+            "id": camp.id,
+            "name": camp.name,
+            "starts_at": camp.starts_at.isoformat(),
+            "ends_at": camp.ends_at.isoformat(),
+            "products_count": camp._products_count,
+        }
+        for camp in active_campaigns_qs.order_by("-starts_at", "-id")[:10]
+    ]
+
+    followers_subquery = (
+        StoreFollow.objects.filter(store_id=OuterRef("pk"))
+        .order_by()
+        .values("store_id")
+        .annotate(total=Count("id"))
+        .values("total")[:1]
+    )
+    likes_subquery = (
+        ProductLike.objects.filter(product__store_id=OuterRef("pk"))
+        .order_by()
+        .values("product__store_id")
+        .annotate(total=Count("id"))
+        .values("total")[:1]
+    )
+    active_products_subquery = (
+        Product.objects.filter(
+            store_id=OuterRef("pk"),
+            is_active=True,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+        )
+        .order_by()
+        .values("store_id")
+        .annotate(total=Count("id"))
+        .values("total")[:1]
+    )
+    active_offers_subquery = (
+        Offer.objects.filter(
+            product__store_id=OuterRef("pk"),
+            status=Offer.Status.ACTIVE,
+            starts_at__lte=now,
+            ends_at__gte=now,
+            product__is_active=True,
+            product__availability_status=Product.AvailabilityStatus.ACTIVE,
+        )
+        .filter(Q(remaining_quantity__isnull=True) | Q(remaining_quantity__gt=0))
+        .order_by()
+        .values("product__store_id")
+        .annotate(total=Count("id"))
+        .values("total")[:1]
+    )
+
+    stores_base = (
+        Store.objects.filter(
+            status=Store.Status.APPROVED,
+            is_active=True,
+        )
+        .select_related("owner", "district__governorate")
+        .prefetch_related("verification_documents")
+        .annotate(
+            _followers_count=Coalesce(Subquery(followers_subquery), 0),
+            _likes_count=Coalesce(Subquery(likes_subquery), 0),
+            _active_products_count=Coalesce(Subquery(active_products_subquery), 0),
+            _active_offers_count=Coalesce(Subquery(active_offers_subquery), 0),
+            _popularity=F("_followers_count") + F("_likes_count"),
+        )
+    )
+
+    matched_stores = []
+    if tokens:
+        store_query = Q()
+        for token in tokens:
+            store_query |= (
+                Q(name__icontains=token)
+                | Q(username__icontains=token)
+                | Q(owner__full_name__icontains=token)
+                | Q(district__name__icontains=token)
+                | Q(district__governorate__name__icontains=token)
+            )
+        matched_stores = list(
+            stores_base.filter(store_query).order_by("-_popularity", "-id")[:25]
+        )
+
+    matched_store_ids = {s.id for s in matched_stores}
+    remaining_store_slots = 25 - len(matched_stores)
+    popular_stores = (
+        list(
+            stores_base.exclude(id__in=matched_store_ids).order_by(
+                "-_popularity", "-id"
+            )[:remaining_store_slots]
+        )
+        if remaining_store_slots > 0
+        else []
+    )
+    stores_payload = [
+        _serialize_snapshot_store(store)
+        for store in [*matched_stores, *popular_stores]
+    ]
+
+    products_base = (
+        Product.objects.filter(
+            get_public_products_queryset_filter(),
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            quantity__gt=0,
+        )
+        .select_related("store", "category")
+        .annotate(_likes_count=Count("likes", distinct=True))
+    )
+    matched_products = []
+    if tokens:
+        prod_query = Q()
+        for token in tokens:
+            prod_query |= (
+                Q(name__icontains=token)
+                | Q(description__icontains=token)
+                | Q(category__name__icontains=token)
+                | Q(store__name__icontains=token)
+            )
+        matched_products = list(
+            products_base.filter(prod_query).order_by("-_likes_count", "-id")[:15]
+        )
+
+    matched_prod_ids = {p.id for p in matched_products}
+    remaining_prod_slots = 15 - len(matched_products)
+    popular_products = (
+        list(
+            products_base.exclude(id__in=matched_prod_ids).order_by(
+                "-_likes_count", "-id"
+            )[:remaining_prod_slots]
+        )
+        if remaining_prod_slots > 0
+        else []
+    )
+    products_payload = [
+        {
+            "id": prod.id,
+            "name": prod.name,
+            "store_id": prod.store_id,
+            "store_name": prod.store.name,
+            "category_name": prod.category.name,
+            "price": f"{_quantize(prod.price)}",
+            "currency": prod.currency,
+            "likes_count": prod._likes_count,
+        }
+        for prod in [*matched_products, *popular_products]
+    ]
+
+    return {
+        "stats": stats,
+        "active_campaigns": active_campaigns,
+        "stores": stores_payload,
+        "products": products_payload,
+    }
 
 
 def enrich_extracted_context(raw_extracted):
@@ -881,6 +1210,8 @@ def persist_chat_turn(
     guest_count=None,
     has_image=False,
     image_note=None,
+    similar_products=None,
+    image_match_mode="none",
 ):
     """Persist chat turn and updated context in an ongoing or new session."""
     if not user or not user.is_authenticated:
@@ -901,6 +1232,18 @@ def persist_chat_turn(
         if verified_plan is not None
         else []
     )
+    similar_snapshot = [
+        {
+            "product_id": item["id"],
+            **(
+                {"similarity_score": item["similarity_score"]}
+                if item.get("similarity_score") is not None
+                else {}
+            ),
+        }
+        for item in (similar_products or [])
+        if isinstance(item, dict) and item.get("id")
+    ]
     user_metadata = (
         {
             "has_image": bool(has_image),
@@ -920,6 +1263,8 @@ def persist_chat_turn(
         "guest_count": guest_count,
         "has_image": bool(has_image),
         "image_note": image_note,
+        "similar_products": similar_snapshot,
+        "image_match_mode": image_match_mode or "none",
     }
 
     with transaction.atomic():
@@ -964,6 +1309,15 @@ def rebuild_session_messages(session, request):
         for pid in meta.get("product_ids") or []:
             if isinstance(pid, int):
                 referenced_pids.add(pid)
+        for sim_item in meta.get("similar_products") or []:
+            if isinstance(sim_item, dict):
+                sim_pid = parse_positive_int(
+                    sim_item.get("product_id") or sim_item.get("id")
+                )
+                if sim_pid is not None:
+                    referenced_pids.add(sim_pid)
+            elif isinstance(sim_item, int):
+                referenced_pids.add(sim_item)
         plan_snap = meta.get("plan")
         if isinstance(plan_snap, dict):
             for item in plan_snap.get("items") or []:
@@ -1042,6 +1396,30 @@ def rebuild_session_messages(session, request):
                 )
             if "has_image" in raw_meta:
                 raw_meta["has_image"] = bool(raw_meta.get("has_image"))
+            if "similar_products" in raw_meta and isinstance(
+                raw_meta.get("similar_products"), list
+            ):
+                rebuilt_similar = []
+                for sim_item in raw_meta["similar_products"]:
+                    if isinstance(sim_item, dict):
+                        sim_pid = parse_positive_int(
+                            sim_item.get("product_id") or sim_item.get("id")
+                        )
+                        sim_score = sim_item.get("similarity_score")
+                    else:
+                        sim_pid = parse_positive_int(sim_item)
+                        sim_score = None
+                    if sim_pid is not None and sim_pid in live_entries:
+                        prod_data = ProductSerializer(
+                            live_entries[sim_pid]["product"],
+                            context={"request": request},
+                        ).data
+                        if sim_score is not None:
+                            prod_data["similarity_score"] = round(
+                                float(sim_score), 6
+                            )
+                        rebuilt_similar.append(prod_data)
+                raw_meta["similar_products"] = rebuilt_similar
         rebuilt_plan = None
         if raw_meta and isinstance(raw_meta.get("plan"), dict):
             snap = raw_meta["plan"]

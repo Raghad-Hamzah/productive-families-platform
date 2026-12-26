@@ -537,3 +537,42 @@ class InteractionsAPITests(APITestCase):
         self.assertEqual(review_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(review_resp.data["store_pending_reports_count"], 4)
         self.assertFalse(review_resp.data["has_report_alert"])
+
+    def test_product_like_returns_store_likes_count_and_following_stores_counts(
+        self,
+    ):
+        self._auth_jwt(self.user_a)
+        like_url_1 = reverse(
+            "product-like", kwargs={"product_id": self.product_1.id}
+        )
+        like_url_2 = reverse(
+            "product-like", kwargs={"product_id": self.product_2.id}
+        )
+        follow_url = reverse(
+            "store-follow", kwargs={"store_id": self.store.id}
+        )
+
+        res1 = self.client.post(like_url_1, {}, format="json")
+        self.assertEqual(res1.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res1.data["store_id"], self.store.id)
+        self.assertEqual(res1.data["store_likes_count"], 1)
+
+        res2 = self.client.post(like_url_2, {}, format="json")
+        self.assertEqual(res2.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res2.data["store_likes_count"], 2)
+
+        self.assertEqual(
+            self.client.post(follow_url, {}, format="json").status_code,
+            status.HTTP_201_CREATED,
+        )
+        following_res = self.client.get(reverse("store-following-list"))
+        self.assertEqual(following_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(following_res.data["count"], 1)
+        row = following_res.data["results"][0]
+        self.assertEqual(row["followers_count"], 1)
+        self.assertEqual(row["likes_count"], 2)
+
+        del_res = self.client.delete(like_url_1)
+        self.assertEqual(del_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(del_res.data["store_id"], self.store.id)
+        self.assertEqual(del_res.data["store_likes_count"], 1)

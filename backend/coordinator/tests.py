@@ -1609,24 +1609,31 @@ class CoordinatorPhase1APITests(APITestCase):
         audio_resp = MagicMock()
         audio_resp.status_code = 200
         audio_resp.content = b"ID3_FAKE_MP3_STREAM"
-        audio_resp.headers = {"Content-Type": "audio/mpeg; charset=binary"}
+        audio_resp.headers = {
+            "Content-Type": "audio/mpeg; charset=binary",
+            "X-TTS-Engine": "edge-tts",
+        }
         mock_post.return_value = audio_resp
 
         ok_res = self.client.post(
             speak_url,
-            {"text": "أهلاً بكم في المنسّق الذكي"},
+            {"text": "أهلاً بكم في المنسّق الذكي", "voice": "ar-SA-ZariyahNeural"},
             format="json",
         )
         self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
         self.assertEqual(ok_res.content, b"ID3_FAKE_MP3_STREAM")
         self.assertEqual(ok_res["Content-Type"], "audio/mpeg")
+        self.assertEqual(ok_res["X-TTS-Engine"], "edge-tts")
         self.assertEqual(
             mock_post.call_args.kwargs["headers"]["X-Internal-Service-Key"],
             "speak-secret-token",
         )
         self.assertEqual(
             mock_post.call_args.kwargs["json"],
-            {"text": "أهلاً بكم في المنسّق الذكي"},
+            {
+                "text": "أهلاً بكم في المنسّق الذكي",
+                "voice": "ar-SA-ZariyahNeural",
+            },
         )
 
         # Outage & timeout return 503 and 504 without leaking secret
@@ -1651,4 +1658,111 @@ class CoordinatorPhase1APITests(APITestCase):
         self.assertEqual(
             timeout_res.status_code,
             status.HTTP_504_GATEWAY_TIMEOUT,
+        )
+
+    @patch("coordinator.services.search_similar_product_images")
+    @patch("coordinator.gateway.requests.post")
+    def test_chat_similar_products_platform_snapshot_voice_mode_and_session_rebuild(
+        self,
+        mock_post,
+        mock_visual_search,
+    ):
+        from django.core.cache import cache
+
+        cache.clear()
+        mock_visual_search.return_value = [
+            {
+                "product_id": self.prod_gift_yer.id,
+                "matched_image_id": 101,
+                "similarity_score": 0.875,
+            }
+        ]
+        mock_post.return_value = self._mock_response(
+            200,
+            {
+                "action": "chat",
+                "reply": "وجدت هدية مشابهة لصورتك في إب.",
+                "extracted_context": {
+                    "occasion": None,
+                    "budget": None,
+                    "currency": None,
+                    "preferences": [],
+                    "governorate_name": None,
+                    "district_name": None,
+                    "wants_reset_occasion": False,
+                },
+                "suggested_replies": [],
+                "matched_product_ids": [self.prod_gift_yer.id],
+                "image_match_mode": "visual_exact",
+                "plan": None,
+                "source": "gemini",
+            },
+        )
+
+        img_buf = io.BytesIO()
+        Image.new("RGB", (24, 24), color=(120, 60, 180)).save(
+            img_buf, format="PNG"
+        )
+        img_buf.seek(0)
+
+        self._auth(self.customer)
+        res = self.client.post(
+            reverse("coordinator-chat"),
+            {
+                "message": "ابحث لي عن هدية مثل هذه عند أسر الظهار",
+                "voice_mode": "call",
+                "image": SimpleUploadedFile(
+                    "match.png",
+                    img_buf.getvalue(),
+                    content_type="image/png",
+                ),
+            },
+            format="multipart",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data["image_match_mode"], "visual_exact")
+        self.assertEqual(len(res.data["similar_products"]), 1)
+        sim_item = res.data["similar_products"][0]
+        self.assertEqual(sim_item["id"], self.prod_gift_yer.id)
+        self.assertAlmostEqual(sim_item["similarity_score"], 0.875, places=3)
+
+        # Verify threshold 0.30 & top_k=10 passed to search_similar_product_images
+        self.assertEqual(
+            mock_visual_search.call_args.kwargs["score_threshold"],
+            0.30,
+        )
+        self.assertEqual(mock_visual_search.call_args.kwargs["top_k"], 10)
+
+        # Verify platform_snapshot & voice_mode sent to Raghad
+        sent_payload = mock_post.call_args.kwargs["json"]
+        self.assertEqual(sent_payload["voice_mode"], "call")
+        snapshot = sent_payload["platform_snapshot"]
+        self.assertIn("approved_stores", snapshot["stats"])
+        self.assertIn("active_products", snapshot["stats"])
+        self.assertIn("active_offers", snapshot["stats"])
+        self.assertIn("active_campaigns", snapshot["stats"])
+        self.assertTrue(len(snapshot["stores"]) >= 1)
+        self.assertIn("owner_name", snapshot["stores"][0])
+        self.assertIn("active_products_count", snapshot["stores"][0])
+        self.assertTrue(len(snapshot["products"]) >= 1)
+
+        # Verify saved session rebuilds live similar_products inside message metadata
+        detail_res = self.client.get(
+            reverse(
+                "coordinator-session-detail",
+                kwargs={"session_id": res.data["session_id"]},
+            )
+        )
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        assistant_meta = detail_res.data["messages"][1]["metadata"]
+        self.assertEqual(assistant_meta["image_match_mode"], "visual_exact")
+        self.assertEqual(len(assistant_meta["similar_products"]), 1)
+        self.assertEqual(
+            assistant_meta["similar_products"][0]["id"],
+            self.prod_gift_yer.id,
+        )
+        self.assertAlmostEqual(
+            assistant_meta["similar_products"][0]["similarity_score"],
+            0.875,
+            places=3,
         )
