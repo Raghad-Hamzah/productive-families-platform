@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     ChangePasswordView,
+    GoogleAuthView,
     LoginView,
     MeView,
     PasswordResetConfirmView,
@@ -13,6 +14,7 @@ from .views import (
 urlpatterns = [
     path("auth/register", RegisterView.as_view(), name="auth-register"),
     path("auth/login", LoginView.as_view(), name="auth-login"),
+    path("auth/google", GoogleAuthView.as_view(), name="auth-google"),
     path("auth/refresh", TokenRefreshDocView.as_view(), name="auth-refresh"),
     path("auth/me", MeView.as_view(), name="auth-me"),
     path(

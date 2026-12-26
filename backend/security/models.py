@@ -129,6 +129,7 @@ class AdminPanelSecurity(models.Model):
         related_name="admin_panel_security",
     )
     admin_password_hash = models.CharField(max_length=255)
+    must_change_password = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

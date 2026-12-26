@@ -1,3 +1,4 @@
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
@@ -15,7 +16,11 @@ from stores.serializers import (
     StoreAnalyticsCategoryCountSerializer,
 )
 
-from .models import SupervisorPermission, TwoFactorChallenge
+from .models import (
+    AdminPanelSecurity,
+    SupervisorPermission,
+    TwoFactorChallenge,
+)
 
 
 class TwoFactorSetupResponseSerializer(serializers.Serializer):
@@ -104,6 +109,12 @@ class SupervisorPermissionCreateSerializer(serializers.Serializer):
         choices=SupervisorPermission.PermissionCode.choices,
     )
     is_active = serializers.BooleanField(required=False, default=True)
+    initial_admin_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=False,
+        style={"input_type": "password"},
+    )
 
     def validate_email(self, value):
         return value.strip().lower()
@@ -158,13 +169,43 @@ class SupervisorPermissionCreateSerializer(serializers.Serializer):
                 {"permission_code": ["هذه الصلاحية ممنوحة لهذا المستخدم مسبقاً."]}
             )
 
+        has_existing_sec = AdminPanelSecurity.objects.filter(
+            user=target_user
+        ).exists()
+        initial_admin_password = attrs.get("initial_admin_password")
+        if not has_existing_sec:
+            if not initial_admin_password:
+                raise serializers.ValidationError(
+                    {
+                        "initial_admin_password": [
+                            "يجب تعيين كلمة مرور مبدئية للوحة الإدارة عند ترقية مشرف لأول مرة."
+                        ]
+                    }
+                )
+            _validate_strong_independent_admin_password(
+                initial_admin_password,
+                target_user,
+                field_name="initial_admin_password",
+            )
+        elif initial_admin_password:
+            _validate_strong_independent_admin_password(
+                initial_admin_password,
+                target_user,
+                field_name="initial_admin_password",
+            )
+
         attrs["target_user"] = target_user
+        attrs["has_existing_admin_password"] = has_existing_sec
         return attrs
 
     def create(self, validated_data):
+        target_user = validated_data["target_user"]
+        has_existing_sec = validated_data.get("has_existing_admin_password", False)
+        initial_admin_password = validated_data.get("initial_admin_password")
+
         try:
             permission = SupervisorPermission.objects.create(
-                user=validated_data["target_user"],
+                user=target_user,
                 permission_code=validated_data["permission_code"],
                 granted_by=self.context["request"].user,
                 is_active=validated_data.get("is_active", True),
@@ -173,6 +214,13 @@ class SupervisorPermissionCreateSerializer(serializers.Serializer):
             raise ConflictError(
                 {"permission_code": ["هذه الصلاحية ممنوحة لهذا المستخدم مسبقاً."]}
             ) from exc
+
+        if not has_existing_sec and initial_admin_password:
+            AdminPanelSecurity.objects.create(
+                user=target_user,
+                admin_password_hash=make_password(initial_admin_password),
+                must_change_password=True,
+            )
 
         return SupervisorPermission.objects.select_related(
             "user",
@@ -230,6 +278,7 @@ def _validate_strong_independent_admin_password(
 class AdminPasswordStatusSerializer(serializers.Serializer):
     has_admin_password = serializers.BooleanField()
     admin_password_verified = serializers.BooleanField()
+    must_change_admin_password = serializers.BooleanField()
 
 
 class AdminPasswordSetupSerializer(serializers.Serializer):
@@ -281,9 +330,27 @@ class AdminPasswordChangeSerializer(serializers.Serializer):
         return attrs
 
 
+class AdminPasswordResetRequestResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    has_two_factor_enabled = serializers.BooleanField()
+
+
 class AdminPasswordResetConfirmSerializer(serializers.Serializer):
     otp_code = serializers.CharField(min_length=6, max_length=6)
-    totp_code = serializers.CharField(min_length=6, max_length=6)
+    totp_code = serializers.CharField(
+        min_length=6,
+        max_length=6,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    account_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        default="",
+        style={"input_type": "password"},
+    )
     new_admin_password = serializers.CharField(
         write_only=True,
         style={"input_type": "password"},
@@ -298,8 +365,8 @@ class AdminPasswordResetConfirmSerializer(serializers.Serializer):
         return cleaned
 
     def validate_totp_code(self, value):
-        cleaned = value.strip()
-        if not cleaned.isdigit() or len(cleaned) != 6:
+        cleaned = (value or "").strip()
+        if cleaned and (not cleaned.isdigit() or len(cleaned) != 6):
             raise serializers.ValidationError(
                 "رمز المصادقة الثنائية يجب أن يتكون من 6 أرقام."
             )
@@ -317,6 +384,7 @@ class AdminPasswordResetConfirmSerializer(serializers.Serializer):
 class AdminPasswordAuthResponseSerializer(serializers.Serializer):
     has_admin_password = serializers.BooleanField()
     admin_password_verified = serializers.BooleanField()
+    must_change_admin_password = serializers.BooleanField()
     access = serializers.CharField()
     refresh = serializers.CharField()
     user = UserSessionSerializer()
@@ -324,6 +392,17 @@ class AdminPasswordAuthResponseSerializer(serializers.Serializer):
 
 class AdminPasswordVerifyResponseSerializer(serializers.Serializer):
     admin_password_verified = serializers.BooleanField()
+    must_change_admin_password = serializers.BooleanField()
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = UserSessionSerializer()
+
+
+class AdminPasswordChangeResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    has_admin_password = serializers.BooleanField()
+    admin_password_verified = serializers.BooleanField()
+    must_change_admin_password = serializers.BooleanField()
     access = serializers.CharField()
     refresh = serializers.CharField()
     user = UserSessionSerializer()
@@ -412,6 +491,7 @@ class AdminUserListSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     phone = serializers.SerializerMethodField()
+    has_admin_password = serializers.SerializerMethodField()
     active_permissions = serializers.SerializerMethodField()
 
     class Meta:
@@ -424,6 +504,7 @@ class AdminUserListSerializer(serializers.ModelSerializer):
             "district_name",
             "is_active",
             "is_superuser",
+            "has_admin_password",
             "created_at",
             "active_permissions",
         ]
@@ -431,6 +512,13 @@ class AdminUserListSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.CharField(allow_null=True))
     def get_phone(self, obj):
         return getattr(obj, "phone", None)
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_admin_password(self, obj):
+        try:
+            return obj.admin_panel_security is not None
+        except AdminPanelSecurity.DoesNotExist:
+            return False
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_active_permissions(self, obj):

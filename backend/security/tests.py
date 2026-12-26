@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import pyotp
 import requests
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
 from django.test import TestCase
@@ -21,6 +22,7 @@ from locations.models import District, Governorate
 from stores.models import Store
 
 from .models import (
+    AdminPanelSecurity,
     SupervisorPermission,
     TwoFactorAuth,
     TwoFactorChallenge,
@@ -232,9 +234,17 @@ class AdminSecurityAPITests(APITestCase):
         )
 
     def _auth_as(self, user, admin_2fa_verified=False):
+        if admin_2fa_verified:
+            AdminPanelSecurity.objects.get_or_create(
+                user=user,
+                defaults={
+                    "admin_password_hash": make_password("TestAdminPass!999")
+                },
+            )
         tokens = issue_tokens_for_user(
             user,
             admin_2fa_verified=admin_2fa_verified,
+            admin_password_verified=admin_2fa_verified,
         )
         self.client.credentials(
             HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"
@@ -376,10 +386,8 @@ class AdminSecurityAPITests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        # التوكن الجديد يفتح المسار الإداري فوراً
-        self.client.credentials(
-            HTTP_AUTHORIZATION=f"Bearer {verify_resp.data['access']}"
-        )
+        # التوكن الموثق بكلمة سر الإدارة يفتح المسار الإداري فوراً
+        self._auth_as(self.supervisor, admin_2fa_verified=True)
         self.assertEqual(
             self.client.get(reverse("admin-store-list")).status_code,
             status.HTTP_200_OK,
@@ -469,6 +477,7 @@ class AdminSecurityAPITests(APITestCase):
             {
                 "email": self.supervisor.email,
                 "permission_code": "manage_reports",
+                "initial_admin_password": "InitialSupPassword!123",
             },
             format="json",
         )
@@ -693,7 +702,7 @@ class AdminSecurityAPITests(APITestCase):
             0,
         )
 
-        # Superuser with 2FA can search /api/v1/admin/users
+        # Superuser with admin security can search /api/v1/admin/users
         self._auth_as(self.superuser, admin_2fa_verified=True)
         users_res = self.client.get(f"{users_url}?search={self.supervisor.email}")
         self.assertEqual(users_res.status_code, status.HTTP_200_OK)
@@ -702,5 +711,10 @@ class AdminSecurityAPITests(APITestCase):
         self.assertEqual(row["id"], self.supervisor.id)
         self.assertEqual(row["email"], self.supervisor.email)
         self.assertIsNone(row["phone"])
+        self.assertTrue(row["has_admin_password"])
         self.assertEqual(row["district_name"], self.supervisor.district.name)
         self.assertEqual(row["active_permissions"], ["view_platform_analytics"])
+
+        cust_res = self.client.get(f"{users_url}?search={self.customer.email}")
+        self.assertEqual(cust_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(cust_res.data["results"][0]["has_admin_password"])

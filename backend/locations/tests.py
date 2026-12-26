@@ -1,3 +1,4 @@
+from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
@@ -6,6 +7,9 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
+from accounts.tokens import issue_tokens_for_user
+from audit.models import AuditLog
+from security.models import AdminPanelSecurity, SupervisorPermission
 
 from .models import District, Governorate
 
@@ -182,4 +186,153 @@ class LocationsAPITests(APITestCase):
         self.assertEqual(
             self.client.get(reverse("swagger-ui")).status_code,
             status.HTTP_200_OK,
+        )
+
+
+class AdminLocationsAPITests(APITestCase):
+    def setUp(self):
+        self.ibb = Governorate.objects.create(name="إب", is_active=True)
+        self.taiz = Governorate.objects.create(name="تعز", is_active=False)
+        self.d_ibb = District.objects.create(
+            governorate=self.ibb,
+            name="الظهار",
+            is_active=True,
+        )
+        self.d_taiz = District.objects.create(
+            governorate=self.taiz,
+            name="القاهرة",
+            is_active=False,
+        )
+        self.customer = User.objects.create_user(
+            email="loc-cust@example.com",
+            full_name="Customer",
+            district=self.d_ibb,
+            password="StrongPassword123!",
+        )
+        self.supervisor = User.objects.create_user(
+            email="loc-sup@example.com",
+            full_name="Stores Supervisor",
+            district=self.d_ibb,
+            password="StrongPassword123!",
+        )
+        self.superuser = User.objects.create_user(
+            email="loc-super@example.com",
+            full_name="Super Admin",
+            district=self.d_ibb,
+            password="StrongPassword123!",
+            is_superuser=True,
+        )
+        SupervisorPermission.objects.create(
+            user=self.supervisor,
+            permission_code=SupervisorPermission.PermissionCode.MANAGE_STORES,
+            granted_by=self.superuser,
+            is_active=True,
+        )
+        AdminPanelSecurity.objects.create(
+            user=self.supervisor,
+            admin_password_hash=make_password("SupAdminPanel!999"),
+        )
+
+    def _auth_admin(self, user, verified=True):
+        tokens = issue_tokens_for_user(
+            user,
+            admin_password_verified=verified,
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
+
+    def test_admin_governorates_and_districts_crud_permissions_and_duplicates(self):
+        gov_url = reverse("admin-governorate-list-create")
+        dist_url = reverse("admin-district-list-create")
+
+        # غير المخوّل أو غير الموثق إدارياً يُرفض
+        self._auth_admin(self.customer, verified=True)
+        self.assertEqual(
+            self.client.get(gov_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self._auth_admin(self.supervisor, verified=False)
+        self.assertEqual(
+            self.client.get(gov_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self._auth_admin(self.supervisor, verified=True)
+        # الإدارة ترى الكل بما في ذلك غير الفعالة
+        list_gov = self.client.get(gov_url)
+        self.assertEqual(list_gov.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_gov.data["count"], 2)
+
+        # إضافة محافظة ومنع التكرار
+        create_gov = self.client.post(
+            gov_url,
+            {"name": "صنعاء", "is_active": True},
+            format="json",
+        )
+        self.assertEqual(create_gov.status_code, status.HTTP_201_CREATED)
+        sanaa_id = create_gov.data["id"]
+
+        dup_gov = self.client.post(
+            gov_url,
+            {"name": "  صنعاء  "},
+            format="json",
+        )
+        self.assertEqual(dup_gov.status_code, status.HTTP_409_CONFLICT)
+
+        # تعديل محافظة
+        patch_gov = self.client.patch(
+            reverse(
+                "admin-governorate-update",
+                kwargs={"governorate_id": self.taiz.id},
+            ),
+            {"is_active": True},
+            format="json",
+        )
+        self.assertEqual(patch_gov.status_code, status.HTTP_200_OK)
+        self.assertTrue(patch_gov.data["is_active"])
+
+        # فلترة المديريات بالمحافظة وإضافة مديرية ومنع التكرار داخل نفس المحافظة
+        dist_filtered = self.client.get(
+            dist_url,
+            {"governorate_id": sanaa_id},
+        )
+        self.assertEqual(dist_filtered.status_code, status.HTTP_200_OK)
+        self.assertEqual(dist_filtered.data["count"], 0)
+
+        create_dist = self.client.post(
+            dist_url,
+            {"governorate_id": sanaa_id, "name": "السبعين", "is_active": True},
+            format="json",
+        )
+        self.assertEqual(create_dist.status_code, status.HTTP_201_CREATED)
+        sabaen_id = create_dist.data["id"]
+
+        dup_dist = self.client.post(
+            dist_url,
+            {"governorate_id": sanaa_id, "name": "السبعين"},
+            format="json",
+        )
+        self.assertEqual(dup_dist.status_code, status.HTTP_409_CONFLICT)
+
+        patch_dist = self.client.patch(
+            reverse("admin-district-update", kwargs={"district_id": sabaen_id}),
+            {"name": "معين", "is_active": False},
+            format="json",
+        )
+        self.assertEqual(patch_dist.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_dist.data["name"], "معين")
+        self.assertFalse(patch_dist.data["is_active"])
+
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.supervisor,
+                action="create_governorate",
+                target_type="Governorate",
+            ).exists()
+        )
+        self.assertTrue(
+            AuditLog.objects.filter(
+                actor=self.supervisor,
+                action="create_district",
+                target_type="District",
+            ).exists()
         )

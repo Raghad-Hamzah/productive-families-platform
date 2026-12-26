@@ -2,9 +2,11 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from catalog.models import Product
+from config.uploads import RandomUploadPath
 from promotions.models import Offer
 from stores.models import Store
 
@@ -23,6 +25,10 @@ class Order(models.Model):
         SAR = "SAR", "SAR"
         YER = "YER", "YER"
 
+    class PaymentMethod(models.TextChoices):
+        CASH_ON_DELIVERY = "cash_on_delivery", "Cash on delivery"
+        BANK_TRANSFER = "bank_transfer", "Bank transfer"
+
     order_number = models.CharField(max_length=50, unique=True)
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -38,6 +44,21 @@ class Order(models.Model):
         max_length=20,
         choices=Status.choices,
         default=Status.PENDING,
+    )
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PaymentMethod.choices,
+        default=PaymentMethod.CASH_ON_DELIVERY,
+    )
+    payment_reference = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+    )
+    payment_receipt = models.ImageField(
+        upload_to=RandomUploadPath("orders/receipts"),
+        null=True,
+        blank=True,
     )
     total_amount = models.DecimalField(
         max_digits=12,
@@ -165,3 +186,39 @@ class OrderItem(models.Model):
 
         if errors:
             raise ValidationError(errors)
+
+
+class CartItem(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="cart_items",
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="cart_items",
+    )
+    quantity = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "product"],
+                name="unique_cart_item_per_user_product",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0),
+                name="cart_item_quantity_positive",
+            ),
+        ]
+        verbose_name = "Cart item"
+        verbose_name_plural = "Cart items"
+
+    def __str__(self):
+        return f"{self.user.email} - {self.product.name} ({self.quantity})"

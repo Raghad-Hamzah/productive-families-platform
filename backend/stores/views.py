@@ -23,6 +23,8 @@ from interactions.models import (
     ProductReport,
     StoreFollow,
 )
+from notifications.models import Notification
+from notifications.services import create_notification
 from security.permissions import has_admin_permission_with_2fa
 
 from .activity import record_store_activity
@@ -420,14 +422,23 @@ class StorePaymentAccountListCreateView(generics.ListCreateAPIView):
         return store
 
     def get_queryset(self):
-        store = self._get_owner_store()
-        return StorePaymentAccount.objects.filter(store=store).order_by(
-            "-created_at"
-        )
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        if store.owner_id == self.request.user.id:
+            return StorePaymentAccount.objects.filter(store=store).order_by(
+                "-created_at"
+            )
+        if store.status != Store.Status.APPROVED or not store.is_active:
+            raise PermissionDenied(
+                "لا يمكن عرض حسابات التحويل لمتجر غير معتمد أو غير نشط."
+            )
+        return StorePaymentAccount.objects.filter(
+            store=store,
+            is_active=True,
+        ).order_by("-created_at")
 
     @extend_schema(
         tags=["Store Payment Accounts"],
-        summary="عرض حسابات التحويل البنكي والمحافظ الخاصة بالمتجر (للمالك فقط)",
+        summary="عرض حسابات التحويل البنكي الخاصة بالمتجر (الفعالة للمسجلين، والكل للمالك)",
         responses={200: StorePaymentAccountSerializer(many=True)},
     )
     def get(self, request, *args, **kwargs):
@@ -1218,6 +1229,37 @@ class AdminStoreReviewView(APIView):
                 },
                 request=request,
             )
+            if new_status == Store.Status.APPROVED:
+                create_notification(
+                    recipient=store.owner,
+                    notification_type=Notification.NotificationType.STORE_APPROVED,
+                    title="تم اعتماد متجرك",
+                    body=(
+                        f"تهانينا! تم اعتماد المتجر «{store.name}» وأصبح ظاهراً للعملاء."
+                        + (f"\nملاحظة الإدارة: {review_note}" if review_note else "")
+                    ),
+                    related_object_type="Store",
+                    related_object_id=store.id,
+                )
+            elif new_status in {Store.Status.REJECTED, Store.Status.SUSPENDED}:
+                title = (
+                    "تم رفض طلب المتجر"
+                    if new_status == Store.Status.REJECTED
+                    else "تم إيقاف المتجر مؤقتاً"
+                )
+                body = (
+                    f"تم تحديث حالة المتجر «{store.name}» إلى: "
+                    f"{'مرفوض' if new_status == Store.Status.REJECTED else 'موقوف'}."
+                    + (f"\nالسبب/الملاحظة: {review_note}" if review_note else "")
+                )
+                create_notification(
+                    recipient=store.owner,
+                    notification_type=Notification.NotificationType.STORE_REJECTED,
+                    title=title,
+                    body=body,
+                    related_object_type="Store",
+                    related_object_id=store.id,
+                )
 
         return Response(
             AdminStoreSerializer(store, context={"request": request}).data,
@@ -1317,6 +1359,29 @@ class AdminVerificationDocumentReviewView(APIView):
                     "review_note": review_note,
                 },
                 request=request,
+            )
+            doc_notif_type = (
+                Notification.NotificationType.STORE_APPROVED
+                if new_status == VerificationDocument.Status.APPROVED
+                else Notification.NotificationType.STORE_REJECTED
+            )
+            doc_title = (
+                "تم اعتماد وثيقة التوثيق"
+                if new_status == VerificationDocument.Status.APPROVED
+                else "تم رفض وثيقة التوثيق"
+            )
+            doc_body = (
+                f"تم {'اعتماد' if new_status == VerificationDocument.Status.APPROVED else 'رفض'} "
+                f"وثيقة التحقق لمتجر «{document.store.name}»."
+                + (f"\nملاحظة المراجعة: {review_note}" if review_note else "")
+            )
+            create_notification(
+                recipient=document.store.owner,
+                notification_type=doc_notif_type,
+                title=doc_title,
+                body=doc_body,
+                related_object_type="VerificationDocument",
+                related_object_id=document.id,
             )
 
         return Response(

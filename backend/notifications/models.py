@@ -60,3 +60,25 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.title} - {self.recipient}"
+
+
+class NotificationPreference(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notification_preference",
+    )
+    order_updates = models.BooleanField(default=True)
+    new_messages = models.BooleanField(default=True)
+    store_updates = models.BooleanField(default=True)
+    offers_and_campaigns = models.BooleanField(default=True)
+    product_comments = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Notification preference"
+        verbose_name_plural = "Notification preferences"
+
+    def __str__(self):
+        return f"Preferences for {self.user.email}"
