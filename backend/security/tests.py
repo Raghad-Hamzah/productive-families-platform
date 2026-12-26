@@ -692,6 +692,34 @@ class AdminSecurityAPITests(APITestCase):
             "ملخص المنصة الذكي.",
         )
 
+        # Verify /api/v1/admin/analytics/metrics returns the 4 clean analytics bundles
+        metrics_res = self.client.get(reverse("admin-analytics-metrics"))
+        self.assertEqual(metrics_res.status_code, status.HTTP_200_OK)
+        for bundle_key in (
+            "overview",
+            "users_analytics",
+            "stores_analytics",
+            "products_offers_analytics",
+            "insights",
+        ):
+            self.assertIn(bundle_key, metrics_res.data)
+        self.assertEqual(len(metrics_res.data["overview"]["monthly_growth"]), 6)
+        self.assertEqual(len(metrics_res.data["overview"]["activity_heatmap"]), 7)
+        self.assertEqual(
+            set(metrics_res.data["users_analytics"]["account_types"].keys()),
+            {"customers", "store_owners", "store_employees", "supervisors"},
+        )
+        self.assertEqual(
+            metrics_res.data["stores_analytics"]["verified_vs_unverified"]["verified"],
+            0,
+        )
+        self.assertEqual(
+            metrics_res.data["products_offers_analytics"]["products_by_status"]["active"],
+            1,
+        )
+        self.assertNotIn("total_order_value_sar", str(metrics_res.data))
+        self.assertNotIn("total_order_value_yer", str(metrics_res.data))
+
         # Fallback works when analytics-service fails
         mock_post.side_effect = requests.ConnectionError("down")
         fallback_analytics = self.client.get(analytics_url)

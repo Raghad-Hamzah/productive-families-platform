@@ -43,6 +43,7 @@ from .serializers import (
     AdminPasswordVerifyResponseSerializer,
     AdminPasswordVerifySerializer,
     AdminPlatformAnalyticsResponseSerializer,
+    AdminPlatformMetricsFlatResponseSerializer,
     AdminPlatformMetricsSerializer,
     AdminUserListSerializer,
     SupervisorPermissionCreateSerializer,
@@ -949,6 +950,32 @@ class AdminPlatformAnalyticsView(APIView):
                 "metrics": AdminPlatformMetricsSerializer(metrics).data,
                 "insights": AnalyticsInsightsSerializer(insights).data,
             },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminPlatformAnalyticsMetricsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Analytics"],
+        summary="عرض الحزم الأربع لإحصائيات المنصة وتوصياتها (view_platform_analytics)",
+        responses={200: AdminPlatformMetricsFlatResponseSerializer},
+    )
+    def get(self, request):
+        if not has_admin_permission_with_2fa(
+            request,
+            SupervisorPermission.PermissionCode.VIEW_PLATFORM_ANALYTICS,
+        ):
+            raise PermissionDenied(
+                "يتطلب هذا المسار صلاحية view_platform_analytics مع إتمام التحقق من كلمة سر لوحة الإدارة."
+            )
+
+        metrics = compute_platform_analytics_metrics()
+        insights = fetch_platform_insights(metrics)
+        payload = {**metrics, "insights": insights}
+        return Response(
+            AdminPlatformMetricsFlatResponseSerializer(payload).data,
             status=status.HTTP_200_OK,
         )
 

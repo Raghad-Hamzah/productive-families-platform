@@ -41,6 +41,7 @@ AUDIT_ACTION_LABELS = {
     "create_district": "إضافة مديرية",
     "update_district": "تحديث مديرية",
     "reply_support_ticket": "الرد على تذكرة دعم أو تحديث حالتها",
+    "reply_store_support_chat": "الرد على محادثة دعم متجر",
 }
 
 AUDIT_TARGET_LABELS = {
@@ -59,6 +60,7 @@ AUDIT_TARGET_LABELS = {
     "Governorate": "محافظة",
     "District": "مديرية",
     "SupportTicket": "تذكرة دعم",
+    "StoreSupportMessage": "رسالة دعم متجر",
 }
 
 

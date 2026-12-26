@@ -626,3 +626,57 @@ class ProductAPITests(APITestCase):
                 target_id=prod_id,
             ).exists()
         )
+
+    def test_product_views_count_likes_count_and_is_liked(self):
+        from interactions.models import ProductLike
+
+        product = Product.objects.create(
+            store=self.store_a,
+            category=self.active_cat,
+            name="بخور عدني",
+            price=Decimal("60.00"),
+            currency=Product.Currency.SAR,
+            quantity=5,
+            availability_status=Product.AvailabilityStatus.ACTIVE,
+            is_active=True,
+        )
+        ProductLike.objects.create(product=product, user=self.customer)
+
+        detail_url = reverse(
+            "product-detail",
+            kwargs={"product_id": product.id},
+        )
+        list_url = reverse("product-list-create")
+
+        # الزائر يرى likes_count=1 و is_liked=False، وتفاصيل المنتج تزيد views_count ذرياً
+        self.client.credentials()
+        list_guest = self.client.get(list_url)
+        self.assertEqual(list_guest.status_code, status.HTTP_200_OK)
+        row_guest = next(
+            r for r in list_guest.data["results"] if r["id"] == product.id
+        )
+        self.assertEqual(row_guest["likes_count"], 1)
+        self.assertFalse(row_guest["is_liked"])
+        self.assertEqual(row_guest["views_count"], 0)
+
+        det1 = self.client.get(detail_url)
+        self.assertEqual(det1.status_code, status.HTTP_200_OK)
+        self.assertEqual(det1.data["likes_count"], 1)
+        self.assertFalse(det1.data["is_liked"])
+        self.assertEqual(det1.data["views_count"], 1)
+
+        # المستخدم الذي أعجب بالمنتج يرى is_liked=True ويزداد views_count إلى 2
+        self._auth_as(self.customer)
+        det2 = self.client.get(detail_url)
+        self.assertEqual(det2.status_code, status.HTTP_200_OK)
+        self.assertEqual(det2.data["likes_count"], 1)
+        self.assertTrue(det2.data["is_liked"])
+        self.assertEqual(det2.data["views_count"], 2)
+
+        list_user = self.client.get(list_url)
+        row_user = next(
+            r for r in list_user.data["results"] if r["id"] == product.id
+        )
+        self.assertEqual(row_user["likes_count"], 1)
+        self.assertTrue(row_user["is_liked"])
+        self.assertEqual(row_user["views_count"], 2)

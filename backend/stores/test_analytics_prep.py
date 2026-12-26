@@ -179,8 +179,10 @@ class StoreAnalyticsPrepTests(APITestCase):
         self.assertEqual(empty_res.data["total_orders"], 0)
         self.assertEqual(empty_res.data["completed_orders"], 0)
         self.assertEqual(empty_res.data["rejected_orders"], 0)
-        self.assertEqual(empty_res.data["total_order_value_sar"], "0.00")
-        self.assertEqual(empty_res.data["total_order_value_yer"], "0.00")
+        self.assertNotIn("total_order_value_sar", empty_res.data)
+        self.assertNotIn("total_order_value_yer", empty_res.data)
+        self.assertEqual(len(empty_res.data["monthly_growth"]), 6)
+        self.assertEqual(len(empty_res.data["activity_heatmap"]), 7)
         self.assertEqual(empty_res.data["top_products"], [])
         self.assertEqual(len(empty_res.data["low_demand_products"]), 2)
 
@@ -261,8 +263,22 @@ class StoreAnalyticsPrepTests(APITestCase):
         self.assertEqual(metrics_res.data["total_orders"], 3)
         self.assertEqual(metrics_res.data["completed_orders"], 2)
         self.assertEqual(metrics_res.data["rejected_orders"], 1)
-        self.assertEqual(metrics_res.data["total_order_value_sar"], "200.00")
-        self.assertEqual(metrics_res.data["total_order_value_yer"], "5000.00")
+        self.assertNotIn("total_order_value_sar", metrics_res.data)
+        self.assertNotIn("total_order_value_yer", metrics_res.data)
+        self.assertEqual(
+            metrics_res.data["orders_by_status"],
+            {"completed": 2, "in_progress": 0, "cancelled_rejected": 1},
+        )
+        self.assertEqual(
+            metrics_res.data["products_by_status"],
+            {"active": 2, "draft_or_inactive": 0, "out_of_stock": 0},
+        )
+        self.assertEqual(
+            metrics_res.data["offers_vs_regular_orders"],
+            {"with_offer": 0, "without_offer": 3},
+        )
+        self.assertEqual(len(metrics_res.data["monthly_growth"]), 6)
+        self.assertEqual(len(metrics_res.data["activity_heatmap"]), 7)
         self.assertEqual(metrics_res.data["active_offers"], 1)
         self.assertEqual(len(metrics_res.data["top_products"]), 1)
         self.assertEqual(

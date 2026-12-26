@@ -1208,11 +1208,21 @@ class StoreAnalyticsTopProductSerializer(serializers.Serializer):
     orders_count = serializers.IntegerField()
     total_quantity = serializers.IntegerField()
     likes_count = serializers.IntegerField()
+    views_count = serializers.IntegerField()
 
 
 class StoreAnalyticsTopLikedProductSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     product_name = serializers.CharField()
+    likes_count = serializers.IntegerField()
+    orders_count = serializers.IntegerField()
+    views_count = serializers.IntegerField()
+
+
+class StoreAnalyticsTopViewedProductSerializer(serializers.Serializer):
+    product_id = serializers.IntegerField()
+    product_name = serializers.CharField()
+    views_count = serializers.IntegerField()
     likes_count = serializers.IntegerField()
     orders_count = serializers.IntegerField()
 
@@ -1242,24 +1252,55 @@ class StoreAnalyticsCampaignItemSerializer(serializers.Serializer):
     products_count = serializers.IntegerField()
 
 
+class StoreAnalyticsMonthlyGrowthItemSerializer(serializers.Serializer):
+    month = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    likes_count = serializers.IntegerField()
+    followers_count = serializers.IntegerField()
+
+
+class AnalyticsOrdersByStatusSerializer(serializers.Serializer):
+    completed = serializers.IntegerField()
+    in_progress = serializers.IntegerField()
+    cancelled_rejected = serializers.IntegerField()
+
+
+class AnalyticsProductsByStatusSerializer(serializers.Serializer):
+    active = serializers.IntegerField()
+    draft_or_inactive = serializers.IntegerField()
+    out_of_stock = serializers.IntegerField()
+
+
+class AnalyticsOffersVsRegularOrdersSerializer(serializers.Serializer):
+    with_offer = serializers.IntegerField()
+    without_offer = serializers.IntegerField()
+
+
+class AnalyticsHeatmapPeriodSerializer(serializers.Serializer):
+    label = serializers.CharField()
+    count = serializers.IntegerField()
+
+
+class AnalyticsHeatmapRowSerializer(serializers.Serializer):
+    day_index = serializers.IntegerField()
+    day_name = serializers.CharField()
+    total = serializers.IntegerField()
+    periods = AnalyticsHeatmapPeriodSerializer(many=True)
+    hours = serializers.ListField(child=serializers.IntegerField())
+
+
 class StoreAnalyticsMetricsSerializer(serializers.Serializer):
     store_id = serializers.IntegerField()
     active_products = serializers.IntegerField()
     total_orders = serializers.IntegerField()
     completed_orders = serializers.IntegerField()
     rejected_orders = serializers.IntegerField()
-    total_order_value_sar = serializers.DecimalField(
-        max_digits=14,
-        decimal_places=2,
-    )
-    total_order_value_yer = serializers.DecimalField(
-        max_digits=14,
-        decimal_places=2,
-    )
     followers_count = serializers.IntegerField()
     total_likes = serializers.IntegerField()
+    total_views = serializers.IntegerField()
     top_products = StoreAnalyticsTopProductSerializer(many=True)
     top_liked_products = StoreAnalyticsTopLikedProductSerializer(many=True)
+    top_viewed_products = StoreAnalyticsTopViewedProductSerializer(many=True)
     products_by_category = StoreAnalyticsCategoryCountSerializer(many=True)
     active_offers = serializers.IntegerField()
     low_demand_products = StoreAnalyticsLowDemandProductSerializer(many=True)
@@ -1267,5 +1308,10 @@ class StoreAnalyticsMetricsSerializer(serializers.Serializer):
     participating_campaigns_details = StoreAnalyticsCampaignItemSerializer(
         many=True
     )
+    monthly_growth = StoreAnalyticsMonthlyGrowthItemSerializer(many=True)
+    orders_by_status = AnalyticsOrdersByStatusSerializer()
+    products_by_status = AnalyticsProductsByStatusSerializer()
+    offers_vs_regular_orders = AnalyticsOffersVsRegularOrdersSerializer()
+    activity_heatmap = AnalyticsHeatmapRowSerializer(many=True)
     insights = AnalyticsInsightsSerializer()
     generated_at = serializers.DateTimeField()
