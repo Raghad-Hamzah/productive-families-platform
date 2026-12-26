@@ -47,45 +47,58 @@ describe('Auth pages (Register, Login, Profile)', () => {
   it('يحمل المحافظات ثم المديريات ديناميكيًا وينشئ حسابًا بدون role في صفحة التسجيل', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        jsonResponse([
-          {
-            id: 1,
-            name: 'إب',
-            is_active: true,
-            created_at: '2026-12-01T00:00:00Z',
-            updated_at: '2026-12-01T00:00:00Z',
-          },
-        ]),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse([
-          {
-            id: 10,
-            governorate_id: 1,
-            name: 'الظهار',
-            is_active: true,
-            created_at: '2026-12-01T00:00:00Z',
-            updated_at: '2026-12-01T00:00:00Z',
-          },
-        ]),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse({
-          access: 'reg-token-1',
-          user: {
-            id: 2,
-            email: 'newuser@example.com',
-            full_name: 'أبرار محمد',
-            district_id: 10,
-            is_superuser: false,
-            admin_permissions: [],
-            owned_store_ids: [],
-            employee_stores: [],
-            admin_two_factor_verified: false,
-          },
-        }),
-      );
+      .mockImplementation((input) => {
+        const url = String(input);
+        if (url.endsWith('/api/v1/auth/google/config')) {
+          return Promise.resolve(jsonResponse({ client_id: '', enabled: false }));
+        }
+        if (url.endsWith('/api/v1/governorates')) {
+          return Promise.resolve(
+            jsonResponse([
+              {
+                id: 1,
+                name: 'إب',
+                is_active: true,
+                created_at: '2026-12-01T00:00:00Z',
+                updated_at: '2026-12-01T00:00:00Z',
+              },
+            ]),
+          );
+        }
+        if (url.includes('/api/v1/governorates/1/districts')) {
+          return Promise.resolve(
+            jsonResponse([
+              {
+                id: 10,
+                governorate_id: 1,
+                name: 'الظهار',
+                is_active: true,
+                created_at: '2026-12-01T00:00:00Z',
+                updated_at: '2026-12-01T00:00:00Z',
+              },
+            ]),
+          );
+        }
+        if (url.endsWith('/api/v1/auth/register')) {
+          return Promise.resolve(
+            jsonResponse({
+              access: 'reg-token-1',
+              user: {
+                id: 2,
+                email: 'newuser@example.com',
+                full_name: 'أبرار محمد',
+                district_id: 10,
+                is_superuser: false,
+                admin_permissions: [],
+                owned_store_ids: [],
+                employee_stores: [],
+                admin_two_factor_verified: false,
+              },
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+      });
 
     renderApp('/register');
 
@@ -121,8 +134,11 @@ describe('Auth pages (Register, Login, Profile)', () => {
       ).toBeTruthy();
     });
 
-    const registerCall = fetchSpy.mock.calls[2];
-    const body = JSON.parse(String(registerCall[1]?.body)) as Record<
+    const registerCall = fetchSpy.mock.calls.find(([reqUrl]) =>
+      String(reqUrl).endsWith('/api/v1/auth/register'),
+    );
+    expect(registerCall).toBeTruthy();
+    const body = JSON.parse(String(registerCall?.[1]?.body)) as Record<
       string,
       unknown
     >;
@@ -137,21 +153,31 @@ describe('Auth pages (Register, Login, Profile)', () => {
   });
 
   it('يسجل الدخول ويوجه المشرف غير المتحقق أمنيًا نحو /admin/security عند دخول الإدارة', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(jsonResponse({ access: 'login-token' }))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          id: 9,
-          email: 'admin@example.com',
-          full_name: 'مشرف المنصة',
-          district_id: 10,
-          is_superuser: false,
-          admin_permissions: ['manage_stores'],
-          owned_store_ids: [],
-          employee_stores: [],
-          admin_two_factor_verified: false,
-        }),
-      );
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/google/config')) {
+        return Promise.resolve(jsonResponse({ client_id: '', enabled: false }));
+      }
+      if (url.endsWith('/api/v1/auth/login')) {
+        return Promise.resolve(jsonResponse({ access: 'login-token' }));
+      }
+      if (url.endsWith('/api/v1/auth/me')) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 9,
+            email: 'admin@example.com',
+            full_name: 'مشرف المنصة',
+            district_id: 10,
+            is_superuser: false,
+            admin_permissions: ['manage_stores'],
+            owned_store_ids: [],
+            employee_stores: [],
+            admin_two_factor_verified: false,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({ count: 0, results: [] }));
+    });
 
     renderApp('/login');
 

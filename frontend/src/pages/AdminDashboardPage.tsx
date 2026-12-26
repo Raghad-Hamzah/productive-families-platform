@@ -7,6 +7,7 @@ import { AdminDateFilterPopover } from '../components/AdminDateFilterPopover';
 import { matchesDateRangeFilter } from '../utils/dateFilters';
 import {
   AddCircleIcon,
+  BarChartIcon,
   ChevronLeftIcon,
   ClipboardOrdersIcon,
   ClockIcon,
@@ -16,10 +17,13 @@ import {
   GroupIcon,
   MegaphoneIcon,
   PencilIcon,
+  PinIcon,
   SearchIcon,
+  SettingsIcon,
   ShieldCheckIcon,
   StoreApprovedIcon,
   StoreIcon,
+  SupportIcon,
   TagIcon,
   TrashIcon,
   UserIcon,
@@ -1313,6 +1317,62 @@ export function AdminDashboardPage() {
               <h1>إدارة التصنيفات</h1>
               <p className="nataj-admin-heading-sub">
                 إضافة وتعديل وتنظيم تصنيفات المنتجات في المنصة
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'analytics' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <BarChartIcon size={30} />
+            </span>
+            <div>
+              <h1>التقارير والإحصائيات</h1>
+              <p className="nataj-admin-heading-sub">
+                نظرة شاملة على نمو المنصة والمستخدمين والمتاجر والمنتجات والعروض
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'support' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <SupportIcon size={30} />
+            </span>
+            <div>
+              <h1>تذاكر ومحادثات الدعم</h1>
+              <p className="nataj-admin-heading-sub">
+                متابعة تذاكر العملاء والرد المباشر على محادثات دعم المتاجر
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'locations' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <PinIcon size={30} />
+            </span>
+            <div>
+              <h1>إدارة المحافظات والمديريات</h1>
+              <p className="nataj-admin-heading-sub">
+                إضافة وتعديل وتفعيل المناطق الجغرافية المتاحة في المنصة
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'settings' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <SettingsIcon size={30} />
+            </span>
+            <div>
+              <h1>إعدادات لوحة الإدارة والأمان</h1>
+              <p className="nataj-admin-heading-sub">
+                إدارة كلمة مرور لوحة الإدارة والتحقق الثنائي 2FA
               </p>
             </div>
           </div>

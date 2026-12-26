@@ -1,5 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { getMe, googleAuth, type AuthMeProfile } from '../services/authService';
+import {
+  getGoogleAuthConfig,
+  getMe,
+  googleAuth,
+  type AuthMeProfile,
+} from '../services/authService';
 import { extractSubmissionError } from '../utils/formErrors';
 import { CloseIcon } from './AppIcons';
 import { LocationFields } from './LocationFields';
@@ -43,7 +49,16 @@ export function GoogleAuthButton({
   onError,
   disabled = false,
 }: GoogleAuthButtonProps) {
-  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? '';
+  const envClientId =
+    (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? '';
+  const googleConfigQuery = useQuery({
+    queryKey: ['auth', 'google', 'config'],
+    queryFn: getGoogleAuthConfig,
+    enabled: !envClientId,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const clientId = envClientId || (googleConfigQuery.data?.client_id ?? '');
   const gisContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [pendingToken, setPendingToken] = useState<string | null>(null);
@@ -157,11 +172,11 @@ export function GoogleAuthButton({
           className="nataj-auth-google-btn"
           disabled={disabled || submitting}
           onClick={() => {
-            if (window.google?.accounts) {
+            if (window.google?.accounts && clientId) {
               window.google.accounts.id.prompt();
             } else {
               onError?.(
-                'يرجى ضبط VITE_GOOGLE_CLIENT_ID لتفعيل تسجيل الدخول عبر جوجل في هذه البيئة.',
+                'خدمة الدخول عبر جوجل قيد التفعيل في هذه البيئة، يرجى تسجيل الدخول بالبريد الإلكتروني.',
               );
             }
           }}
@@ -169,12 +184,24 @@ export function GoogleAuthButton({
           <svg
             width="18"
             height="18"
-            viewBox="0 0 24 24"
+            viewBox="0 0 48 48"
             aria-hidden="true"
           >
             <path
               fill="#EA4335"
-              d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12s4.3 9.5 9.5 9.5c5.5 0 9.1-3.9 9.1-9.3 0-.6-.1-1.1-.2-1.6H12z"
+              d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+            />
+            <path
+              fill="#4285F4"
+              d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+            />
+            <path
+              fill="#34A853"
+              d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
             />
           </svg>
           <span>المتابعة مع جوجل</span>

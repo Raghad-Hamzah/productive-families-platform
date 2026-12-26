@@ -1,32 +1,32 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
+  ActivityHeatmapChart,
   AiRecommendationsList,
   DonutDistributionChart,
+  GovernorateGeoMapChart,
+  GroupedBarChart,
   HorizontalBarChart,
+  LineAreaChart,
+  RankedBarChart,
+  StackedBarChart,
 } from '../components/AnalyticsCharts';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { getAdminAnalytics } from '../services/analyticsService';
 import './analyticsPages.css';
 
-type AdminAnalyticsSubTab =
-  | 'overview'
-  | 'users'
-  | 'stores'
-  | 'products'
-  | 'engagement';
+type AdminAnalyticsSubTab = 'platform' | 'users' | 'stores' | 'products';
 
 const ANALYTICS_SUB_TABS: Array<{ id: AdminAnalyticsSubTab; label: string }> = [
-  { id: 'overview', label: 'ملخص المنصة والتوصيات' },
+  { id: 'platform', label: 'إحصائيات المنصة' },
   { id: 'users', label: 'إحصائيات المستخدمين' },
   { id: 'stores', label: 'إحصائيات المتاجر' },
   { id: 'products', label: 'المنتجات والعروض' },
-  { id: 'engagement', label: 'التفاعل والمنسّق الذكي' },
 ];
 
 export function AdminAnalyticsSection() {
-  const [subTab, setSubTab] = useState<AdminAnalyticsSubTab>('overview');
+  const [subTab, setSubTab] = useState<AdminAnalyticsSubTab>('platform');
 
   const analyticsQuery = useQuery({
     queryKey: ['admin', 'analytics'],
@@ -55,12 +55,18 @@ export function AdminAnalyticsSection() {
     { label: 'مرفوضة', value: data.rejected_stores },
   ].filter((item) => item.value > 0);
 
-  const engagementChart = [
-    { label: 'المتابعات', value: data.total_follows },
-    { label: 'الإعجابات', value: data.total_likes },
-    { label: 'الطلبات', value: data.total_orders },
-    { label: 'جلسات المنسّق الذكي', value: data.total_coordinator_sessions },
-  ];
+  const verifiedStoresChart = [
+    { label: 'متاجر موثّقة', value: data.verified_stores },
+    {
+      label: 'غير موثّقة بعد',
+      value: Math.max(0, data.total_stores - data.verified_stores),
+    },
+  ].filter((item) => item.value > 0);
+
+  const accountTypesChart = [
+    { label: 'عملاء', value: data.customers_count },
+    { label: 'تجار', value: data.merchants_count },
+  ].filter((item) => item.value > 0);
 
   return (
     <div className="nataj-analytics-container">
@@ -83,11 +89,11 @@ export function AdminAnalyticsSection() {
         ))}
       </nav>
 
-      {subTab === 'overview' ? (
+      {subTab === 'platform' ? (
         <>
           <section
             className="nataj-analytics-kpi-grid"
-            aria-label="ملخص إحصائيات المنصة العام"
+            aria-label="ملخص إحصائيات المنصة"
           >
             <article className="nataj-analytics-kpi-card">
               <span>إجمالي المستخدمين</span>
@@ -98,16 +104,16 @@ export function AdminAnalyticsSection() {
               <strong>{data.total_stores}</strong>
             </article>
             <article className="nataj-analytics-kpi-card">
-              <span>المتاجر المعتمدة</span>
-              <strong>{data.approved_stores}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
               <span>المنتجات النشطة</span>
               <strong>{data.total_products}</strong>
             </article>
             <article className="nataj-analytics-kpi-card">
-              <span>العروض النشطة</span>
-              <strong>{data.active_offers}</strong>
+              <span>إجمالي الطلبات</span>
+              <strong>{data.total_orders}</strong>
+            </article>
+            <article className="nataj-analytics-kpi-card">
+              <span>جلسات المنسّق الذكي</span>
+              <strong>{data.total_coordinator_sessions}</strong>
             </article>
             <article className="nataj-analytics-kpi-card">
               <span>البلاغات المفتوحة</span>
@@ -120,152 +126,141 @@ export function AdminAnalyticsSection() {
             summary={data.insights_summary}
             recommendations={data.recommendations}
           />
+
+          <section className="nataj-analytics-charts-grid">
+            <LineAreaChart
+              title="نمو المنصة الإجمالي"
+              data={data.platform_growth}
+              primaryLabel="النمو التراكمي"
+            />
+            <GroupedBarChart
+              title="مقارنة شهرية لأداء المنصة"
+              data={data.monthly_comparison}
+              seriesLabels={['الفترة السابقة', 'الفترة الحالية']}
+            />
+          </section>
+
+          <section className="nataj-analytics-charts-grid">
+            <DonutDistributionChart
+              title="توزيع حالات الطلبات"
+              data={data.order_status_distribution}
+            />
+            <HorizontalBarChart
+              title="أكثر التصنيفات نشاطًا"
+              data={data.products_by_category}
+              unitLabel="منتج"
+            />
+          </section>
+
+          <ActivityHeatmapChart
+            title="أوقات الذروة والنشاط على المنصة"
+            cells={data.peak_hours_heatmap}
+          />
         </>
       ) : null}
 
       {subTab === 'users' ? (
         <>
-          <section
-            className="nataj-analytics-kpi-grid"
-            aria-label="إحصائيات المستخدمين"
-          >
-            <article className="nataj-analytics-kpi-card">
-              <span>إجمالي المستخدمين المسجلين</span>
-              <strong>{data.total_users}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>إجمالي المتابعات للمتاجر</span>
-              <strong>{data.total_follows}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>إجمالي الإعجابات بالمنتجات</span>
-              <strong>{data.total_likes}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>جلسات المنسّق الذكي</span>
-              <strong>{data.total_coordinator_sessions}</strong>
-            </article>
+          <section className="nataj-analytics-charts-grid">
+            <LineAreaChart
+              title="نمو المستخدمين الجدد"
+              data={data.users_growth}
+              primaryLabel="مستخدمون جدد"
+            />
+            <DonutDistributionChart
+              title="توزيع المستخدمين حسب نوع الحساب"
+              data={accountTypesChart}
+            />
           </section>
 
-          <HorizontalBarChart
-            title="ملخص نشاط المستخدمين على المنصة"
-            data={[
-              { label: 'المستخدمون المسجلون', value: data.total_users },
-              { label: 'المتابعات', value: data.total_follows },
-              { label: 'الإعجابات', value: data.total_likes },
-              { label: 'جلسات المنسّق', value: data.total_coordinator_sessions },
-            ]}
+          <section className="nataj-analytics-charts-grid">
+            <HorizontalBarChart
+              title="توزيع المستخدمين حسب المحافظات"
+              data={data.users_by_governorate}
+              unitLabel="مستخدم"
+            />
+            <StackedBarChart
+              title="المستخدمون النشطون مقابل المعطّلين"
+              data={data.users_status_stacked}
+              seriesLabels={['نشطون', 'معطّلون']}
+            />
+          </section>
+
+          <GroupedBarChart
+            title="العملاء مقابل التجار شهريًا"
+            data={data.customers_vs_merchants}
+            seriesLabels={['عملاء', 'تجار']}
           />
         </>
       ) : null}
 
       {subTab === 'stores' ? (
         <>
-          <section
-            className="nataj-analytics-kpi-grid"
-            aria-label="إحصائيات المتاجر"
-          >
-            <article className="nataj-analytics-kpi-card">
-              <span>إجمالي المتاجر</span>
-              <strong>{data.total_stores}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>المتاجر المعتمدة</span>
-              <strong>{data.approved_stores}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>قيد المراجعة</span>
-              <strong>{data.pending_stores}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>المتاجر المرفوضة</span>
-              <strong>{data.rejected_stores}</strong>
-            </article>
-          </section>
-
           <section className="nataj-analytics-charts-grid">
             <DonutDistributionChart
               title="توزيع المتاجر حسب الحالة"
               data={storeStatusChart}
-              emptyMessage="لا توجد بيانات متاجر كافية بعد."
             />
-            <HorizontalBarChart
-              title="توزيع المتاجر حسب المحافظات"
-              data={data.stores_by_governorate}
-              unitLabel="متجر"
+            <DonutDistributionChart
+              title="نسبة المتاجر الموثّقة"
+              data={verifiedStoresChart}
             />
           </section>
 
-          <HorizontalBarChart
-            title="أكثر المتاجر تفاعلًا على المنصة"
-            data={data.top_stores}
-          />
+          <section className="nataj-analytics-charts-grid">
+            <LineAreaChart
+              title="المتاجر الجديدة مقابل المعتمدة"
+              data={data.stores_growth}
+              primaryLabel="المتاجر الجديدة"
+              secondaryLabel="المتاجر المعتمدة"
+            />
+            <RankedBarChart
+              title="المتاجر الأكثر تفاعلًا وطلبًا"
+              data={data.top_stores}
+              unitLabel="نقطة"
+            />
+          </section>
+
+          <section className="nataj-analytics-charts-grid">
+            <GovernorateGeoMapChart
+              title="خريطة توزيع المتاجر بالمحافظات اليمنية"
+              data={data.stores_by_governorate}
+              unitLabel="متجر"
+            />
+            <StackedBarChart
+              title="حالات المتاجر بين المحافظات"
+              data={data.stores_status_by_governorate}
+              seriesLabels={['معتمد', 'قيد المراجعة', 'مرفوض']}
+            />
+          </section>
         </>
       ) : null}
 
       {subTab === 'products' ? (
         <>
-          <section
-            className="nataj-analytics-kpi-grid"
-            aria-label="إحصائيات المنتجات والعروض"
-          >
-            <article className="nataj-analytics-kpi-card">
-              <span>المنتجات النشطة</span>
-              <strong>{data.total_products}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>العروض النشطة</span>
-              <strong>{data.active_offers}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>الحملات الموسمية النشطة</span>
-              <strong>{data.active_campaigns}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>البلاغات المفتوحة</span>
-              <strong>{data.open_reports}</strong>
-            </article>
-          </section>
-
-          <DonutDistributionChart
-            title="توزيع المنتجات حسب التصنيفات"
-            data={data.products_by_category}
-          />
-        </>
-      ) : null}
-
-      {subTab === 'engagement' ? (
-        <>
-          <section
-            className="nataj-analytics-kpi-grid"
-            aria-label="إحصائيات التفاعل والمنسّق الذكي"
-          >
-            <article className="nataj-analytics-kpi-card">
-              <span>إجمالي المتابعات</span>
-              <strong>{data.total_follows}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>إجمالي الإعجابات</span>
-              <strong>{data.total_likes}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>إجمالي الطلبات</span>
-              <strong>{data.total_orders}</strong>
-            </article>
-            <article className="nataj-analytics-kpi-card">
-              <span>جلسات المنسّق الذكي</span>
-              <strong>{data.total_coordinator_sessions}</strong>
-            </article>
+          <section className="nataj-analytics-charts-grid">
+            <HorizontalBarChart
+              title="المنتجات الأكثر طلبًا وإعجابًا ومشاهدة"
+              data={data.top_products_activity}
+              unitLabel="تفاعل"
+            />
+            <LineAreaChart
+              title="نمو المنتجات والطلبات"
+              data={data.products_orders_growth}
+              primaryLabel="المنتجات"
+              secondaryLabel="الطلبات"
+            />
           </section>
 
           <section className="nataj-analytics-charts-grid">
-            <HorizontalBarChart
-              title="مؤشرات التفاعل والمنسّق الذكي"
-              data={engagementChart}
+            <DonutDistributionChart
+              title="توزيع حالات المنتجات"
+              data={data.product_status_distribution}
             />
-            <HorizontalBarChart
-              title="أكثر المتاجر تفاعلًا على المنصة"
-              data={data.top_stores}
+            <GroupedBarChart
+              title="طلبات بعروض مقابل بدون عروض"
+              data={data.offers_vs_regular_orders}
+              seriesLabels={['بعروض', 'بدون عروض']}
             />
           </section>
         </>
