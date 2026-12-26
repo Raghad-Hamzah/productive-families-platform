@@ -36,6 +36,11 @@ AUDIT_ACTION_LABELS = {
     "user_updated": "تحديث بيانات مستخدم",
     "approve_verification_document": "اعتماد وثيقة توثيق",
     "reject_verification_document": "رفض وثيقة توثيق",
+    "create_governorate": "إضافة محافظة",
+    "update_governorate": "تحديث محافظة",
+    "create_district": "إضافة مديرية",
+    "update_district": "تحديث مديرية",
+    "reply_support_ticket": "الرد على تذكرة دعم أو تحديث حالتها",
 }
 
 AUDIT_TARGET_LABELS = {
@@ -51,6 +56,9 @@ AUDIT_TARGET_LABELS = {
     "Store": "متجر",
     "VerificationDocument": "وثيقة توثيق",
     "User": "مستخدم",
+    "Governorate": "محافظة",
+    "District": "مديرية",
+    "SupportTicket": "تذكرة دعم",
 }
 
 

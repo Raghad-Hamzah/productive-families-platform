@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     "subscriptions",
     "coordinator",
     "notifications",
+    "support",
 ]
 
 MIDDLEWARE = [
@@ -217,6 +218,7 @@ COORDINATOR_SERVICE_URL = (
     os.getenv("COORDINATOR_SERVICE_URL") or "http://127.0.0.1:5002"
 ).rstrip("/")
 AI_INTERNAL_TOKEN = (os.getenv("AI_INTERNAL_TOKEN") or "").strip()
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
 
 EMAIL_BACKEND = os.getenv(
     "EMAIL_BACKEND",

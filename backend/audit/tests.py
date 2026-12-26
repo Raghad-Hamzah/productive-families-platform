@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
@@ -8,7 +9,11 @@ from accounts.tokens import issue_tokens_for_user
 from audit.models import AuditLog
 from audit.serializers import AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS
 from locations.models import District, Governorate
-from security.models import SupervisorPermission, TwoFactorAuth
+from security.models import (
+    AdminPanelSecurity,
+    SupervisorPermission,
+    TwoFactorAuth,
+)
 
 
 User = get_user_model()
@@ -135,9 +140,17 @@ class AdminAuditLogAPITests(APITestCase):
         )
 
     def _auth_as(self, user, admin_2fa_verified=False):
+        if admin_2fa_verified:
+            AdminPanelSecurity.objects.get_or_create(
+                user=user,
+                defaults={
+                    "admin_password_hash": make_password("TestAdminPass!999")
+                },
+            )
         tokens = issue_tokens_for_user(
             user,
             admin_2fa_verified=admin_2fa_verified,
+            admin_password_verified=admin_2fa_verified,
         )
         self.client.credentials(
             HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"

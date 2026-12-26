@@ -4,6 +4,7 @@ import tempfile
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
@@ -13,7 +14,11 @@ from accounts.tokens import issue_tokens_for_user
 from catalog.models import Category, Product
 from interactions.models import ProductLike, StoreFollow
 from locations.models import District, Governorate
-from security.models import SupervisorPermission, TwoFactorAuth
+from security.models import (
+    AdminPanelSecurity,
+    SupervisorPermission,
+    TwoFactorAuth,
+)
 
 from .models import (
     Store,
@@ -117,9 +122,17 @@ class StoreV04UpgradesAPITests(APITestCase):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _auth_jwt(self, user, admin_2fa_verified=False):
+        if admin_2fa_verified:
+            AdminPanelSecurity.objects.get_or_create(
+                user=user,
+                defaults={
+                    "admin_password_hash": make_password("TestAdminPass!999")
+                },
+            )
         tokens = issue_tokens_for_user(
             user,
             admin_2fa_verified=admin_2fa_verified,
+            admin_password_verified=admin_2fa_verified,
         )
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
 

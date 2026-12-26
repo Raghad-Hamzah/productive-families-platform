@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import TestCase
@@ -11,7 +12,11 @@ from rest_framework.test import APITestCase
 from accounts.tokens import issue_tokens_for_user
 from audit.models import AuditLog
 from locations.models import District, Governorate
-from security.models import SupervisorPermission, TwoFactorAuth
+from security.models import (
+    AdminPanelSecurity,
+    SupervisorPermission,
+    TwoFactorAuth,
+)
 from stores.models import Store, StoreEmployee
 
 from .models import Category, Product, ProductImage
@@ -196,9 +201,17 @@ class CategoryAPITests(APITestCase):
         )
 
     def _auth_as(self, user, admin_2fa_verified=False):
+        if admin_2fa_verified:
+            AdminPanelSecurity.objects.get_or_create(
+                user=user,
+                defaults={
+                    "admin_password_hash": make_password("TestAdminPass!999")
+                },
+            )
         tokens = issue_tokens_for_user(
             user,
             admin_2fa_verified=admin_2fa_verified,
+            admin_password_verified=admin_2fa_verified,
         )
         self.client.credentials(
             HTTP_AUTHORIZATION=f"Bearer {tokens['access']}"

@@ -3,7 +3,7 @@ from rest_framework import generics, serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 
-from security.permissions import is_two_factor_verified_for_request
+from security.permissions import is_admin_panel_verified_for_request
 
 from .models import AuditLog
 from .serializers import AuditLogSerializer
@@ -18,9 +18,9 @@ class AdminAuditLogListView(generics.ListAPIView):
             raise PermissionDenied(
                 "الاطلاع على سجل التدقيق مقتصر على المدير الرئيسي فقط."
             )
-        if not is_two_factor_verified_for_request(self.request):
+        if not is_admin_panel_verified_for_request(self.request):
             raise PermissionDenied(
-                "يتطلب الاطلاع على سجل التدقيق إتمام المصادقة الثنائية (2FA)."
+                "يتطلب الاطلاع على سجل التدقيق التحقق من كلمة سر لوحة الإدارة أولاً."
             )
 
         queryset = AuditLog.objects.select_related("actor")

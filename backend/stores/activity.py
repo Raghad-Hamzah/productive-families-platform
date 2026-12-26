@@ -24,6 +24,7 @@ STORE_ACTIVITY_ACTION_LABELS = {
     "remove_follower": "إزالة متابع من المتجر",
     "block_user": "حظر مستخدم عن المتجر",
     "unblock_user": "فك حظر مستخدم عن المتجر",
+    "update_order_status": "تحديث حالة طلب",
 }
 
 STORE_ACTIVITY_TARGET_LABELS = {
@@ -37,6 +38,7 @@ STORE_ACTIVITY_TARGET_LABELS = {
     "VerificationDocument": "وثيقة توثيق",
     "StoreFollow": "متابع متجر",
     "StoreBlockedUser": "مستخدم محظور",
+    "Order": "طلب",
 }
 
 

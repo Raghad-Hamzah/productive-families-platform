@@ -1,8 +1,10 @@
 from django.contrib.auth.models import update_last_login
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
+from rest_framework.exceptions import APIException, AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,6 +17,8 @@ from .models import PasswordResetOTP, User
 from .serializers import (
     AuthTokenResponseSerializer,
     ChangePasswordSerializer,
+    GoogleAuthRequiresDistrictSerializer,
+    GoogleAuthSerializer,
     LoginSerializer,
     MessageDetailSerializer,
     MeUpdateSerializer,
@@ -22,8 +26,14 @@ from .serializers import (
     PasswordResetRequestSerializer,
     RegisterSerializer,
     UserSessionSerializer,
+    _resolve_active_district,
 )
-from .services import issue_email_otp, verify_and_consume_email_otp
+from .services import (
+    GoogleAuthServiceUnavailable,
+    issue_email_otp,
+    verify_and_consume_email_otp,
+    verify_google_id_token,
+)
 from .tokens import issue_tokens_for_user
 
 
@@ -262,4 +272,129 @@ class ChangePasswordView(APIView):
         return Response(
             {"detail": "تم تغيير كلمة المرور بنجاح."},
             status=status.HTTP_200_OK,
+        )
+
+
+class GoogleAuthServiceError(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "خدمة التحقق من جوجل غير متاحة حالياً."
+    default_code = "service_unavailable"
+
+
+class GoogleAuthView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get_authenticate_header(self, request):
+        return 'Bearer realm="api"'
+
+    @extend_schema(
+        tags=["Auth"],
+        summary="تسجيل الدخول أو إنشاء حساب عبر Google OAuth",
+        request=GoogleAuthSerializer,
+        responses={
+            200: AuthTokenResponseSerializer,
+            201: AuthTokenResponseSerializer,
+            202: GoogleAuthRequiresDistrictSerializer,
+        },
+    )
+    def post(self, request):
+        serializer = GoogleAuthSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        id_token = serializer.validated_data["id_token"]
+        district_id = serializer.validated_data.get("district_id")
+
+        try:
+            google_info = verify_google_id_token(id_token)
+        except GoogleAuthServiceUnavailable as exc:
+            raise GoogleAuthServiceError(str(exc)) from exc
+        except DjangoValidationError as exc:
+            raise AuthenticationFailed(exc.messages[0]) from exc
+
+        email = google_info["email"]
+        full_name = google_info["full_name"]
+
+        user = (
+            User.objects.select_related("district__governorate")
+            .filter(email=email)
+            .first()
+        )
+        if user is not None:
+            if not user.is_active:
+                raise AuthenticationFailed(
+                    "هذا الحساب معطّل ولا يمكن تسجيل الدخول."
+                )
+            if not user.is_verified:
+                user.is_verified = True
+                user.save(update_fields=["is_verified", "updated_at"])
+
+            update_last_login(None, user)
+            tokens = issue_tokens_for_user(
+                user,
+                admin_2fa_verified=False,
+                admin_password_verified=False,
+            )
+            return Response(
+                {
+                    **tokens,
+                    "user": UserSessionSerializer(user).data,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        if district_id is None:
+            return Response(
+                {
+                    "requires_district": True,
+                    "email": email,
+                    "full_name": full_name,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        district = _resolve_active_district(district_id=district_id)
+
+        try:
+            with transaction.atomic():
+                new_user = User(
+                    email=email,
+                    full_name=full_name,
+                    district=district,
+                    is_verified=True,
+                    is_active=True,
+                )
+                new_user.set_unusable_password()
+                new_user.save()
+        except IntegrityError:
+            new_user = (
+                User.objects.select_related("district__governorate")
+                .filter(email=email)
+                .first()
+            )
+            if new_user is None:
+                raise
+            if not new_user.is_active:
+                raise AuthenticationFailed(
+                    "هذا الحساب معطّل ولا يمكن تسجيل الدخول."
+                )
+            created_status = status.HTTP_200_OK
+        else:
+            new_user = User.objects.select_related("district__governorate").get(
+                pk=new_user.pk
+            )
+            created_status = status.HTTP_201_CREATED
+
+        update_last_login(None, new_user)
+        tokens = issue_tokens_for_user(
+            new_user,
+            admin_2fa_verified=False,
+            admin_password_verified=False,
+        )
+        return Response(
+            {
+                **tokens,
+                "user": UserSessionSerializer(new_user).data,
+            },
+            status=created_status,
         )

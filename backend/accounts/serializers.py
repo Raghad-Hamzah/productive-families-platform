@@ -101,6 +101,7 @@ class UserSessionSerializer(serializers.ModelSerializer):
     has_admin_access = serializers.SerializerMethodField()
     has_admin_password = serializers.SerializerMethodField()
     admin_password_verified = serializers.SerializerMethodField()
+    must_change_admin_password = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -125,6 +126,7 @@ class UserSessionSerializer(serializers.ModelSerializer):
             "has_admin_access",
             "has_admin_password",
             "admin_password_verified",
+            "must_change_admin_password",
             "last_login",
             "created_at",
             "updated_at",
@@ -223,7 +225,7 @@ class UserSessionSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.BooleanField())
     def get_admin_password_verified(self, obj):
-        if not self.get_admin_two_factor_verified(obj):
+        if not self.get_has_admin_access(obj):
             return False
         if not self.get_has_admin_password(obj):
             return False
@@ -235,6 +237,15 @@ class UserSessionSerializer(serializers.ModelSerializer):
         if token is not None and hasattr(token, "get"):
             return bool(token.get("admin_password_verified", False))
         return False
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_must_change_admin_password(self, obj):
+        sec = (
+            AdminPanelSecurity.objects.filter(user=obj)
+            .only("must_change_password")
+            .first()
+        )
+        return bool(sec.must_change_password) if sec is not None else False
 
 
 class AuthTokenResponseSerializer(serializers.Serializer):
@@ -496,3 +507,24 @@ class ChangePasswordSerializer(serializers.Serializer):
 
 class MessageDetailSerializer(serializers.Serializer):
     detail = serializers.CharField()
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    id_token = serializers.CharField(required=True, allow_blank=False)
+    district_id = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        allow_null=True,
+    )
+
+    def validate_id_token(self, value):
+        cleaned = (value or "").strip()
+        if not cleaned:
+            raise serializers.ValidationError("رمز التحقق من جوجل مطلوب.")
+        return cleaned
+
+
+class GoogleAuthRequiresDistrictSerializer(serializers.Serializer):
+    requires_district = serializers.BooleanField()
+    email = serializers.EmailField()
+    full_name = serializers.CharField()

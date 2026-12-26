@@ -29,12 +29,15 @@ from .models import AdminPanelSecurity, SupervisorPermission, TwoFactorAuth
 from .permissions import (
     has_admin_permission,
     has_admin_permission_with_2fa,
+    is_admin_panel_verified_for_request,
     is_two_factor_verified_for_request,
 )
 from .serializers import (
     AdminPasswordAuthResponseSerializer,
+    AdminPasswordChangeResponseSerializer,
     AdminPasswordChangeSerializer,
     AdminPasswordResetConfirmSerializer,
+    AdminPasswordResetRequestResponseSerializer,
     AdminPasswordSetupSerializer,
     AdminPasswordStatusSerializer,
     AdminPasswordVerifyResponseSerializer,
@@ -71,9 +74,9 @@ def _require_admin_role(user):
 
 def _require_admin_with_2fa(request):
     _require_admin_role(request.user)
-    if not is_two_factor_verified_for_request(request):
+    if not is_admin_panel_verified_for_request(request):
         raise PermissionDenied(
-            "يتطلب هذا المسار إتمام المصادقة الثنائية (2FA) أولاً."
+            "يتطلب هذا المسار التحقق من كلمة سر لوحة الإدارة أولاً."
         )
 
 
@@ -82,20 +85,22 @@ def _require_superuser_with_2fa(request):
         raise PermissionDenied(
             "إدارة صلاحيات المشرفين مقتصرة على المدير الرئيسي فقط."
         )
-    if not is_two_factor_verified_for_request(request):
+    if not is_admin_panel_verified_for_request(request):
         raise PermissionDenied(
-            "يتطلب هذا المسار إتمام المصادقة الثنائية (2FA) للمدير الرئيسي."
+            "يتطلب هذا المسار التحقق من كلمة سر لوحة الإدارة للمدير الرئيسي أولاً."
         )
 
 
 def _notify_promoted_supervisor(permission):
     target_user = permission.user
+    has_sec = AdminPanelSecurity.objects.filter(user=target_user).exists()
     body = (
         f"تم منحك صلاحية إدارية جديدة في منصة سوق الأسر المنتجة: "
         f"{permission.permission_code}.\n\n"
-        "لتأمين دخولك إلى لوحة الإدارة (وفق مبدأ عدم معرفة الإدارة لكلمة سرك):\n"
-        "1. فعّل المصادقة الثنائية (2FA) عبر /api/v1/admin/2fa/setup و/api/v1/admin/2fa/enable.\n"
-        "2. أنشئ كلمة سر لوحة الإدارة المستقلة لأول مرة عبر /api/v1/admin/password/setup."
+        "لدخول لوحة الإدارة:\n"
+        "1. سجّل دخول لوحة الإدارة بكلمة سر لوحة الإدارة عبر /api/v1/admin/password/verify"
+        + (" (ويُطلب منك تغيير كلمة المرور المبدئية بعد الدخول الأول)." if has_sec else " (أو أنشئها عبر /api/v1/admin/password/setup).")
+        + "\n2. يُنصح بتفعيل المصادقة الثنائية (2FA) عبر /api/v1/admin/2fa/setup و/api/v1/admin/2fa/enable لتأمين استعادة كلمة سر الإدارة."
     )
     Notification.objects.create(
         recipient=target_user,
@@ -186,7 +191,12 @@ class AdminTwoFactorEnableView(APIView):
             request=request,
         )
 
-        tokens = issue_tokens_for_user(request.user, admin_2fa_verified=True)
+        is_pw_verified = is_admin_panel_verified_for_request(request)
+        tokens = issue_tokens_for_user(
+            request.user,
+            admin_2fa_verified=True,
+            admin_password_verified=is_pw_verified,
+        )
         user = User.objects.select_related("district__governorate").get(
             pk=request.user.pk
         )
@@ -200,6 +210,7 @@ class AdminTwoFactorEnableView(APIView):
                     context={
                         "request": request,
                         "force_admin_2fa_verified": True,
+                        "force_admin_password_verified": is_pw_verified,
                     },
                 ).data,
             },
@@ -294,7 +305,12 @@ class AdminTwoFactorVerifyView(APIView):
             request=request,
         )
 
-        tokens = issue_tokens_for_user(request.user, admin_2fa_verified=True)
+        is_pw_verified = is_admin_panel_verified_for_request(request)
+        tokens = issue_tokens_for_user(
+            request.user,
+            admin_2fa_verified=True,
+            admin_password_verified=is_pw_verified,
+        )
         user = User.objects.select_related("district__governorate").get(
             pk=request.user.pk
         )
@@ -307,6 +323,7 @@ class AdminTwoFactorVerifyView(APIView):
                     context={
                         "request": request,
                         "force_admin_2fa_verified": True,
+                        "force_admin_password_verified": is_pw_verified,
                     },
                 ).data,
             },
@@ -323,11 +340,11 @@ class AdminPasswordStatusView(APIView):
         responses={200: AdminPasswordStatusSerializer},
     )
     def get(self, request):
-        _require_admin_with_2fa(request)
+        _require_admin_role(request.user)
 
-        has_password = AdminPanelSecurity.objects.filter(
-            user=request.user
-        ).exists()
+        sec = AdminPanelSecurity.objects.filter(user=request.user).first()
+        has_password = sec is not None
+        must_change = bool(sec.must_change_password) if sec is not None else False
         token = getattr(request, "auth", None)
         is_verified = bool(
             has_password
@@ -339,6 +356,7 @@ class AdminPasswordStatusView(APIView):
             {
                 "has_admin_password": has_password,
                 "admin_password_verified": is_verified,
+                "must_change_admin_password": must_change,
             },
             status=status.HTTP_200_OK,
         )
@@ -349,12 +367,12 @@ class AdminPasswordSetupView(APIView):
 
     @extend_schema(
         tags=["Admin Password"],
-        summary="إعداد كلمة سر لوحة الإدارة المستقلة لأول مرة (Zero-Knowledge)",
+        summary="إعداد كلمة سر لوحة الإدارة المستقلة لأول مرة",
         request=AdminPasswordSetupSerializer,
         responses={201: AdminPasswordAuthResponseSerializer},
     )
     def post(self, request):
-        _require_admin_with_2fa(request)
+        _require_admin_role(request.user)
 
         if AdminPanelSecurity.objects.filter(user=request.user).exists():
             raise ConflictError(
@@ -373,6 +391,7 @@ class AdminPasswordSetupView(APIView):
                 admin_password_hash=make_password(
                     serializer.validated_data["admin_password"]
                 ),
+                must_change_password=False,
             )
             record_audit_log(
                 actor=request.user,
@@ -382,9 +401,10 @@ class AdminPasswordSetupView(APIView):
                 request=request,
             )
 
+        is_2fa_verified = is_two_factor_verified_for_request(request)
         tokens = issue_tokens_for_user(
             request.user,
-            admin_2fa_verified=True,
+            admin_2fa_verified=is_2fa_verified,
             admin_password_verified=True,
         )
         user = User.objects.select_related("district__governorate").get(
@@ -394,12 +414,13 @@ class AdminPasswordSetupView(APIView):
             {
                 "has_admin_password": True,
                 "admin_password_verified": True,
+                "must_change_admin_password": False,
                 **tokens,
                 "user": UserSessionSerializer(
                     user,
                     context={
                         "request": request,
-                        "force_admin_2fa_verified": True,
+                        "force_admin_2fa_verified": is_2fa_verified,
                         "force_admin_password_verified": True,
                     },
                 ).data,
@@ -418,7 +439,7 @@ class AdminPasswordVerifyView(APIView):
         responses={200: AdminPasswordVerifyResponseSerializer},
     )
     def post(self, request):
-        _require_admin_with_2fa(request)
+        _require_admin_role(request.user)
 
         sec = AdminPanelSecurity.objects.filter(user=request.user).first()
         if sec is None:
@@ -452,9 +473,10 @@ class AdminPasswordVerifyView(APIView):
             request=request,
         )
 
+        is_2fa_verified = is_two_factor_verified_for_request(request)
         tokens = issue_tokens_for_user(
             request.user,
-            admin_2fa_verified=True,
+            admin_2fa_verified=is_2fa_verified,
             admin_password_verified=True,
         )
         user = User.objects.select_related("district__governorate").get(
@@ -463,12 +485,13 @@ class AdminPasswordVerifyView(APIView):
         return Response(
             {
                 "admin_password_verified": True,
+                "must_change_admin_password": bool(sec.must_change_password),
                 **tokens,
                 "user": UserSessionSerializer(
                     user,
                     context={
                         "request": request,
-                        "force_admin_2fa_verified": True,
+                        "force_admin_2fa_verified": is_2fa_verified,
                         "force_admin_password_verified": True,
                     },
                 ).data,
@@ -484,10 +507,10 @@ class AdminPasswordChangeView(APIView):
         tags=["Admin Password"],
         summary="تغيير كلمة سر لوحة الإدارة المستقلة",
         request=AdminPasswordChangeSerializer,
-        responses={200: MessageDetailSerializer},
+        responses={200: AdminPasswordChangeResponseSerializer},
     )
     def post(self, request):
-        _require_admin_with_2fa(request)
+        _require_admin_role(request.user)
 
         sec = AdminPanelSecurity.objects.filter(user=request.user).first()
         if sec is None:
@@ -520,7 +543,14 @@ class AdminPasswordChangeView(APIView):
             sec.admin_password_hash = make_password(
                 serializer.validated_data["new_admin_password"]
             )
-            sec.save(update_fields=["admin_password_hash", "updated_at"])
+            sec.must_change_password = False
+            sec.save(
+                update_fields=[
+                    "admin_password_hash",
+                    "must_change_password",
+                    "updated_at",
+                ]
+            )
             record_audit_log(
                 actor=request.user,
                 action="change_admin_password",
@@ -529,8 +559,31 @@ class AdminPasswordChangeView(APIView):
                 request=request,
             )
 
+        is_2fa_verified = is_two_factor_verified_for_request(request)
+        tokens = issue_tokens_for_user(
+            request.user,
+            admin_2fa_verified=is_2fa_verified,
+            admin_password_verified=True,
+        )
+        user = User.objects.select_related("district__governorate").get(
+            pk=request.user.pk
+        )
         return Response(
-            {"detail": "تم تغيير كلمة سر لوحة الإدارة بنجاح."},
+            {
+                "detail": "تم تغيير كلمة سر لوحة الإدارة بنجاح.",
+                "has_admin_password": True,
+                "admin_password_verified": True,
+                "must_change_admin_password": False,
+                **tokens,
+                "user": UserSessionSerializer(
+                    user,
+                    context={
+                        "request": request,
+                        "force_admin_2fa_verified": is_2fa_verified,
+                        "force_admin_password_verified": True,
+                    },
+                ).data,
+            },
             status=status.HTTP_200_OK,
         )
 
@@ -542,10 +595,10 @@ class AdminPasswordResetRequestView(APIView):
         tags=["Admin Password"],
         summary="طلب رمز OTP بريدي لإعادة تعيين كلمة سر لوحة الإدارة",
         request=None,
-        responses={200: MessageDetailSerializer},
+        responses={200: AdminPasswordResetRequestResponseSerializer},
     )
     def post(self, request):
-        _require_admin_with_2fa(request)
+        _require_admin_role(request.user)
 
         issue_email_otp(
             user=request.user,
@@ -560,11 +613,16 @@ class AdminPasswordResetRequestView(APIView):
             target_id=request.user.id,
             request=request,
         )
+        has_two_factor_enabled = TwoFactorAuth.objects.filter(
+            user=request.user,
+            is_enabled=True,
+        ).exists()
         return Response(
             {
                 "detail": (
                     "تم إرسال رمز التحقق لإعادة تعيين كلمة سر لوحة الإدارة إلى بريدك الإلكتروني."
-                )
+                ),
+                "has_two_factor_enabled": has_two_factor_enabled,
             },
             status=status.HTTP_200_OK,
         )
@@ -575,12 +633,12 @@ class AdminPasswordResetView(APIView):
 
     @extend_schema(
         tags=["Admin Password"],
-        summary="إعادة تعيين كلمة سر لوحة الإدارة (يتطلب TOTP 2FA + OTP البريدي)",
+        summary="إعادة تعيين كلمة سر لوحة الإدارة (OTP البريدي + 2FA أو تأكيد الحساب)",
         request=AdminPasswordResetConfirmSerializer,
         responses={200: AdminPasswordAuthResponseSerializer},
     )
     def post(self, request):
-        _require_admin_with_2fa(request)
+        _require_admin_role(request.user)
 
         serializer = AdminPasswordResetConfirmSerializer(
             data=request.data,
@@ -589,7 +647,8 @@ class AdminPasswordResetView(APIView):
         serializer.is_valid(raise_exception=True)
 
         otp_code = serializer.validated_data["otp_code"]
-        totp_code = serializer.validated_data["totp_code"]
+        totp_code = serializer.validated_data.get("totp_code", "")
+        account_password = serializer.validated_data.get("account_password", "")
         new_admin_password = serializer.validated_data["new_admin_password"]
 
         two_factor = TwoFactorAuth.objects.filter(
@@ -597,13 +656,41 @@ class AdminPasswordResetView(APIView):
             is_enabled=True,
         ).first()
 
-        def _validate_totp():
-            if two_factor is None or not verify_totp_code(
-                two_factor.secret,
-                totp_code,
-            ):
+        def _validate_second_factor():
+            if two_factor is not None:
+                if not totp_code:
+                    raise DjangoValidationError(
+                        {
+                            "totp_code": (
+                                "يتطلب هذا الحساب إدخال رمز المصادقة الثنائية (2FA)."
+                            )
+                        }
+                    )
+                if not verify_totp_code(two_factor.secret, totp_code):
+                    raise DjangoValidationError(
+                        {"totp_code": "رمز المصادقة الثنائية غير صحيح."}
+                    )
+                return
+
+            if not request.user.has_usable_password():
                 raise DjangoValidationError(
-                    {"totp_code": "رمز المصادقة الثنائية غير صحيح."}
+                    {
+                        "totp_code": (
+                            "يرجى تفعيل المصادقة الثنائية (2FA) أولاً أو تعيين كلمة مرور للحساب لإتمام الاستعادة."
+                        )
+                    }
+                )
+            if not account_password:
+                raise DjangoValidationError(
+                    {
+                        "account_password": (
+                            "بما أن المصادقة الثنائية غير مفعلة، يرجى إدخال كلمة مرور الحساب العادي للتأكيد."
+                        )
+                    }
+                )
+            if not request.user.check_password(account_password):
+                raise DjangoValidationError(
+                    {"account_password": "كلمة مرور الحساب غير صحيحة."}
                 )
 
         try:
@@ -611,7 +698,7 @@ class AdminPasswordResetView(APIView):
                 user=request.user,
                 purpose=PasswordResetOTP.Purpose.ADMIN_RESET,
                 otp_code=otp_code,
-                extra_validator=_validate_totp,
+                extra_validator=_validate_second_factor,
             )
         except DjangoValidationError as exc:
             record_audit_log(
@@ -629,6 +716,7 @@ class AdminPasswordResetView(APIView):
                 user=request.user,
                 defaults={
                     "admin_password_hash": make_password(new_admin_password),
+                    "must_change_password": False,
                 },
             )
             record_audit_log(
@@ -639,9 +727,10 @@ class AdminPasswordResetView(APIView):
                 request=request,
             )
 
+        verified_2fa = bool(two_factor is not None)
         tokens = issue_tokens_for_user(
             request.user,
-            admin_2fa_verified=True,
+            admin_2fa_verified=verified_2fa,
             admin_password_verified=True,
         )
         user = User.objects.select_related("district__governorate").get(
@@ -651,12 +740,13 @@ class AdminPasswordResetView(APIView):
             {
                 "has_admin_password": True,
                 "admin_password_verified": True,
+                "must_change_admin_password": False,
                 **tokens,
                 "user": UserSessionSerializer(
                     user,
                     context={
                         "request": request,
-                        "force_admin_2fa_verified": True,
+                        "force_admin_2fa_verified": verified_2fa,
                         "force_admin_password_verified": True,
                     },
                 ).data,
@@ -889,7 +979,10 @@ class AdminUserListView(generics.ListAPIView):
             ),
             to_attr="_active_supervisor_permissions",
         )
-        queryset = User.objects.select_related("district").prefetch_related(
+        queryset = User.objects.select_related(
+            "district",
+            "admin_panel_security",
+        ).prefetch_related(
             active_perms_prefetch
         )
         search = self.request.query_params.get("search", "").strip()
