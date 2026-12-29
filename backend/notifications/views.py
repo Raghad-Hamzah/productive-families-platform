@@ -1,19 +1,32 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import User
+from audit.services import record_audit_log
+from security.permissions import (
+    has_admin_permission,
+    is_admin_panel_verified_for_request,
+)
+from stores.models import Store
+
 from .models import Notification, NotificationPreference
 from .serializers import (
+    AdminNotificationSendResponseSerializer,
+    AdminNotificationSendSerializer,
     NotificationPreferenceSerializer,
     NotificationReadAllResponseSerializer,
     NotificationSerializer,
     NotificationUnreadCountSerializer,
 )
+from .services import create_notification, get_store_notification_recipients
 
 
 class NotificationListPagination(PageNumberPagination):
@@ -186,4 +199,82 @@ class NotificationPreferenceView(APIView):
         return Response(
             NotificationPreferenceSerializer(updated_pref).data,
             status=status.HTTP_200_OK,
+        )
+
+
+class AdminNotificationSendView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Notifications"],
+        summary="إرسال إشعار إداري مباشر لمستخدم أو متجر (يتطلب صلاحية إدارية + 2FA)",
+        request=AdminNotificationSendSerializer,
+        responses={201: AdminNotificationSendResponseSerializer},
+    )
+    def post(self, request):
+        if not has_admin_permission(request.user):
+            raise PermissionDenied(
+                "هذا المسار مخصص للمدير الرئيسي أو المشرفين ذوي الصلاحيات الإدارية الفعالة فقط."
+            )
+        if not is_admin_panel_verified_for_request(request):
+            raise PermissionDenied(
+                "يتطلب هذا المسار التحقق من كلمة سر لوحة الإدارة أولاً."
+            )
+
+        serializer = AdminNotificationSendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        recipients = {}
+        target_user_id = data.get("user_id")
+        target_store_id = data.get("store_id")
+        if target_user_id is not None:
+            target_user = get_object_or_404(
+                User,
+                pk=target_user_id,
+                is_active=True,
+            )
+            recipients[target_user.id] = target_user
+        if target_store_id is not None:
+            target_store = get_object_or_404(Store, pk=target_store_id)
+            for member in get_store_notification_recipients(target_store):
+                recipients[member.id] = member
+
+        created_notifications = []
+        with transaction.atomic():
+            for recipient in recipients.values():
+                notif = create_notification(
+                    recipient=recipient,
+                    notification_type=data["notification_type"],
+                    title=data["title"],
+                    body=data["body"],
+                    related_object_type=data.get("related_object_type", ""),
+                    related_object_id=data.get("related_object_id"),
+                )
+                if notif is not None:
+                    created_notifications.append(notif)
+
+            record_audit_log(
+                actor=request.user,
+                action="send_admin_notification",
+                target_type="Store" if target_store_id and not target_user_id else "User",
+                target_id=target_store_id or target_user_id,
+                metadata={
+                    "title": data["title"],
+                    "notification_type": data["notification_type"],
+                    "recipient_ids": list(recipients.keys()),
+                },
+                request=request,
+            )
+
+        return Response(
+            {
+                "sent_count": len(created_notifications),
+                "recipient_ids": [n.recipient_id for n in created_notifications],
+                "notifications": NotificationSerializer(
+                    created_notifications,
+                    many=True,
+                ).data,
+            },
+            status=status.HTTP_201_CREATED,
         )

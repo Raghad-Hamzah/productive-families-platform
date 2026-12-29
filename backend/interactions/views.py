@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Count, OuterRef, Subquery
+from django.db.models import Count, Exists, OuterRef, Subquery
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -15,6 +15,7 @@ from catalog.models import Product
 from catalog.permissions import get_public_products_queryset_filter
 from catalog.serializers import ProductSerializer
 from config.exceptions import ConflictError
+from orders.models import Order, OrderItem
 from security.permissions import has_admin_permission_with_2fa
 from stores.models import Store, StoreBlockedUser
 from stores.serializers import StoreSerializer
@@ -340,9 +341,17 @@ class ProductCommentListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         product = _get_public_product_or_404(self.kwargs["product_id"])
+        verified_buyer_exists = Exists(
+            OrderItem.objects.filter(
+                product_id=OuterRef("product_id"),
+                order__customer_id=OuterRef("user_id"),
+                order__status=Order.Status.COMPLETED,
+            )
+        )
         return (
             ProductComment.objects.filter(product=product)
             .select_related("user")
+            .annotate(_is_verified_buyer=verified_buyer_exists)
             .order_by("-created_at", "-id")
         )
 
@@ -352,17 +361,44 @@ class ProductCommentListCreateView(generics.ListCreateAPIView):
         responses={200: ProductCommentSerializer(many=True)},
     )
     def get(self, request, *args, **kwargs):
-        return super().get(request, *args, **kwargs)
+        product = _get_public_product_or_404(self.kwargs["product_id"])
+        response = super().get(request, *args, **kwargs)
+        can_comment = False
+        user = request.user
+        if user and user.is_authenticated:
+            is_blocked = StoreBlockedUser.objects.filter(
+                store=product.store,
+                user=user,
+            ).exists()
+            if not is_blocked:
+                can_comment = OrderItem.objects.filter(
+                    product_id=product.id,
+                    order__customer_id=user.id,
+                    order__status=Order.Status.COMPLETED,
+                ).exists()
+        if isinstance(response.data, dict):
+            response.data["can_comment"] = can_comment
+        return response
 
     @extend_schema(
         tags=["Comments"],
-        summary="إضافة تعليق على منتج (للمسجل غير المحظور من المتجر)",
+        summary="إضافة تعليق على منتج (فقط لمن أكمل شراء المنتج وغير محظور)",
         request=ProductCommentCreateSerializer,
         responses={201: ProductCommentSerializer},
     )
     def post(self, request, *args, **kwargs):
         product = _get_public_product_or_404(self.kwargs["product_id"])
         _ensure_not_blocked_from_store(request.user, product.store)
+
+        has_completed_purchase = OrderItem.objects.filter(
+            product_id=product.id,
+            order__customer_id=request.user.id,
+            order__status=Order.Status.COMPLETED,
+        ).exists()
+        if not has_completed_purchase:
+            raise PermissionDenied(
+                "لا يمكنك التعليق على هذا المنتج إلا بعد شرائه وإكمال الطلب."
+            )
 
         serializer = ProductCommentCreateSerializer(
             data=request.data,

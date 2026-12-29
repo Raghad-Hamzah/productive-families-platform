@@ -11,6 +11,7 @@ from audit.models import AuditLog
 from catalog.models import Category, Product
 from locations.models import District, Governorate
 from notifications.models import Notification
+from orders.models import Order, OrderItem
 from security.models import (
     AdminPanelSecurity,
     SupervisorPermission,
@@ -288,8 +289,53 @@ class InteractionsAPITests(APITestCase):
             status.HTTP_403_FORBIDDEN,
         )
 
-        # رفض حقول النجوم والتقييم
+        # غير المشتري يُرفض عند محاولة التعليق حتى لو لم يكن محظوراً (403)
         self.client.force_authenticate(user=self.user_a)
+        no_order_resp = self.client.post(
+            comments_url,
+            {"comment": "تعليق بدون شراء"},
+            format="json",
+        )
+        self.assertEqual(no_order_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        # وجود طلب غير مكتمل لا يكفي للتعليق
+        pending_order = Order.objects.create(
+            order_number="ORD-COMMENT-PENDING",
+            customer=self.user_a,
+            store=self.store,
+            currency="SAR",
+            total_amount=Decimal("25.00"),
+            status=Order.Status.PENDING,
+            delivery_address={
+                "recipient_name": "User A",
+                "governorate_id": self.gov.id,
+                "district_id": self.district.id,
+                "address_line": "Ibb",
+            },
+        )
+        OrderItem.objects.create(
+            order=pending_order,
+            product=self.product_1,
+            product_name_snapshot=self.product_1.name,
+            unit_price=Decimal("25.00"),
+            currency="SAR",
+            quantity=1,
+            subtotal=Decimal("25.00"),
+        )
+        self.assertEqual(
+            self.client.post(
+                comments_url,
+                {"comment": "الطلب لم يكتمل بعد"},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # إكمال الطلب يُفعّل إمكانية التعليق ويثبت المشتري الموثق
+        pending_order.status = Order.Status.COMPLETED
+        pending_order.save(update_fields=["status"])
+
+        # رفض حقول النجوم والتقييم حتى مع اكتمال الشراء
         self.assertEqual(
             self.client.post(
                 comments_url,
@@ -305,15 +351,24 @@ class InteractionsAPITests(APITestCase):
             format="json",
         )
         self.assertEqual(c1_resp.status_code, status.HTTP_201_CREATED)
-        self.assertFalse(c1_resp.data["is_verified_buyer"])
+        self.assertTrue(c1_resp.data["is_verified_buyer"])
         self.assertNotIn("rating", c1_resp.data)
         c1_id = c1_resp.data["id"]
 
-        # الزائر يقرأ التعليقات
+        # تحقق من can_comment للمشتري مقابل الزائر
+        auth_comments = self.client.get(comments_url)
+        self.assertTrue(auth_comments.data["can_comment"])
+        prod_detail = self.client.get(
+            reverse("product-detail", kwargs={"product_id": self.product_1.id})
+        )
+        self.assertTrue(prod_detail.data["can_comment"])
+
+        # الزائر يقرأ التعليقات (can_comment=False)
         self.client.force_authenticate(user=None)
         public_comments = self.client.get(comments_url)
         self.assertEqual(public_comments.status_code, status.HTTP_200_OK)
         self.assertEqual(public_comments.data["count"], 1)
+        self.assertFalse(public_comments.data["can_comment"])
 
         # بلاغ على التعليق ثم حذف التعليق من المشرف المخول + 2FA
         self.client.force_authenticate(user=self.user_b)

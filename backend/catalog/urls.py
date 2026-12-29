@@ -10,6 +10,7 @@ from .views import (
     ProductImageListCreateView,
     ProductListCreateView,
     ProductSearchView,
+    SearchSuggestionsView,
 )
 
 urlpatterns = [
@@ -52,6 +53,11 @@ urlpatterns = [
         "search",
         ProductSearchView.as_view(),
         name="product-search",
+    ),
+    path(
+        "search/suggestions",
+        SearchSuggestionsView.as_view(),
+        name="search-suggestions",
     ),
     path(
         "image-search",

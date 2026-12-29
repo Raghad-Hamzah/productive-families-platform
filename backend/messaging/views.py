@@ -6,10 +6,12 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from catalog.thumbnails import sanitize_product_image
 from config.exceptions import ConflictError
 from notifications.models import Notification
 from notifications.services import (
@@ -28,6 +30,7 @@ from .serializers import (
     ConversationCreateSerializer,
     ConversationMessageCreateSerializer,
     ConversationMessageSerializer,
+    ConversationOrderListResponseSerializer,
     ConversationReadResponseSerializer,
     ConversationSerializer,
     StoreConversationCreateSerializer,
@@ -60,6 +63,14 @@ def _get_or_create_store_side_conversation(
     if target_customer.id == store.owner_id:
         raise PermissionDenied(
             "لا يمكن فتح محادثة مع مالك المتجر بصفته عميلاً."
+        )
+
+    if StoreBlockedUser.objects.filter(
+        store=store,
+        user=target_customer,
+    ).exists():
+        raise PermissionDenied(
+            "لا يمكن بدء محادثة لأن العميل محظور من هذا المتجر."
         )
 
     order_obj = None
@@ -315,6 +326,7 @@ class StoreConversationListView(generics.ListCreateAPIView):
 
 class ConversationMessageListCreateView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def _get_authorized_conversation(self):
         conversation = get_object_or_404(
@@ -373,18 +385,31 @@ class ConversationMessageListCreateView(generics.ListCreateAPIView):
         serializer = ConversationMessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        image_file = serializer.validated_data.get("image")
+        clean_image = (
+            sanitize_product_image(image_file)
+            if image_file is not None
+            else None
+        )
+        message_type = (
+            ConversationMessage.MessageType.IMAGE
+            if clean_image is not None
+            else ConversationMessage.MessageType.TEXT
+        )
+
         with transaction.atomic():
             message = ConversationMessage.objects.create(
                 conversation=conversation,
                 sender=request.user,
                 body=serializer.validated_data["body"],
-                message_type=ConversationMessage.MessageType.TEXT,
+                image=clean_image,
+                message_type=message_type,
             )
             Conversation.objects.filter(pk=conversation.pk).update(
                 updated_at=timezone.now()
             )
 
-            preview = message.body[:120]
+            preview = (message.body or "").strip()[:120] or "صورة مرفقة"
             if request.user.id == conversation.customer_id:
                 for recipient in get_store_notification_recipients(
                     conversation.store,
@@ -414,8 +439,94 @@ class ConversationMessageListCreateView(generics.ListCreateAPIView):
             "conversation",
         ).get(pk=message.pk)
         return Response(
-            ConversationMessageSerializer(reloaded).data,
+            ConversationMessageSerializer(
+                reloaded,
+                context={"request": request},
+            ).data,
             status=status.HTTP_201_CREATED,
+        )
+
+
+class ConversationOrderListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Messaging"],
+        summary="عرض ملخص طلبات العميل مع المتجر داخل المحادثة",
+        responses={200: ConversationOrderListResponseSerializer},
+    )
+    def get(self, request, conversation_id):
+        conversation = get_object_or_404(
+            Conversation.objects.select_related("customer", "store"),
+            pk=conversation_id,
+        )
+        if not can_access_conversation(request.user, conversation):
+            raise PermissionDenied(
+                "ليس لديك صلاحية الوصول إلى هذه المحادثة."
+            )
+
+        orders = (
+            Order.objects.filter(
+                store=conversation.store,
+                customer=conversation.customer,
+            )
+            .prefetch_related("items__product__images")
+            .order_by("-created_at", "-id")
+        )
+        results = []
+        for order in orders:
+            serialized_items = []
+            for item in order.items.all():
+                img_url = None
+                if item.product is not None:
+                    imgs = list(item.product.images.all())
+                    primary = next(
+                        (img for img in imgs if img.is_primary),
+                        imgs[0] if imgs else None,
+                    )
+                    if primary is not None and primary.image:
+                        raw = (
+                            primary.thumbnail.url
+                            if primary.thumbnail
+                            else primary.image.url
+                        )
+                        img_url = request.build_absolute_uri(raw)
+                serialized_items.append(
+                    {
+                        "product_id": item.product_id,
+                        "product_name": item.product_name_snapshot,
+                        "product_image": img_url,
+                        "quantity": item.quantity,
+                        "unit_price": f"{item.unit_price:.2f}",
+                        "subtotal": f"{item.subtotal:.2f}",
+                    }
+                )
+            first_item = serialized_items[0] if serialized_items else None
+            results.append(
+                {
+                    "id": order.id,
+                    "order_id": order.id,
+                    "order_number": order.order_number,
+                    "status": order.status,
+                    "currency": order.currency,
+                    "total_amount": f"{order.total_amount:.2f}",
+                    "product_name": (
+                        first_item["product_name"] if first_item else None
+                    ),
+                    "product_image": (
+                        first_item["product_image"] if first_item else None
+                    ),
+                    "items": serialized_items,
+                    "created_at": order.created_at,
+                }
+            )
+
+        return Response(
+            {
+                "count": len(results),
+                "results": results,
+            },
+            status=status.HTTP_200_OK,
         )
 
 

@@ -1,13 +1,16 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from config.uploads import validate_image_file
+
 from .models import Conversation, ConversationMessage
 
 
 class ConversationLastMessageSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     sender_id = serializers.IntegerField()
-    body = serializers.CharField()
+    body = serializers.CharField(allow_blank=True)
+    image = serializers.URLField(allow_null=True, required=False)
     message_type = serializers.CharField()
     is_read = serializers.BooleanField()
     created_at = serializers.DateTimeField()
@@ -68,10 +71,19 @@ class ConversationSerializer(serializers.ModelSerializer):
             msg = obj.messages.order_by("-created_at", "-id").first()
         if msg is None:
             return None
+        image_url = None
+        if msg.image:
+            request = self.context.get("request")
+            image_url = (
+                request.build_absolute_uri(msg.image.url)
+                if request is not None
+                else msg.image.url
+            )
         return {
             "id": msg.id,
             "sender_id": msg.sender_id,
             "body": msg.body,
+            "image": image_url,
             "message_type": msg.message_type,
             "is_read": msg.is_read,
             "created_at": msg.created_at,
@@ -131,6 +143,7 @@ class ConversationMessageSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     is_from_customer = serializers.SerializerMethodField()
+    image = serializers.SerializerMethodField()
 
     class Meta:
         model = ConversationMessage
@@ -141,6 +154,7 @@ class ConversationMessageSerializer(serializers.ModelSerializer):
             "sender_name",
             "is_from_customer",
             "body",
+            "image",
             "message_type",
             "is_read",
             "created_at",
@@ -150,15 +164,65 @@ class ConversationMessageSerializer(serializers.ModelSerializer):
     def get_is_from_customer(self, obj):
         return obj.sender_id == obj.conversation.customer_id
 
+    @extend_schema_field(serializers.URLField(allow_null=True))
+    def get_image(self, obj):
+        if not obj.image:
+            return None
+        request = self.context.get("request")
+        if request is not None:
+            return request.build_absolute_uri(obj.image.url)
+        return obj.image.url
+
 
 class ConversationMessageCreateSerializer(serializers.Serializer):
-    body = serializers.CharField(max_length=4000)
+    body = serializers.CharField(
+        max_length=4000,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    image = serializers.ImageField(
+        required=False,
+        allow_null=True,
+        validators=[validate_image_file],
+    )
 
-    def validate_body(self, value):
-        cleaned = (value or "").strip()
-        if not cleaned:
-            raise serializers.ValidationError("نص الرسالة مطلوب.")
-        return cleaned
+    def validate(self, attrs):
+        cleaned_body = (attrs.get("body") or "").strip()
+        image_file = attrs.get("image")
+        if not cleaned_body and image_file is None:
+            raise serializers.ValidationError(
+                "يجب كتابة نص الرسالة أو إرفاق صورة."
+            )
+        attrs["body"] = cleaned_body
+        return attrs
+
+
+class ConversationOrderItemSummarySerializer(serializers.Serializer):
+    product_id = serializers.IntegerField(allow_null=True)
+    product_name = serializers.CharField()
+    product_image = serializers.URLField(allow_null=True)
+    quantity = serializers.IntegerField()
+    unit_price = serializers.CharField()
+    subtotal = serializers.CharField()
+
+
+class ConversationOrderSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    order_id = serializers.IntegerField()
+    order_number = serializers.CharField()
+    status = serializers.CharField()
+    currency = serializers.CharField()
+    total_amount = serializers.CharField()
+    product_name = serializers.CharField(allow_null=True)
+    product_image = serializers.URLField(allow_null=True)
+    items = ConversationOrderItemSummarySerializer(many=True)
+    created_at = serializers.DateTimeField()
+
+
+class ConversationOrderListResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    results = ConversationOrderSummarySerializer(many=True)
 
 
 class ConversationReadResponseSerializer(serializers.Serializer):

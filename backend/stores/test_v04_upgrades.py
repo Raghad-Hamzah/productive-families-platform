@@ -286,6 +286,8 @@ class StoreV04UpgradesAPITests(APITestCase):
                 "is_verified_store",
                 "followers_count",
                 "likes_count",
+                "matched_product",
+                "matched_products",
             },
         )
         map_res = map_resp.data["results"][0]

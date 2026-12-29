@@ -85,7 +85,6 @@ class CartSyncSerializer(serializers.Serializer):
 
 class DeliveryAddressSerializer(serializers.Serializer):
     recipient_name = serializers.CharField(max_length=150)
-    phone = serializers.CharField(max_length=30)
     governorate_id = serializers.IntegerField(min_value=1)
     district_id = serializers.IntegerField(min_value=1)
     address_line = serializers.CharField(max_length=500)
@@ -100,12 +99,6 @@ class DeliveryAddressSerializer(serializers.Serializer):
         cleaned = " ".join((value or "").split())
         if not cleaned:
             raise serializers.ValidationError("اسم المستلم مطلوب.")
-        return cleaned
-
-    def validate_phone(self, value):
-        cleaned = (value or "").strip()
-        if not cleaned:
-            raise serializers.ValidationError("رقم الهاتف مطلوب.")
         return cleaned
 
     def validate_address_line(self, value):

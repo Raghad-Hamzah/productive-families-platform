@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    AdminNotificationSendView,
     NotificationListView,
     NotificationMarkAllReadView,
     NotificationMarkReadView,
@@ -33,5 +34,10 @@ urlpatterns = [
         "notifications/preferences",
         NotificationPreferenceView.as_view(),
         name="notification-preferences",
+    ),
+    path(
+        "admin/notifications/send",
+        AdminNotificationSendView.as_view(),
+        name="admin-notification-send",
     ),
 ]

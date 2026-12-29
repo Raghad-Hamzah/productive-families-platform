@@ -104,7 +104,7 @@ def _get_active_campaign_or_404(campaign_id=None):
     else:
         campaign = qs.order_by("-starts_at", "-id").first()
     if campaign is None:
-        raise NotFound("لا توجد حملة موسمية فعالة حالياً.")
+        raise NotFound("لا توجد حملة مناسبات خاصة ومواسم فعالة حالياً.")
     return campaign
 
 
@@ -147,7 +147,7 @@ def _validate_product_for_campaign(product):
         }
     ):
         raise serializers.ValidationError(
-            {"product_id": "المنتج غير مؤهل للعرض في الحملة الموسمية."}
+            {"product_id": "المنتج غير مؤهل للعرض في حملة المناسبات الخاصة والمواسم."}
         )
 
 
@@ -423,7 +423,7 @@ class ActiveCampaignDetailView(APIView):
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="عرض الحملة الموسمية الفعالة حالياً ومنتجاتها المؤهلة",
+        summary="عرض حملة المناسبات الخاصة والمواسم الفعالة حالياً ومنتجاتها المؤهلة",
         responses={200: SeasonalCampaignDetailSerializer},
     )
     def get(self, request):
@@ -442,7 +442,7 @@ class CampaignDetailView(APIView):
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="عرض تفاصيل حملة موسمية محددة ومنتجاتها المؤهلة",
+        summary="عرض تفاصيل حملة مناسبات خاصة ومواسم محددة ومنتجاتها المؤهلة",
         responses={200: SeasonalCampaignDetailSerializer},
     )
     def get(self, request, campaign_id):
@@ -486,7 +486,7 @@ def _add_product_to_campaign(request, campaign):
     )
     if not can_manage_store_campaign_products(request.user, product.store):
         raise PermissionDenied(
-            "ليس لديك صلاحية إضافة منتجات هذا المتجر إلى الحملة الموسمية."
+            "ليس لديك صلاحية إضافة منتجات هذا المتجر إلى حملة المناسبات الخاصة والمواسم."
         )
 
     _validate_product_for_campaign(product)
@@ -496,7 +496,7 @@ def _add_product_to_campaign(request, campaign):
         product=product,
     ).exists():
         raise ConflictError(
-            "هذا المنتج مضاف مسبقاً إلى الحملة الموسمية الفعالة."
+            "هذا المنتج مضاف مسبقاً إلى حملة المناسبات الخاصة والمواسم الفعالة."
         )
 
     try:
@@ -507,7 +507,7 @@ def _add_product_to_campaign(request, campaign):
         )
     except IntegrityError as exc:
         raise ConflictError(
-            "هذا المنتج مضاف مسبقاً إلى الحملة الموسمية الفعالة."
+            "هذا المنتج مضاف مسبقاً إلى حملة المناسبات الخاصة والمواسم الفعالة."
         ) from exc
 
     membership = (
@@ -551,7 +551,7 @@ def _remove_product_from_campaign(request, campaign, product_id):
         membership.product.store,
     ):
         raise PermissionDenied(
-            "ليس لديك صلاحية إزالة منتجات هذا المتجر من الحملة الموسمية."
+            "ليس لديك صلاحية إزالة منتجات هذا المتجر من حملة المناسبات الخاصة والمواسم."
         )
     membership_id = membership.id
     store = membership.product.store
@@ -586,14 +586,14 @@ class ActiveCampaignProductListCreateView(generics.ListAPIView):
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="عرض منتجات الحملة الموسمية الفعالة",
+        summary="عرض منتجات حملة المناسبات الخاصة والمواسم الفعالة",
     )
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="إضافة منتج إلى الحملة الموسمية الفعالة (المالك أو manage_campaign_products)",
+        summary="إضافة منتج إلى حملة المناسبات الخاصة والمواسم الفعالة (المالك أو manage_campaign_products)",
         request=CampaignProductAddSerializer,
         responses={201: CampaignProductSerializer},
     )
@@ -607,7 +607,7 @@ class ActiveCampaignProductDeleteView(APIView):
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="إزالة منتج من الحملة الموسمية الفعالة",
+        summary="إزالة منتج من حملة المناسبات الخاصة والمواسم الفعالة",
         responses={204: None},
     )
     def delete(self, request, product_id):
@@ -637,14 +637,14 @@ class CampaignProductListCreateView(generics.ListAPIView):
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="عرض منتجات حملة موسمية محددة",
+        summary="عرض منتجات حملة مناسبات خاصة ومواسم محددة",
     )
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="إضافة منتج إلى الحملة الموسمية الفعالة عبر معرفها",
+        summary="إضافة منتج إلى حملة المناسبات الخاصة والمواسم الفعالة عبر معرفها",
         request=CampaignProductAddSerializer,
         responses={201: CampaignProductSerializer},
     )
@@ -658,7 +658,7 @@ class CampaignProductDeleteView(APIView):
 
     @extend_schema(
         tags=["Campaigns"],
-        summary="إزالة منتج من الحملة الموسمية الفعالة عبر معرفها",
+        summary="إزالة منتج من حملة المناسبات الخاصة والمواسم الفعالة عبر معرفها",
         responses={204: None},
     )
     def delete(self, request, campaign_id, product_id):
@@ -700,14 +700,14 @@ class AdminCampaignListCreateView(generics.ListCreateAPIView):
 
     @extend_schema(
         tags=["Admin Campaigns"],
-        summary="عرض الحملات الموسمية للإدارة (manage_campaigns + 2FA)",
+        summary="عرض حملات المناسبات الخاصة والمواسم للإدارة (manage_campaigns + 2FA)",
     )
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
 
     @extend_schema(
         tags=["Admin Campaigns"],
-        summary="إنشاء حملة موسمية جديدة (manage_campaigns + 2FA + AuditLog)",
+        summary="إنشاء حملة مناسبات خاصة ومواسم جديدة (manage_campaigns + 2FA + AuditLog)",
         request=SeasonalCampaignWriteSerializer,
         responses={201: SeasonalCampaignSerializer},
     )
@@ -746,7 +746,7 @@ class AdminCampaignDetailUpdateView(APIView):
 
     @extend_schema(
         tags=["Admin Campaigns"],
-        summary="عرض تفاصيل حملة موسمية للإدارة (manage_campaigns + 2FA)",
+        summary="عرض تفاصيل حملة مناسبات خاصة ومواسم للإدارة (manage_campaigns + 2FA)",
         responses={200: SeasonalCampaignSerializer},
     )
     def get(self, request, campaign_id):
@@ -762,7 +762,7 @@ class AdminCampaignDetailUpdateView(APIView):
 
     @extend_schema(
         tags=["Admin Campaigns"],
-        summary="تحديث حملة موسمية (manage_campaigns + 2FA + AuditLog)",
+        summary="تحديث حملة مناسبات خاصة ومواسم (manage_campaigns + 2FA + AuditLog)",
         request=SeasonalCampaignWriteSerializer,
         responses={200: SeasonalCampaignSerializer},
     )

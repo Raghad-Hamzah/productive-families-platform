@@ -17,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from audit.services import record_audit_log
+from catalog.search_utils import rank_queryset_by_text, score_text_match
 from config.exceptions import ConflictError
 from interactions.models import (
     ProductLike,
@@ -193,12 +194,16 @@ class StoreListCreateView(generics.ListCreateAPIView):
             )
         )
 
-        search = self.request.query_params.get("search", "").strip()
+        search = (
+            self.request.query_params.get("search")
+            or self.request.query_params.get("q")
+            or ""
+        ).strip()
         if search:
-            queryset = queryset.filter(
-                Q(name__icontains=search)
-                | Q(description__icontains=search)
-                | Q(username__icontains=search.lstrip("@"))
+            queryset = rank_queryset_by_text(
+                queryset,
+                search.lstrip("@"),
+                field_names=("name", "description", "username"),
             )
 
         district_id = _parse_positive_int_query_param(
@@ -215,6 +220,8 @@ class StoreListCreateView(generics.ListCreateAPIView):
         if governorate_id is not None:
             queryset = queryset.filter(district__governorate_id=governorate_id)
 
+        if search:
+            return queryset
         return queryset.order_by("-created_at")
 
     @extend_schema(
@@ -266,18 +273,65 @@ class StoreListCreateView(generics.ListCreateAPIView):
 
 @extend_schema(
     tags=["Stores"],
-    summary="عرض المتاجر الظاهرة على الخريطة (المعتمدة والفعالة ذات الإحداثيات)",
+    summary="عرض المتاجر الظاهرة على الخريطة (مع دعم التصفية بالمنتج أو البحث بالصورة)",
     parameters=[
         OpenApiParameter(name="governorate_id", type=int, required=False),
         OpenApiParameter(name="district_id", type=int, required=False),
         OpenApiParameter(name="search", type=str, required=False),
+        OpenApiParameter(name="q", type=str, required=False),
+        OpenApiParameter(name="product_id", type=int, required=False),
+        OpenApiParameter(
+            name="product_ids",
+            type=str,
+            required=False,
+            description="معرفات منتجات مفصولة بفاصلة مثل: 1,2,3",
+        ),
     ],
 )
 class StoreMapListView(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = StoreMapSerializer
 
+    def _parse_product_ids_param(self):
+        ids = []
+        single_id = _parse_positive_int_query_param(
+            self.request,
+            "product_id",
+        )
+        if single_id is not None:
+            ids.append(single_id)
+
+        raw_list = self.request.query_params.get("product_ids", "").strip()
+        if raw_list:
+            for part in raw_list.split(","):
+                token = part.strip()
+                if not token:
+                    continue
+                if not token.isdigit() or int(token) < 1:
+                    raise serializers.ValidationError(
+                        {
+                            "product_ids": (
+                                "معرفات المنتجات يجب أن تكون أرقاماً صحيحة موجبة مفصولة بفاصلة."
+                            )
+                        }
+                    )
+                val = int(token)
+                if val not in ids:
+                    ids.append(val)
+        return ids
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["matched_products_by_store"] = getattr(
+            self,
+            "_matched_products_by_store",
+            {},
+        )
+        return context
+
     def get_queryset(self):
+        from catalog.models import Product
+
         queryset = _prefetched_stores_queryset(
             Store.objects.filter(
                 status=Store.Status.APPROVED,
@@ -302,13 +356,121 @@ class StoreMapListView(generics.ListAPIView):
         if governorate_id is not None:
             queryset = queryset.filter(district__governorate_id=governorate_id)
 
-        search = self.request.query_params.get("search", "").strip()
+        requested_product_ids = self._parse_product_ids_param()
+        search = (
+            self.request.query_params.get("search")
+            or self.request.query_params.get("q")
+            or ""
+        ).strip()
+
+        matched_by_store = {}
+        store_product_scores = {}
+
+        if requested_product_ids:
+            products_qs = (
+                Product.objects.filter(
+                    id__in=requested_product_ids,
+                    store__in=queryset,
+                    category__is_active=True,
+                    is_active=True,
+                    availability_status=Product.AvailabilityStatus.ACTIVE,
+                )
+                .prefetch_related("images")
+            )
+            order_pos = {pid: idx for idx, pid in enumerate(requested_product_ids)}
+            matched_products = sorted(
+                list(products_qs),
+                key=lambda p: order_pos.get(p.id, 999999),
+            )
+            for prod in matched_products:
+                primary_img = next(
+                    (img for img in prod.images.all() if img.is_primary),
+                    next(iter(prod.images.all()), None),
+                )
+                img_url = None
+                if primary_img is not None and primary_img.image:
+                    raw_url = (
+                        primary_img.thumbnail.url
+                        if primary_img.thumbnail
+                        else primary_img.image.url
+                    )
+                    img_url = (
+                        self.request.build_absolute_uri(raw_url)
+                        if self.request
+                        else raw_url
+                    )
+                matched_by_store.setdefault(prod.store_id, []).append(
+                    {
+                        "id": prod.id,
+                        "name": prod.name,
+                        "price": f"{prod.price:.2f}",
+                        "currency": prod.currency,
+                        "primary_image": img_url,
+                    }
+                )
+            queryset = queryset.filter(id__in=list(matched_by_store.keys()))
+
         if search:
-            queryset = queryset.filter(
-                Q(name__icontains=search)
-                | Q(username__icontains=search.lstrip("@"))
+            clean_search = search.lstrip("@")
+            product_candidates = (
+                Product.objects.filter(
+                    store__in=queryset,
+                    category__is_active=True,
+                    is_active=True,
+                    availability_status=Product.AvailabilityStatus.ACTIVE,
+                )
+                .prefetch_related("images")
+            )
+            for prod in product_candidates:
+                if requested_product_ids and prod.id not in requested_product_ids:
+                    continue
+                p_score = score_text_match(search, prod.name, prod.description)
+                if p_score > 0:
+                    prev = store_product_scores.get(prod.store_id, 0.0)
+                    store_product_scores[prod.store_id] = max(prev, p_score)
+                    if not requested_product_ids:
+                        primary_img = next(
+                            (img for img in prod.images.all() if img.is_primary),
+                            next(iter(prod.images.all()), None),
+                        )
+                        img_url = None
+                        if primary_img is not None and primary_img.image:
+                            raw_url = (
+                                primary_img.thumbnail.url
+                                if primary_img.thumbnail
+                                else primary_img.image.url
+                            )
+                            img_url = (
+                                self.request.build_absolute_uri(raw_url)
+                                if self.request
+                                else raw_url
+                            )
+                        matched_by_store.setdefault(prod.store_id, []).append(
+                            (
+                                p_score,
+                                {
+                                    "id": prod.id,
+                                    "name": prod.name,
+                                    "price": f"{prod.price:.2f}",
+                                    "currency": prod.currency,
+                                    "primary_image": img_url,
+                                },
+                            )
+                        )
+            if not requested_product_ids:
+                for sid, items in matched_by_store.items():
+                    items.sort(key=lambda item: -item[0])
+                    matched_by_store[sid] = [item[1] for item in items]
+
+            self._matched_products_by_store = matched_by_store
+            return rank_queryset_by_text(
+                queryset,
+                clean_search,
+                field_names=("name", "description", "username"),
+                extra_id_scores=store_product_scores,
             )
 
+        self._matched_products_by_store = matched_by_store
         return queryset.order_by("-created_at")
 
 
@@ -470,6 +632,27 @@ class StorePaymentAccountListCreateView(generics.ListCreateAPIView):
             StorePaymentAccountSerializer(account).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+@extend_schema(
+    tags=["Store Payment Accounts"],
+    summary="عرض حسابات التحويل البنكي النشطة للمتجر عند إتمام الدفع (للمستخدمين المسجلين)",
+    responses={200: StorePaymentAccountSerializer(many=True)},
+)
+class StorePaymentAccountCheckoutListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = StorePaymentAccountSerializer
+
+    def get_queryset(self):
+        store = get_object_or_404(Store, pk=self.kwargs["store_id"])
+        if store.status != Store.Status.APPROVED or not store.is_active:
+            raise PermissionDenied(
+                "لا يمكن عرض حسابات التحويل لمتجر غير معتمد أو غير نشط."
+            )
+        return StorePaymentAccount.objects.filter(
+            store=store,
+            is_active=True,
+        ).order_by("-created_at")
 
 
 class StorePaymentAccountDetailView(APIView):

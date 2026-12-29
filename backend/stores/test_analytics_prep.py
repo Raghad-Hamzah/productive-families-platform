@@ -138,7 +138,7 @@ class StoreAnalyticsPrepTests(APITestCase):
         )
 
     def test_v04_settings_and_ai_internal_token_helper(self):
-        self.assertEqual(settings.SPECTACULAR_SETTINGS["VERSION"], "0.4.0")
+        self.assertEqual(settings.SPECTACULAR_SETTINGS["VERSION"], "0.5.0")
         self.assertTrue(bool(settings.ANALYTICS_SERVICE_URL))
         self.assertTrue(bool(settings.COORDINATOR_SERVICE_URL))
 

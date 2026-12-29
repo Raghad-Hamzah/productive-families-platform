@@ -263,6 +263,12 @@ class AuthTokenResponseSerializer(serializers.Serializer):
 class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField()
     full_name = serializers.CharField(max_length=255)
+    username = serializers.CharField(
+        max_length=50,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
     password = serializers.CharField(
         write_only=True,
         style={"input_type": "password"},
@@ -284,6 +290,21 @@ class RegisterSerializer(serializers.Serializer):
             raise serializers.ValidationError("الاسم الكامل مطلوب.")
         return cleaned
 
+    def validate_username(self, value):
+        try:
+            normalized = normalize_and_validate_user_username(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+        if (
+            normalized is not None
+            and User.objects.filter(username=normalized).exists()
+        ):
+            raise ConflictError(
+                {"username": ["اسم المستخدم مستخدم مسبقاً."]}
+            )
+        return normalized
+
     def validate(self, attrs):
         _reject_forbidden_fields(self.initial_data, FORBIDDEN_PROFILE_FIELDS)
 
@@ -296,6 +317,7 @@ class RegisterSerializer(serializers.Serializer):
         candidate_user = User(
             email=attrs["email"],
             full_name=attrs["full_name"],
+            username=attrs.get("username"),
             district=district,
         )
         try:
@@ -310,6 +332,14 @@ class RegisterSerializer(serializers.Serializer):
                 {"email": ["يوجد حساب مسجل بهذا البريد الإلكتروني مسبقاً."]}
             )
 
+        if (
+            attrs.get("username") is not None
+            and User.objects.filter(username=attrs["username"]).exists()
+        ):
+            raise ConflictError(
+                {"username": ["اسم المستخدم مستخدم مسبقاً."]}
+            )
+
         return attrs
 
     def create(self, validated_data):
@@ -317,10 +347,17 @@ class RegisterSerializer(serializers.Serializer):
             user = User.objects.create_user(
                 email=validated_data["email"],
                 full_name=validated_data["full_name"],
+                username=validated_data.get("username"),
                 district=validated_data["district"],
                 password=validated_data["password"],
             )
         except IntegrityError as exc:
+            if validated_data.get("username") and User.objects.filter(
+                username=validated_data["username"]
+            ).exists():
+                raise ConflictError(
+                    {"username": ["اسم المستخدم مستخدم مسبقاً."]}
+                ) from exc
             raise ConflictError(
                 {"email": ["يوجد حساب مسجل بهذا البريد الإلكتروني مسبقاً."]}
             ) from exc
@@ -548,3 +585,60 @@ class GoogleAuthRequiresDistrictSerializer(serializers.Serializer):
 class GoogleConfigResponseSerializer(serializers.Serializer):
     client_id = serializers.CharField(allow_blank=True)
     enabled = serializers.BooleanField()
+
+
+class PublicUserProfileSerializer(serializers.ModelSerializer):
+    governorate_name = serializers.CharField(
+        source="district.governorate.name",
+        read_only=True,
+    )
+    district_name = serializers.CharField(
+        source="district.name",
+        read_only=True,
+    )
+    account_role = serializers.SerializerMethodField()
+    role_badge = serializers.SerializerMethodField()
+    date_joined = serializers.DateTimeField(
+        source="created_at",
+        read_only=True,
+    )
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "full_name",
+            "username",
+            "governorate_name",
+            "district_name",
+            "account_role",
+            "role_badge",
+            "date_joined",
+        ]
+
+    def _resolve_role_info(self, obj):
+        if obj.is_superuser:
+            return "admin", "مدير المنصة"
+        if SupervisorPermission.objects.filter(
+            user=obj,
+            is_active=True,
+        ).exists():
+            return "supervisor", "مشرف"
+        if Store.objects.filter(owner=obj).exists():
+            return "merchant", "تاجر"
+        if StoreEmployee.objects.filter(
+            user=obj,
+            employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+        ).exists():
+            return "staff", "موظف متجر"
+        return "customer", "عميل"
+
+    @extend_schema_field(serializers.CharField())
+    def get_account_role(self, obj):
+        role, _ = self._resolve_role_info(obj)
+        return role
+
+    @extend_schema_field(serializers.CharField())
+    def get_role_badge(self, obj):
+        _, badge = self._resolve_role_info(obj)
+        return badge
