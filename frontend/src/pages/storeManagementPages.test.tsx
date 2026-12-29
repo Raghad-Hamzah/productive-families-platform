@@ -210,7 +210,7 @@ describe('Store management & employee invitations pages', () => {
 
     expect(await screen.findByText('لوحة المتجر: مطبخ أم سارة')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'وثائق التحقق' }));
+    fireEvent.click(screen.getByRole('button', { name: 'التوثيق والحسابات البنكية' }));
     fireEvent.click(await screen.findByRole('tab', { name: /الوثائق المرفوضة/ }));
     expect(await screen.findByText('ملاحظة المراجعة: الصورة غير واضحة')).toBeTruthy();
 
@@ -235,7 +235,7 @@ describe('Store management & employee invitations pages', () => {
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('link', { name: 'العودة' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'موظفو المتجر' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'الفريق والصلاحيات' }));
     fireEvent.click(await screen.findByRole('button', { name: 'إضافة موظف' }));
 
     expect(screen.queryByText('manage_employees')).toBeNull();
@@ -492,7 +492,7 @@ describe('Store management & employee invitations pages', () => {
 
     expect(await screen.findByText('لوحة تحكم المتجر')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'حذف المتجر' }));
+    fireEvent.click(screen.getByRole('button', { name: 'تعطيل المتجر مؤقتًا' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(screen.getByText('تعطيل المتجر')).toBeTruthy();
 

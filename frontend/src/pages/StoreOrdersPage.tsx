@@ -10,9 +10,10 @@ import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { ImageLightbox } from '../components/ImageLightbox';
 import { LoadingState } from '../components/LoadingState';
 import { formatCurrencyArabic } from '../services/catalogService';
-import { createOrOpenConversation } from '../services/messagingService';
+import { openStoreConversation } from '../services/messagingService';
 import {
   listStoreOrders,
   ORDER_STATUS_LABELS,
@@ -44,6 +45,7 @@ export function StoreOrdersPage() {
   const [statusFilter, setStatusFilter] = useState<'' | OrderStatus>('');
   const [rejectTarget, setRejectTarget] = useState<OrderRecord | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [receiptPreviewUrl, setReceiptPreviewUrl] = useState<string | null>(null);
   const [bannerSuccess, setBannerSuccess] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
@@ -89,10 +91,9 @@ export function StoreOrdersPage() {
 
   const chatMutation = useMutation({
     mutationFn: (order: OrderRecord) =>
-      createOrOpenConversation({
-        store_id: activeStoreId!,
+      openStoreConversation(activeStoreId!, {
+        customer_id: order.customer_id ?? 0,
         order_id: order.id,
-        customer_id: order.customer_id,
       }),
     onSuccess: (conv) => {
       navigate(`/store/${activeStoreId}/messages?conversation=${conv.id}`);
@@ -228,10 +229,38 @@ export function StoreOrdersPage() {
                     <strong>التوصيل:</strong>{' '}
                     {[order.governorate_name, order.district_name, order.address_line]
                       .filter(Boolean)
-                      .join(' — ') || '—'}{' '}
-                    • <strong>الجوال:</strong>{' '}
-                    <span dir="ltr">{order.phone || '—'}</span>
+                      .join(' — ') || '—'}
                   </p>
+
+                  {order.payment_reference || order.payment_receipt ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '0.6rem',
+                        fontSize: '0.86rem',
+                        color: '#2f4329',
+                      }}
+                    >
+                      {order.payment_reference ? (
+                        <span>
+                          <strong>مرجع الحوالة:</strong>{' '}
+                          <span dir="ltr">{order.payment_reference}</span>
+                        </span>
+                      ) : null}
+                      {order.payment_receipt ? (
+                        <button
+                          type="button"
+                          className="nataj-sage-pill"
+                          style={{ padding: '0.28rem 0.7rem', fontSize: '0.8rem' }}
+                          onClick={() => setReceiptPreviewUrl(order.payment_receipt ?? null)}
+                        >
+                          معاينة إيصال التحويل البنكي
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   {order.customer_note ? (
                     <p style={{ margin: 0, fontSize: '0.88rem' }}>
@@ -415,6 +444,18 @@ export function StoreOrdersPage() {
           </div>
         </div>
       ) : null}
+
+      <ImageLightbox
+        open={Boolean(receiptPreviewUrl)}
+        images={
+          receiptPreviewUrl
+            ? [{ url: receiptPreviewUrl, alt: 'إيصال التحويل البنكي' }]
+            : []
+        }
+        currentIndex={0}
+        onChangeIndex={() => undefined}
+        onClose={() => setReceiptPreviewUrl(null)}
+      />
     </div>
   );
 }

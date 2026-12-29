@@ -89,7 +89,6 @@ export type CheckoutDeliveryAddress = {
   governorate_id?: number;
   district_id: number;
   recipient_name: string;
-  phone: string;
   address_line: string;
 };
 
@@ -626,7 +625,6 @@ function buildCheckoutBody(
     );
     formData.append('district_id', String(payload.delivery_address.district_id));
     formData.append('recipient_name', payload.delivery_address.recipient_name);
-    formData.append('phone', payload.delivery_address.phone);
     formData.append('address_line', payload.delivery_address.address_line);
     formData.append('payment_method', payload.payment_method);
     if (payload.payment_reference?.trim()) {

@@ -1300,9 +1300,9 @@ export function AdminDashboardPage() {
               <MegaphoneIcon size={30} />
             </span>
             <div>
-              <h1>إدارة الحملات الموسمية</h1>
+              <h1>إدارة حملات المناسبات الخاصة والمواسم</h1>
               <p className="nataj-admin-heading-sub is-dark">
-                عرض وإدارة الحملات الموسمية (حملة واحدة نشطة فقط في كل وقت)
+                عرض وإدارة حملات المناسبات الخاصة والمواسم (حملة واحدة نشطة فقط في كل وقت)
               </p>
             </div>
           </div>

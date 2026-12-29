@@ -25,6 +25,7 @@ export function RegisterPage() {
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -74,6 +75,14 @@ export function RegisterPage() {
       return;
     }
 
+    const cleanedUsername = username.trim().replace(/^@/, '');
+    if (cleanedUsername && !/^[a-zA-Z0-9_]{3,30}$/.test(cleanedUsername)) {
+      setFieldErrors({
+        username: 'اسم المستخدم يجب أن يكون من 3 إلى 30 حرفًا (أحرف إنجليزية وأرقام و_ فقط).',
+      });
+      return;
+    }
+
     setFieldErrors({});
 
     try {
@@ -82,6 +91,7 @@ export function RegisterPage() {
         email: parsed.data.email,
         password: parsed.data.password,
         district_id: parsed.data.district_id,
+        ...(cleanedUsername ? { username: cleanedUsername } : {}),
       });
 
       if (result.accessToken) {
@@ -146,6 +156,30 @@ export function RegisterPage() {
           {fieldErrors.full_name ? (
             <p className="field-error" role="alert">
               {fieldErrors.full_name}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="nataj-auth-field">
+          <div className="nataj-pill-input">
+            <span className="nataj-input-icon" aria-hidden="true">
+              @
+            </span>
+            <input
+              id="register_username"
+              name="username"
+              type="text"
+              dir="ltr"
+              aria-label="اسم المستخدم (اختياري)"
+              value={username}
+              disabled={registerMutation.isPending}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="اسم المستخدم (اختياري، مثال: sara_ye)"
+            />
+          </div>
+          {fieldErrors.username ? (
+            <p className="field-error" role="alert">
+              {fieldErrors.username}
             </p>
           ) : null}
         </div>

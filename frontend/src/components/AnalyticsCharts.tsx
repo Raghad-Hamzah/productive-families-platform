@@ -198,48 +198,52 @@ export function HorizontalBarChart({
       ) : (
         <svg
           className="nataj-svg-bar-chart"
-          viewBox={`0 0 520 ${Math.max(data.length * 44 + 16, 80)}`}
+          viewBox={`0 0 560 ${Math.max(data.length * 46 + 16, 80)}`}
           role="img"
           aria-label={title}
         >
           {data.map((item, idx) => {
-            const y = idx * 44 + 12;
-            const barMaxWidth = 270;
+            const y = idx * 46 + 12;
+            const barMaxWidth = 250;
             const barWidth = Math.max(8, Math.round((item.value / maxVal) * barMaxWidth));
             const color = CHART_COLORS[idx % CHART_COLORS.length];
             const displayLabel =
-              item.label.length > 22 ? `${item.label.slice(0, 22)}…` : item.label;
+              item.label.length > 20 ? `${item.label.slice(0, 20)}…` : item.label;
 
             return (
               <g key={`${item.label}-${idx}`} transform={`translate(0, ${y})`}>
                 <text
-                  x="510"
-                  y="18"
-                  textAnchor="end"
+                  x="550"
+                  y="16"
+                  direction="rtl"
+                  textAnchor="start"
+                  dominantBaseline="middle"
                   className="nataj-svg-bar-label"
                 >
                   {displayLabel}
                 </text>
                 <rect
-                  x="85"
-                  y="4"
+                  x="110"
+                  y="5"
                   width={barMaxWidth}
                   height="20"
                   rx="10"
                   fill="#f2ede3"
                 />
                 <rect
-                  x={85 + (barMaxWidth - barWidth)}
-                  y="4"
+                  x={110 + (barMaxWidth - barWidth)}
+                  y="5"
                   width={barWidth}
                   height="20"
                   rx="10"
                   fill={color}
                 />
                 <text
-                  x="76"
-                  y="19"
+                  x="98"
+                  y="16"
+                  direction="rtl"
                   textAnchor="end"
+                  dominantBaseline="middle"
                   className="nataj-svg-bar-value"
                 >
                   {item.value} {unitLabel}
@@ -809,10 +813,10 @@ export function DonutDistributionChart({
                 transform="rotate(-90 80 80)"
               />
             ))}
-            <text x="80" y="76" textAnchor="middle" className="nataj-donut-total">
+            <text x="80" y="74" textAnchor="middle" dominantBaseline="middle" className="nataj-donut-total">
               {total}
             </text>
-            <text x="80" y="96" textAnchor="middle" className="nataj-donut-sub">
+            <text x="80" y="96" textAnchor="middle" dominantBaseline="middle" className="nataj-donut-sub">
               الإجمالي
             </text>
           </svg>

@@ -168,7 +168,7 @@ export function StoreDashboardPage() {
     },
     {
       id: 'offers',
-      label: 'العروض',
+      label: 'العروض والمناسبات',
       icon: <TagIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/offers`),
     },
@@ -180,43 +180,43 @@ export function StoreDashboardPage() {
     },
     {
       id: 'messages',
-      label: 'المحادثات',
+      label: 'محادثات العملاء',
       icon: <ChatIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/messages`),
     },
     {
       id: 'details',
-      label: 'بيانات المتجر',
+      label: 'إعدادات المتجر',
       icon: <StoreIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/details`),
     },
     {
       id: 'employees',
-      label: 'موظفو المتجر',
+      label: 'الفريق والصلاحيات',
       icon: <GroupIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/employees`),
     },
     {
       id: 'followers',
-      label: 'المتابعون والمحظورون',
+      label: 'تفاعل المتجر',
       icon: <FollowPersonIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/followers`),
     },
     {
       id: 'documents',
-      label: 'وثائق التحقق',
+      label: 'التوثيق والحسابات البنكية',
       icon: <ShieldCheckIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/documents`),
     },
     {
       id: 'analytics',
-      label: 'نشاطات المتجر',
+      label: 'التقارير والتحليلات',
       icon: <BarChartIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/analytics`),
     },
     {
       id: 'disable',
-      label: 'حذف المتجر',
+      label: 'تعطيل المتجر مؤقتًا',
       icon: <TrashIcon size={24} />,
       onSelect: () => {
         setDisableError(null);
@@ -225,7 +225,7 @@ export function StoreDashboardPage() {
     },
     {
       id: 'support',
-      label: 'الدعم والمساعدة',
+      label: 'دعم الإدارة',
       icon: <SupportIcon size={24} />,
       onSelect: () => navigate(`/store/${store.id}/support`),
     },

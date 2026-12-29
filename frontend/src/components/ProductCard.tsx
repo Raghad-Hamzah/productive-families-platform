@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useCart } from '../app/useCart';
 import type { Product } from '../types/catalog';
 import { formatCurrencyArabic } from '../services/catalogService';
+import { getStoreById } from '../services/storesService';
 import {
   CalendarIcon,
   CartIcon,
@@ -57,6 +58,8 @@ export function ProductCard({
   const location = useLocation();
   const { addToCart } = useCart();
   const [addedFeedback, setAddedFeedback] = useState(false);
+  const [mapNotice, setMapNotice] = useState<string | null>(null);
+  const [checkingMap, setCheckingMap] = useState(false);
 
   const isUnavailable =
     product.availability_status === 'out_of_stock' ||
@@ -82,6 +85,48 @@ export function ProductCard({
     event.stopPropagation();
     if (isUnavailable) return;
     navigate(`/checkout?mode=direct&productId=${product.id}&quantity=1`);
+  }
+
+  async function handleMapLocateClick(event: MouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+    if (checkingMap) return;
+    setMapNotice(null);
+
+    const hasInlineCoords =
+      product.store_latitude !== null &&
+      product.store_latitude !== undefined &&
+      String(product.store_latitude).trim() !== '' &&
+      product.store_longitude !== null &&
+      product.store_longitude !== undefined &&
+      String(product.store_longitude).trim() !== '';
+
+    if (hasInlineCoords) {
+      navigate(`/stores/map?storeId=${product.store_id}&productId=${product.id}`);
+      return;
+    }
+
+    setCheckingMap(true);
+    try {
+      const store = await getStoreById(product.store_id);
+      const hasCoords =
+        store.latitude !== null &&
+        store.latitude !== undefined &&
+        String(store.latitude).trim() !== '' &&
+        store.longitude !== null &&
+        store.longitude !== undefined &&
+        String(store.longitude).trim() !== '';
+      if (hasCoords) {
+        navigate(`/stores/map?storeId=${product.store_id}&productId=${product.id}`);
+      } else {
+        setMapNotice('هذا المتجر لم يحدد موقعه على الخريطة بعد');
+        window.setTimeout(() => setMapNotice(null), 3200);
+      }
+    } catch {
+      setMapNotice('هذا المتجر لم يحدد موقعه على الخريطة بعد');
+      window.setTimeout(() => setMapNotice(null), 3200);
+    } finally {
+      setCheckingMap(false);
+    }
   }
 
   function handleAddToCartClick(event: MouseEvent<HTMLButtonElement>) {
@@ -137,6 +182,18 @@ export function ProductCard({
           onClick={handleFavoriteClick}
         >
           <HeartIcon size={19} filled={isFavorited} />
+        </button>
+
+        <button
+          type="button"
+          className="nataj-fav-heart-btn"
+          style={{ left: 'auto', right: '10px' }}
+          aria-label={`موقع متجر ${product.store_name} على الخريطة`}
+          title="عرض موقع المتجر على الخريطة"
+          disabled={checkingMap}
+          onClick={(e) => void handleMapLocateClick(e)}
+        >
+          <PinIcon size={17} />
         </button>
       </div>
 
@@ -233,6 +290,24 @@ export function ProductCard({
             </button>
           </div>
         </div>
+
+        {mapNotice ? (
+          <p
+            role="status"
+            style={{
+              margin: '0.45rem 0 0',
+              fontSize: '0.78rem',
+              color: '#8a5a18',
+              backgroundColor: '#fdf6e7',
+              borderRadius: '8px',
+              padding: '0.32rem 0.55rem',
+              textAlign: 'center',
+              fontWeight: 700,
+            }}
+          >
+            {mapNotice}
+          </p>
+        ) : null}
       </div>
     </article>
   );

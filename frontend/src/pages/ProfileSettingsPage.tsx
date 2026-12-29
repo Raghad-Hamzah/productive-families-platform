@@ -37,41 +37,80 @@ import {
 } from '../utils/formErrors';
 
 export function ProfileSettingsPage() {
-  const settingsItems = [
+  const { profile, user } = useAuth();
+  const publicProfilePath = profile?.username
+    ? `/users/@${profile.username.replace(/^@/, '')}`
+    : user?.id
+      ? `/users/${user.id}`
+      : '/profile';
+
+  const settingsGroups = [
     {
-      to: '/profile/settings/edit',
-      title: 'تعديل بيانات الحساب',
-      description: 'تحديث الاسم الكامل والمحافظة والمديرية الخاصة بحسابك',
-      icon: <PencilIcon size={22} />,
-      danger: false,
+      heading: 'الملف الشخصي والهوية',
+      items: [
+        {
+          to: '/profile/settings/edit',
+          title: 'تعديل بيانات الحساب',
+          description: 'تحديث الاسم الكامل واسم المستخدم الاختياري (@username) والمحافظة والمديرية',
+          icon: <PencilIcon size={22} />,
+          danger: false,
+        },
+        {
+          to: publicProfilePath,
+          title: 'معاينة بروفايلي العام',
+          description: 'استعراض بطاقة حسابك كما تظهر للمستخدمين والمتاجر',
+          icon: <UserIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/profile/settings/notifications',
-      title: 'إعدادات الإشعارات',
-      description: 'إدارة تنبيهات العروض والمتاجر والطلبات',
-      icon: <BellIcon size={22} />,
-      danger: false,
+      heading: 'الأمان وتسجيل الدخول',
+      items: [
+        {
+          to: '/profile/settings/privacy',
+          title: 'الخصوصية والأمان',
+          description: 'تغيير كلمة المرور ومراجعة حالة أمان حسابك',
+          icon: <LockIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/profile/settings/privacy',
-      title: 'الخصوصية والأمان',
-      description: 'تغيير كلمة المرور وإدارة أمان حسابك',
-      icon: <LockIcon size={22} />,
-      danger: false,
+      heading: 'التفضيلات والتنبيهات',
+      items: [
+        {
+          to: '/profile/settings/notifications',
+          title: 'إعدادات الإشعارات',
+          description: 'إدارة تنبيهات الطلبات والرسائل والعروض وحملات المناسبات الخاصة والمواسم',
+          icon: <BellIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/support',
-      title: 'الدعم والمساعدة',
-      description: 'الأسئلة الشائعة وإرسال تذاكر الدعم ومتابعتها',
-      icon: <SupportIcon size={22} />,
-      danger: false,
+      heading: 'الدعم والمساعدة',
+      items: [
+        {
+          to: '/support',
+          title: 'الدعم والمساعدة',
+          description: 'الأسئلة الشائعة وتذاكر الدعم وبطاقات إشعارات الإدارة',
+          icon: <SupportIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/profile/settings/logout',
-      title: 'تسجيل الخروج',
-      description: 'إنهاء الجلسة الحالية والخروج من حسابك بأمان',
-      icon: <LogoutIcon size={22} />,
-      danger: true,
+      heading: 'الجلسة',
+      items: [
+        {
+          to: '/profile/settings/logout',
+          title: 'تسجيل الخروج',
+          description: 'إنهاء الجلسة الحالية والخروج من حسابك بأمان',
+          icon: <LogoutIcon size={22} />,
+          danger: true,
+        },
+      ],
     },
   ];
 
@@ -94,25 +133,42 @@ export function ProfileSettingsPage() {
 
         <nav
           aria-label="قائمة الإعدادات"
-          className="nataj-settings-rows-list"
+          className="nataj-commerce-stack"
+          style={{ gap: '1.15rem' }}
         >
-          {settingsItems.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={`nataj-settings-row-item${item.danger ? ' is-danger' : ''}`}
-            >
-              <span className="nataj-settings-row-icon" aria-hidden="true">
-                {item.icon}
-              </span>
-              <span className="nataj-settings-row-copy">
-                <strong>{item.title}</strong>
-                <span>{item.description}</span>
-              </span>
-              <span className="nataj-settings-row-arrow" aria-hidden="true">
-                <ChevronLeftIcon size={20} />
-              </span>
-            </Link>
+          {settingsGroups.map((group) => (
+            <section key={group.heading} aria-label={group.heading}>
+              <h2
+                style={{
+                  margin: '0 0 0.5rem',
+                  fontSize: '0.88rem',
+                  color: '#5b6157',
+                  fontWeight: 800,
+                }}
+              >
+                {group.heading}
+              </h2>
+              <div className="nataj-settings-rows-list">
+                {group.items.map((item) => (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`nataj-settings-row-item${item.danger ? ' is-danger' : ''}`}
+                  >
+                    <span className="nataj-settings-row-icon" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                    <span className="nataj-settings-row-copy">
+                      <strong>{item.title}</strong>
+                      <span>{item.description}</span>
+                    </span>
+                    <span className="nataj-settings-row-arrow" aria-hidden="true">
+                      <ChevronLeftIcon size={20} />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
           ))}
         </nav>
       </div>
@@ -358,8 +414,8 @@ const NOTIFICATION_PREF_LABELS: Array<{
   },
   {
     key: 'offers_and_campaigns',
-    title: 'العروض والحملات الموسمية',
-    desc: 'تنبيهات الخصومات الجديدة والحملات الموسمية النشطة',
+    title: 'العروض وحملات المناسبات الخاصة والمواسم',
+    desc: 'تنبيهات الخصومات الجديدة وحملات المناسبات الخاصة والمواسم النشطة',
   },
   {
     key: 'product_comments',

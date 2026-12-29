@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useFavorites } from '../app/useFavorites';
 import { CameraIcon, SearchIcon } from '../components/AppIcons';
 import { ProductCard } from '../components/ProductCard';
+import { SmartSearchAutocomplete } from '../components/SmartSearchAutocomplete';
 import { listCategories, listPublicProducts } from '../services/catalogService';
 import { getActiveCampaign } from '../services/promotionsService';
 import type { Product } from '../types/catalog';
@@ -321,6 +322,7 @@ function NatajCalendarHeartIcon() {
 
 export function HomePage() {
   const [searchQuery, setSearchQuery] = useState('');
+  const [acOpen, setAcOpen] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(
     undefined,
   );
@@ -464,6 +466,7 @@ export function HomePage() {
 
             <form
               className="nataj-search-bar"
+              style={{ position: 'relative' }}
               role="search"
               onSubmit={handleSearch}
               noValidate
@@ -480,9 +483,20 @@ export function HomePage() {
                 id="hero-search-input"
                 type="search"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onFocus={() => setAcOpen(true)}
+                onBlur={() => window.setTimeout(() => setAcOpen(false), 180)}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value);
+                  setAcOpen(true);
+                }}
                 placeholder="ابحث عن منتج"
                 aria-label="ابحث عن منتج"
+              />
+
+              <SmartSearchAutocomplete
+                query={searchQuery}
+                open={acOpen}
+                onClose={() => setAcOpen(false)}
               />
 
               <span className="nataj-search-divider" aria-hidden="true" />

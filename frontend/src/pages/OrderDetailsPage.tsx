@@ -179,9 +179,7 @@ export function OrderDetailsPage() {
           </div>
 
           <p style={{ margin: 0 }}>
-            <strong>المستلم:</strong> {order.recipient_name || '—'} •{' '}
-            <strong>الجوال:</strong>{' '}
-            <span dir="ltr">{order.phone || '—'}</span>
+            <strong>المستلم:</strong> {order.recipient_name || '—'}
           </p>
           <p style={{ margin: 0 }}>
             <strong>العنوان:</strong>{' '}

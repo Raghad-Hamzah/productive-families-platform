@@ -14,6 +14,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFilterPopover } from '../components/LocationFilterPopover';
 import { ProductCard } from '../components/ProductCard';
+import { SmartSearchAutocomplete } from '../components/SmartSearchAutocomplete';
 import { listCategories, listPublicProducts } from '../services/catalogService';
 import type { Product } from '../types/catalog';
 import './catalogPages.css';
@@ -21,6 +22,7 @@ import './catalogPages.css';
 export function ProductsSearchPage() {
   const navigate = useNavigate();
   const [searchInput, setSearchInput] = useState('');
+  const [acOpen, setAcOpen] = useState(false);
   const [appliedSearch, setAppliedSearch] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(
     undefined,
@@ -124,7 +126,11 @@ export function ProductsSearchPage() {
           aria-label="البحث وتصفية الموقع"
           className="nataj-top-search-row"
         >
-          <form onSubmit={handleSearchSubmit} className="nataj-pill-search-bar">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="nataj-pill-search-bar"
+            style={{ position: 'relative' }}
+          >
             <button
               type="submit"
               aria-label="بحث"
@@ -136,10 +142,21 @@ export function ProductsSearchPage() {
             <input
               type="search"
               aria-label="ابحث عن منتج"
-              placeholder="ابحث عن منتج..."
+              placeholder="ابحث عن منتج أو متجر..."
               className="nataj-pill-search-input"
               value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+              onFocus={() => setAcOpen(true)}
+              onBlur={() => window.setTimeout(() => setAcOpen(false), 180)}
+              onChange={(event) => {
+                setSearchInput(event.target.value);
+                setAcOpen(true);
+              }}
+            />
+
+            <SmartSearchAutocomplete
+              query={searchInput}
+              open={acOpen}
+              onClose={() => setAcOpen(false)}
             />
 
             <button
