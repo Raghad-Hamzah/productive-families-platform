@@ -185,6 +185,7 @@ function ProfileEditForm({
 }) {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState(activeProfile.fullName);
+  const [username, setUsername] = useState(activeProfile.username ?? '');
   const [governorateId, setGovernorateId] = useState(
     activeProfile.governorateId ?? 0,
   );
@@ -217,16 +218,27 @@ function ProfileEditForm({
       return;
     }
 
+    const cleanedUsername = username.trim().replace(/^@/, '');
+    if (cleanedUsername && !/^[a-zA-Z0-9_]{3,30}$/.test(cleanedUsername)) {
+      setFieldErrors({
+        username:
+          'اسم المستخدم يجب أن يكون من 3 إلى 30 حرفًا (أحرف إنجليزية وأرقام و_ فقط).',
+      });
+      return;
+    }
+
     setFieldErrors({});
 
     try {
       const updated = await updateMutation.mutateAsync({
         full_name: parsed.data.full_name,
         district_id: parsed.data.district_id,
+        ...(cleanedUsername ? { username: cleanedUsername } : {}),
       });
 
       onUpdated(updated);
       setFullName(updated.fullName);
+      setUsername(updated.username ?? cleanedUsername);
       setGovernorateId(updated.governorateId ?? governorateId);
       setDistrictId(updated.districtId);
       setSuccessMessage('تم تحديث بيانات الملف الشخصي بنجاح.');
@@ -285,6 +297,28 @@ function ProfileEditForm({
                 disabled
                 readOnly
               />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="profile_username">اسم المستخدم (اختياري)</label>
+              <div className="pill-input-wrap">
+                <span className="pill-input-icon">@</span>
+                <input
+                  id="profile_username"
+                  name="username"
+                  type="text"
+                  dir="ltr"
+                  placeholder="مثال: sara_ye"
+                  value={username}
+                  disabled={updateMutation.isPending}
+                  onChange={(event) => setUsername(event.target.value)}
+                />
+              </div>
+              {fieldErrors.username ? (
+                <span className="field-error" role="alert">
+                  {fieldErrors.username}
+                </span>
+              ) : null}
             </div>
 
             <div className="form-field">

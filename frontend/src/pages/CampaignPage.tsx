@@ -71,7 +71,7 @@ export function CampaignPage() {
     return (
       <div className="nataj-subpage-shell">
         <div className="nataj-subpage-container">
-          <LoadingState label="جاري تحميل الحملة الموسمية..." />
+          <LoadingState label="جاري تحميل حملة المناسبات والمواسم..." />
         </div>
       </div>
     );
@@ -82,7 +82,7 @@ export function CampaignPage() {
       <div className="nataj-subpage-shell">
         <div className="nataj-subpage-container">
           <ErrorState
-            message="تعذر تحميل بيانات الحملة الموسمية حاليًا."
+            message="تعذر تحميل بيانات حملة المناسبات والمواسم حاليًا."
             onRetry={() => void campaignQuery.refetch()}
           />
         </div>
@@ -96,11 +96,11 @@ export function CampaignPage() {
         <BotanicalCornerDecor />
         <div className="nataj-subpage-container">
           <div className="nataj-subpage-title-bar">
-            <h1>الحملة الموسمية</h1>
+            <h1>حملة المناسبات والمواسم</h1>
             <BackButton to="/" />
           </div>
           <EmptyState
-            title="لا توجد حملة موسمية نشطة حاليًا"
+            title="لا توجد حملة مناسبات ومواسم نشطة حاليًا"
             description="تابعينا في المواسم القادمة لاكتشاف أبرز التشكيلات الموسمية."
           />
           <div className="nataj-empty-action-row">
@@ -140,7 +140,7 @@ export function CampaignPage() {
 
       <div className="nataj-subpage-container">
         <section
-          aria-label="بحث في الحملة الموسمية"
+          aria-label="بحث في حملة المناسبات والمواسم"
           className="nataj-top-search-row"
         >
           <BackButton to="/" />
@@ -194,7 +194,7 @@ export function CampaignPage() {
           ) : null}
           <div className="nataj-campaign-hero-scrim" aria-hidden="true" />
           <div className="nataj-campaign-hero-content">
-            <span className="nataj-campaign-badge">حملة موسمية نشطة</span>
+            <span className="nataj-campaign-badge">حملة مناسبات ومواسم نشطة</span>
             <h1>{activeCampaign.name}</h1>
             {activeCampaign.description ? (
               <p>{activeCampaign.description}</p>
@@ -206,7 +206,7 @@ export function CampaignPage() {
           <LoadingState label="جاري تحميل منتجات الحملة..." />
         ) : productsQuery.isError ? (
           <ErrorState
-            message="تعذر تحميل منتجات الحملة الموسمية."
+            message="تعذر تحميل منتجات حملة المناسبات والمواسم."
             onRetry={() => void productsQuery.refetch()}
           />
         ) : items.length === 0 ? (

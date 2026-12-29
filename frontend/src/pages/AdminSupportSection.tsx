@@ -21,11 +21,13 @@ type AdminSupportSubTab = 'tickets' | 'store_chats';
 
 export function AdminSupportSection({
   onBanner,
+  initialSubTab = 'tickets',
 }: {
   onBanner: (msg: string) => void;
+  initialSubTab?: AdminSupportSubTab;
 }) {
   const queryClient = useQueryClient();
-  const [subTab, setSubTab] = useState<AdminSupportSubTab>('tickets');
+  const [subTab, setSubTab] = useState<AdminSupportSubTab>(initialSubTab);
 
   // --- Tickets State ---
   const [activeTicket, setActiveTicket] = useState<SupportTicketItem | null>(

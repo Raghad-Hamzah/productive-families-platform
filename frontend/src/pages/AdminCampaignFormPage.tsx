@@ -150,7 +150,7 @@ export function AdminCampaignFormPage() {
     } catch (err) {
       const extracted = extractSubmissionError(
         err,
-        'تعذر حفظ بيانات الحملة الموسمية.',
+        'تعذر حفظ بيانات حملة المناسبات والمواسم.',
       );
       setSubmitError(extracted.message);
       setFieldErrors(extracted.fieldErrors);
@@ -196,8 +196,8 @@ export function AdminCampaignFormPage() {
         <Link
           to="/admin?tab=campaigns"
           className="nataj-round-back-btn"
-          aria-label="العودة إلى الحملات الموسمية"
-          title="العودة إلى الحملات الموسمية"
+          aria-label="العودة إلى حملات المناسبات الخاصة والمواسم"
+          title="العودة إلى حملات المناسبات الخاصة والمواسم"
         >
           <ChevronLeftIcon size={24} />
         </Link>
@@ -210,10 +210,10 @@ export function AdminCampaignFormPage() {
           </span>
           <div>
             <h1>
-              {isEditing ? 'تعديل الحملة الموسمية' : 'إضافة حملة موسمية جديدة'}
+              {isEditing ? 'تعديل حملة المناسبات والمواسم' : 'إضافة حملة مناسبات ومواسم جديدة'}
             </h1>
             <p className="nataj-admin-heading-sub is-dark">
-              إنشاء حملة موسمية جديدة وتخصيص المظهر والألوان والواجهة
+              إنشاء حملة مناسبات ومواسم جديدة وتخصيص المظهر والألوان والواجهة
             </p>
           </div>
         </div>

@@ -1,4 +1,4 @@
-﻿import {
+import {
   useEffect,
   useMemo,
   useRef,
@@ -438,7 +438,7 @@ export function HomePage() {
           }
           alt={
             hasCampaignBanner && activeCampaign
-              ? `خلفية الحملة الموسمية: ${activeCampaign.name}`
+              ? `خلفية حملة المناسبات والمواسم: ${activeCampaign.name}`
               : 'منتجات يدوية تقليدية من نتاج: حقيبة قش مطرزة وإبريق أزهار البابونج'
           }
           className="nataj-hero-bg"

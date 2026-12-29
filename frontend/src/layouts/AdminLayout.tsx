@@ -1,4 +1,4 @@
-﻿import { useMutation } from '@tanstack/react-query';
+﻿import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import {
   Link,
@@ -7,10 +7,17 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { useAuth } from '../app/useAuth';
-import { changeAdminPassword } from '../services/adminService';
+import {
+  changeAdminPassword,
+  listAdminStores,
+  listAdminVerificationDocuments,
+} from '../services/adminService';
+import { getUnreadNotificationsCount } from '../services/notificationsService';
 import { extractSubmissionError } from '../utils/formErrors';
 import {
   BarChartIcon,
+  BellIcon,
+  ChatIcon,
   ChevronDownIcon,
   ClipboardOrdersIcon,
   FlagIcon,
@@ -19,6 +26,7 @@ import {
   LogoutIcon,
   MegaphoneIcon,
   NatajBrandMark,
+  PackageIcon,
   PinIcon,
   SearchIcon,
   SettingsIcon,
@@ -116,22 +124,51 @@ export function AdminLayout() {
   const canViewAnalytics =
     isSuperuser || permissions.includes('view_platform_analytics');
 
+  const pendingStoresQuery = useQuery({
+    queryKey: ['admin', 'stores', 'pending', 'badge'],
+    queryFn: () => listAdminStores('pending'),
+    enabled: canManageStores,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const pendingDocsQuery = useQuery({
+    queryKey: ['admin', 'docs', 'pending', 'badge'],
+    queryFn: () => listAdminVerificationDocuments('pending'),
+    enabled: canManageDocs,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const unreadNotifsQuery = useQuery({
+    queryKey: ['notifications', 'unread-count'],
+    queryFn: getUnreadNotificationsCount,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const pendingStoresCount = pendingStoresQuery.data?.length ?? 0;
+  const pendingDocsCount = pendingDocsQuery.data?.length ?? 0;
+  const unreadNotifsCount = unreadNotifsQuery.data ?? 0;
+
   const rawTab = location.pathname.startsWith('/admin/campaigns')
     ? 'campaigns'
     : (searchParams.get('tab') ?? '');
   const activeTab =
     rawTab ||
-    (canManageStores
-      ? 'stores'
-      : canManageDocs
-        ? 'documents'
-        : canManageProducts
-          ? 'categories'
-          : canManageReports
-            ? 'reports'
-            : canManageCampaigns
-              ? 'campaigns'
-              : 'stores');
+    (isSuperuser || canViewAnalytics
+      ? 'overview'
+      : canManageStores
+        ? 'stores'
+        : canManageDocs
+          ? 'documents'
+          : canManageProducts
+            ? 'categories'
+            : canManageReports
+              ? 'reports'
+              : canManageCampaigns
+                ? 'campaigns'
+                : 'overview');
 
   return (
     <div className="nataj-admin-shell">
@@ -208,11 +245,118 @@ export function AdminLayout() {
             </button>
             {openGroups.dashboard || normalizedSidebarSearch ? (
               <>
-                {matchesSidebar('لوحة التحكم / حسابي نظرة عامة') ? (
-                  <Link to="/profile" className="nataj-admin-side-link">
-                    <HomeIcon size={20} />
-                    <span>لوحة التحكم / حسابي</span>
+                {matchesSidebar('نظرة عامة لوحة القيادة الرئيسية') ? (
+                  <Link
+                    to="/admin?tab=overview"
+                    role="tab"
+                    aria-selected={activeTab === 'overview'}
+                    className={`nataj-admin-side-link${
+                      activeTab === 'overview' ? ' active' : ''
+                    }`}
+                  >
+                    <HomeIcon size={19} />
+                    <span>نظرة عامة</span>
                   </Link>
+                ) : null}
+
+                {matchesSidebar('الملف الشخصي والأمان 2FA كلمة المرور') ? (
+                  <Link
+                    to="/admin?tab=profile_security"
+                    role="tab"
+                    aria-selected={activeTab === 'profile_security'}
+                    className={`nataj-admin-side-link${
+                      activeTab === 'profile_security' ? ' active' : ''
+                    }`}
+                  >
+                    <ShieldCheckIcon size={19} />
+                    <span>الملف الشخصي والأمان</span>
+                  </Link>
+                ) : null}
+              </>
+            ) : null}
+
+            {/* مجموعة إدارة المنتجات والعروض */}
+            {canManageProducts ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('catalog')}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#6b7166',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    padding: '0.45rem 0.6rem 0.25rem',
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  <span>إدارة المنتجات والعروض</span>
+                  <ChevronDownIcon size={14} />
+                </button>
+                {openGroups.catalog || normalizedSidebarSearch ? (
+                  <>
+                    {matchesSidebar('المنتجات') ? (
+                      <Link
+                        to="/admin?tab=products"
+                        role="tab"
+                        aria-selected={activeTab === 'products'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'products' ? ' active' : ''
+                        }`}
+                      >
+                        <PackageIcon size={19} />
+                        <span>المنتجات</span>
+                      </Link>
+                    ) : null}
+
+                    {matchesSidebar('العروض الترويجية') ? (
+                      <Link
+                        to="/admin?tab=offers"
+                        role="tab"
+                        aria-selected={activeTab === 'offers'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'offers' ? ' active' : ''
+                        }`}
+                      >
+                        <TagIcon size={19} />
+                        <span>العروض الترويجية</span>
+                      </Link>
+                    ) : null}
+
+                    {matchesSidebar('إدارة التصنيفات') ? (
+                      <Link
+                        to="/admin?tab=categories"
+                        role="tab"
+                        aria-selected={activeTab === 'categories'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'categories' ? ' active' : ''
+                        }`}
+                      >
+                        <TagIcon size={19} />
+                        <span>التصنيفات</span>
+                      </Link>
+                    ) : null}
+
+                    {matchesSidebar('تفاعل المنتجات الإعجابات التعليقات المفضلة') ? (
+                      <Link
+                        to="/admin?tab=product_engagement"
+                        role="tab"
+                        aria-selected={activeTab === 'product_engagement'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'product_engagement' ? ' active' : ''
+                        }`}
+                      >
+                        <BarChartIcon size={19} />
+                        <span>تفاعل المنتجات</span>
+                      </Link>
+                    ) : null}
+                  </>
                 ) : null}
               </>
             ) : null}
@@ -244,7 +388,7 @@ export function AdminLayout() {
                 {openGroups.stores || normalizedSidebarSearch ? (
                   <>
                     {canManageStores &&
-                    matchesSidebar('مراجعة المتاجر والوثائق المعلّقة دليل المتاجر طلبات فتح') ? (
+                    matchesSidebar('دليل المتاجر مراجعة المتاجر') ? (
                       <Link
                         to="/admin?tab=stores"
                         role="tab"
@@ -253,8 +397,29 @@ export function AdminLayout() {
                           activeTab === 'stores' ? ' active' : ''
                         }`}
                       >
-                        <StoreIcon size={20} />
-                        <span>مراجعة المتاجر والوثائق المعلّقة</span>
+                        <StoreIcon size={19} />
+                        <span>دليل المتاجر</span>
+                      </Link>
+                    ) : null}
+
+                    {canManageStores &&
+                    matchesSidebar('طلبات فتح المتاجر') ? (
+                      <Link
+                        to="/admin?tab=store_requests"
+                        role="tab"
+                        aria-selected={activeTab === 'store_requests'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'store_requests' ? ' active' : ''
+                        }`}
+                        style={{ justifyContent: 'space-between' }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+                          <ClipboardOrdersIcon size={19} />
+                          <span>طلبات فتح المتاجر</span>
+                        </span>
+                        {pendingStoresCount > 0 ? (
+                          <span className="nataj-chat-unread-dot">{pendingStoresCount}</span>
+                        ) : null}
                       </Link>
                     ) : null}
 
@@ -267,29 +432,35 @@ export function AdminLayout() {
                         className={`nataj-admin-side-link${
                           activeTab === 'documents' ? ' active' : ''
                         }`}
+                        style={{ justifyContent: 'space-between' }}
                       >
-                        <ShieldCheckIcon size={20} />
-                        <span>وثائق التحقق</span>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+                          <ShieldCheckIcon size={19} />
+                          <span>وثائق التحقق والملفات</span>
+                        </span>
+                        {pendingDocsCount > 0 ? (
+                          <span className="nataj-chat-unread-dot">{pendingDocsCount}</span>
+                        ) : null}
+                      </Link>
+                    ) : null}
+
+                    {canManageStores &&
+                    matchesSidebar('تفاعل المتاجر المتابعات') ? (
+                      <Link
+                        to="/admin?tab=store_engagement"
+                        role="tab"
+                        aria-selected={activeTab === 'store_engagement'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'store_engagement' ? ' active' : ''
+                        }`}
+                      >
+                        <BarChartIcon size={19} />
+                        <span>تفاعل المتاجر</span>
                       </Link>
                     ) : null}
                   </>
                 ) : null}
               </>
-            ) : null}
-
-            {/* إدارة المنتجات والتصنيفات */}
-            {canManageProducts && matchesSidebar('إدارة التصنيفات المنتجات والعروض') ? (
-              <Link
-                to="/admin?tab=categories"
-                role="tab"
-                aria-selected={activeTab === 'categories'}
-                className={`nataj-admin-side-link${
-                  activeTab === 'categories' ? ' active' : ''
-                }`}
-              >
-                <TagIcon size={20} />
-                <span>إدارة التصنيفات</span>
-              </Link>
             ) : null}
 
             {/* حملات المناسبات الخاصة والمواسم */}
@@ -303,8 +474,24 @@ export function AdminLayout() {
                   activeTab === 'campaigns' ? ' active' : ''
                 }`}
               >
-                <MegaphoneIcon size={20} />
+                <MegaphoneIcon size={19} />
                 <span>حملات المناسبات الخاصة والمواسم</span>
+              </Link>
+            ) : null}
+
+            {/* إدارة الطلبات */}
+            {(isSuperuser || canManageStores) &&
+            matchesSidebar('إدارة الطلبات') ? (
+              <Link
+                to="/admin?tab=orders"
+                role="tab"
+                aria-selected={activeTab === 'orders'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'orders' ? ' active' : ''
+                }`}
+              >
+                <ClipboardOrdersIcon size={19} />
+                <span>إدارة الطلبات</span>
               </Link>
             ) : null}
 
@@ -329,12 +516,26 @@ export function AdminLayout() {
                     fontFamily: 'inherit',
                   }}
                 >
-                  <span>المستخدمون والحوكمة</span>
+                  <span>المستخدمون والصلاحيات والحوكمة</span>
                   <ChevronDownIcon size={14} />
                 </button>
                 {openGroups.governance || normalizedSidebarSearch ? (
                   <>
-                    {matchesSidebar('صلاحيات المشرفين إدارة المستخدمين') ? (
+                    {matchesSidebar('إدارة المستخدمين العملاء التجار') ? (
+                      <Link
+                        to="/admin?tab=users"
+                        role="tab"
+                        aria-selected={activeTab === 'users'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'users' ? ' active' : ''
+                        }`}
+                      >
+                        <UserIcon size={19} />
+                        <span>إدارة المستخدمين</span>
+                      </Link>
+                    ) : null}
+
+                    {matchesSidebar('المشرفون والصلاحيات') ? (
                       <Link
                         to="/admin?tab=supervisors"
                         role="tab"
@@ -343,8 +544,22 @@ export function AdminLayout() {
                           activeTab === 'supervisors' ? ' active' : ''
                         }`}
                       >
-                        <GroupIcon size={20} />
-                        <span>صلاحيات المشرفين</span>
+                        <GroupIcon size={19} />
+                        <span>المشرفون والصلاحيات</span>
+                      </Link>
+                    ) : null}
+
+                    {matchesSidebar('موظفو المتاجر والدعوات') ? (
+                      <Link
+                        to="/admin?tab=store_employees"
+                        role="tab"
+                        aria-selected={activeTab === 'store_employees'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'store_employees' ? ' active' : ''
+                        }`}
+                      >
+                        <GroupIcon size={19} />
+                        <span>موظفو المتاجر والدعوات</span>
                       </Link>
                     ) : null}
 
@@ -357,8 +572,8 @@ export function AdminLayout() {
                           activeTab === 'audit' ? ' active' : ''
                         }`}
                       >
-                        <ClipboardOrdersIcon size={20} />
-                        <span>سجل التدقيق</span>
+                        <ClipboardOrdersIcon size={19} />
+                        <span>سجل التدقيق الأمني</span>
                       </Link>
                     ) : null}
                   </>
@@ -387,12 +602,12 @@ export function AdminLayout() {
                     fontFamily: 'inherit',
                   }}
                 >
-                  <span>الدعم والرقابة</span>
+                  <span>الدعم الفني والرقابة والتواصل</span>
                   <ChevronDownIcon size={14} />
                 </button>
                 {openGroups.support || normalizedSidebarSearch ? (
                   <>
-                    {matchesSidebar('إدارة البلاغات') ? (
+                    {matchesSidebar('البلاغات إدارة البلاغات') ? (
                       <Link
                         to="/admin?tab=reports"
                         role="tab"
@@ -401,12 +616,26 @@ export function AdminLayout() {
                           activeTab === 'reports' ? ' active' : ''
                         }`}
                       >
-                        <FlagIcon size={20} />
-                        <span>إدارة البلاغات</span>
+                        <FlagIcon size={19} />
+                        <span>البلاغات</span>
                       </Link>
                     ) : null}
 
-                    {matchesSidebar('تذاكر الدعم ومراسلة التجار') ? (
+                    {matchesSidebar('مراسلة التجار محادثات دعم المتاجر') ? (
+                      <Link
+                        to="/admin?tab=merchant_chats"
+                        role="tab"
+                        aria-selected={activeTab === 'merchant_chats'}
+                        className={`nataj-admin-side-link${
+                          activeTab === 'merchant_chats' ? ' active' : ''
+                        }`}
+                      >
+                        <ChatIcon size={19} />
+                        <span>مراسلة التجار</span>
+                      </Link>
+                    ) : null}
+
+                    {matchesSidebar('تذاكر الدعم والشكاوى') ? (
                       <Link
                         to="/admin?tab=support"
                         role="tab"
@@ -415,13 +644,34 @@ export function AdminLayout() {
                           activeTab === 'support' ? ' active' : ''
                         }`}
                       >
-                        <SupportIcon size={20} />
-                        <span>تذاكر الدعم ومراسلة التجار</span>
+                        <SupportIcon size={19} />
+                        <span>تذاكر الدعم والشكاوى</span>
                       </Link>
                     ) : null}
                   </>
                 ) : null}
               </>
+            ) : null}
+
+            {/* الإشعارات المستقلة */}
+            {matchesSidebar('الإشعارات بطاقات إشعارات الإدارة') ? (
+              <Link
+                to="/admin?tab=notifications"
+                role="tab"
+                aria-selected={activeTab === 'notifications'}
+                className={`nataj-admin-side-link${
+                  activeTab === 'notifications' ? ' active' : ''
+                }`}
+                style={{ justifyContent: 'space-between' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <BellIcon size={19} />
+                  <span>الإشعارات</span>
+                </span>
+                {unreadNotifsCount > 0 ? (
+                  <span className="nataj-chat-unread-dot">{unreadNotifsCount}</span>
+                ) : null}
+              </Link>
             ) : null}
 
             {/* الإعلانات — قريباً */}

@@ -7,6 +7,7 @@ import { BackButton } from '../components/BackButton';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { LoadingState } from '../components/LoadingState';
+import { listNotifications } from '../services/notificationsService';
 import {
   createSupportTicket,
   listMySupportTickets,
@@ -53,6 +54,17 @@ export function SupportPage() {
     enabled: isAuthenticated,
     retry: false,
   });
+
+  const adminNoticesQuery = useQuery({
+    queryKey: ['notifications', 'admin-notices', 'support'],
+    queryFn: listNotifications,
+    enabled: isAuthenticated,
+    retry: false,
+  });
+
+  const adminNotices = (adminNoticesQuery.data ?? []).filter(
+    (n) => (n.notification_type ?? '').toLowerCase() === 'admin_notice',
+  );
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -104,6 +116,34 @@ export function SupportPage() {
             label="العودة"
           />
         </header>
+
+        {adminNotices.length > 0 ? (
+          <section className="nataj-commerce-card" aria-label="إشعارات ورسائل إدارة نتاج">
+            <div className="nataj-commerce-card-head">
+              <h2>تنبيهات ورسائل رسمية من إدارة نتاج</h2>
+            </div>
+            <div className="nataj-commerce-stack" style={{ gap: '0.55rem' }}>
+              {adminNotices.map((notice) => (
+                <article
+                  key={notice.id}
+                  style={{
+                    padding: '0.75rem 0.95rem',
+                    borderRadius: '12px',
+                    backgroundColor: '#f3f8ef',
+                    border: '1px solid #c6dab9',
+                  }}
+                >
+                  <strong style={{ color: '#244b22', display: 'block' }}>
+                    {notice.title}
+                  </strong>
+                  <p style={{ margin: '0.25rem 0 0', fontSize: '0.88rem', color: '#454e41' }}>
+                    {notice.body}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {/* FAQ Accordion */}
         <section className="nataj-commerce-card" aria-label="الأسئلة الشائعة">

@@ -210,7 +210,7 @@ describe('Store management & employee invitations pages', () => {
 
     expect(await screen.findByText('لوحة المتجر: مطبخ أم سارة')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'التوثيق والحسابات البنكية' }));
+    fireEvent.click(screen.getByRole('link', { name: 'التوثيق والحسابات البنكية' }));
     fireEvent.click(await screen.findByRole('tab', { name: /الوثائق المرفوضة/ }));
     expect(await screen.findByText('ملاحظة المراجعة: الصورة غير واضحة')).toBeTruthy();
 
@@ -235,7 +235,7 @@ describe('Store management & employee invitations pages', () => {
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole('link', { name: 'العودة' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'الفريق والصلاحيات' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'الفريق والصلاحيات' }));
     fireEvent.click(await screen.findByRole('button', { name: 'إضافة موظف' }));
 
     expect(screen.queryByText('manage_employees')).toBeNull();
@@ -488,9 +488,9 @@ describe('Store management & employee invitations pages', () => {
       return Promise.resolve(jsonResponse({}));
     });
 
-    renderApp('/store/10');
+    renderApp('/store/10/details');
 
-    expect(await screen.findByText('لوحة تحكم المتجر')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'تعديل بيانات المتجر' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'تعطيل المتجر مؤقتًا' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();

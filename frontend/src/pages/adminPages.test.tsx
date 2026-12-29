@@ -103,7 +103,7 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     });
 
     // دخول مباشر إلى /admin بدون التحقق الثنائي يتم صده إلى الرئيسية
-    renderApp('/admin');
+    renderApp('/admin?tab=stores');
     expect(
       await screen.findByRole('heading', { name: 'منصة سوق الأسر المنتجة' }),
     ).toBeTruthy();
@@ -123,9 +123,9 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     );
 
     expect(
-      await screen.findByRole('heading', { name: 'مراجعة المتاجر والوثائق المعلّقة' }),
+      await screen.findByRole('heading', { name: 'نظرة عامة على المنصة' }),
     ).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: 'صلاحيات المشرفين' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'المشرفون والصلاحيات' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'سجل التدقيق' })).toBeNull();
     expect(tokenStorage.getAccess()).toBe('supervisor-verified-jwt');
   });
@@ -288,7 +288,7 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
         return Promise.resolve(jsonResponse([]));
       });
 
-    renderApp('/admin');
+    renderApp('/admin?tab=stores');
 
     expect(await screen.findByText('مطبخ أم سارة')).toBeTruthy();
     await waitFor(() => {
@@ -323,7 +323,7 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     });
 
     // الانتقال لتبويب وثائق التحقق ومعاينة الملف المحمي ثم الاعتماد
-    fireEvent.click(screen.getByRole('tab', { name: 'وثائق التحقق' }));
+    fireEvent.click(screen.getByRole('tab', { name: /وثائق التحقق والملفات/ }));
     expect(await screen.findByText(/هوية وطنية — مطبخ أم سارة/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'مراجعة' }));
@@ -338,7 +338,7 @@ describe('Admin 2FA & Admin Dashboard pages', () => {
     ).toBeTruthy();
 
     // الانتقال لتبويب صلاحيات المشرفين وإضافة مشرف جديد بالبريد الإلكتروني
-    fireEvent.click(screen.getByRole('tab', { name: 'صلاحيات المشرفين' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'المشرفون والصلاحيات' }));
     expect(await screen.findByText('أمل المشرفة')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'إضافة مشرف جديد' }));

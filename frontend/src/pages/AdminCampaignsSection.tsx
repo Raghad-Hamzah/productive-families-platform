@@ -80,16 +80,16 @@ export function AdminCampaignsSection({
       });
       onBanner(
         vars.nextStatus === 'active'
-          ? 'تم تفعيل الحملة الموسمية بنجاح.'
+          ? 'تم تفعيل حملة المناسبات والمواسم بنجاح.'
           : vars.nextStatus === 'cancelled'
-            ? 'تم حذف الحملة الموسمية بنجاح.'
-            : 'تم إيقاف الحملة الموسمية مؤقتًا.',
+            ? 'تم حذف حملة المناسبات والمواسم بنجاح.'
+            : 'تم إيقاف حملة المناسبات والمواسم مؤقتًا.',
       );
     },
     onError: (err) => {
       const msg = extractSubmissionError(
         err,
-        'تعذر تحديث حالة الحملة الموسمية.',
+        'تعذر تحديث حالة حملة المناسبات والمواسم.',
       ).message;
       if (reactivateTarget) {
         setModalError(msg);
@@ -104,7 +104,7 @@ export function AdminCampaignsSection({
       setConfirmCampaignAction({
         campaign,
         nextStatus: 'draft',
-        title: 'تأكيد إيقاف الحملة الموسمية',
+        title: 'تأكيد إيقاف حملة المناسبات والمواسم',
         description: `هل تريد إيقاف حملة «${campaign.name}» مؤقتًا وإخفاءها عن الصفحة الرئيسية؟`,
         confirmLabel: 'إيقاف الحملة',
       });
@@ -125,7 +125,7 @@ export function AdminCampaignsSection({
     setConfirmCampaignAction({
       campaign,
       nextStatus: 'cancelled',
-      title: 'تأكيد حذف الحملة الموسمية',
+      title: 'تأكيد حذف حملة المناسبات والمواسم',
       description: `هل أنت متأكد من حذف حملة «${campaign.name}»؟ لا يمكن التراجع عن هذا الإجراء.`,
       confirmLabel: 'حذف الحملة',
     });
@@ -178,7 +178,7 @@ export function AdminCampaignsSection({
       <div className="nataj-campaigns-toolbar">
         <Link to="/admin/campaigns/new" className="nataj-primary-pill-btn">
           <span className="nataj-big-plus-inline" aria-hidden="true">+</span>
-          <span>إضافة حملة موسمية</span>
+          <span>إضافة حملة مناسبات ومواسم</span>
         </Link>
 
         <div className="nataj-beige-search-pill">
@@ -228,18 +228,18 @@ export function AdminCampaignsSection({
         />
       </div>
 
-      <section className="nataj-table-card" aria-label="جدول الحملات الموسمية">
+      <section className="nataj-table-card" aria-label="جدول حملات المناسبات الخاصة والمواسم">
         {campaignsQuery.isPending ? (
-          <LoadingState label="جاري تحميل الحملات الموسمية..." />
+          <LoadingState label="جاري تحميل حملات المناسبات الخاصة والمواسم..." />
         ) : campaignsQuery.isError ? (
           <ErrorState
-            message="تعذر تحميل الحملات الموسمية من الخادم."
+            message="تعذر تحميل حملات المناسبات الخاصة والمواسم من الخادم."
             onRetry={() => void campaignsQuery.refetch()}
           />
         ) : filteredCampaigns.length === 0 ? (
           <EmptyState
             title="لا توجد حملات موسمية مطابقة"
-            description="أنشئ حملة موسمية جديدة بهويتها وألوانها الخاصة."
+            description="أنشئ حملة مناسبات ومواسم جديدة بهويتها وألوانها الخاصة."
           />
         ) : (
           <div className="nataj-table-scroll">
