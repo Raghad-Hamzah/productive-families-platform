@@ -312,7 +312,7 @@ class ProductCreateSerializer(serializers.Serializer):
     price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
-        min_value=Decimal("0.00"),
+        min_value=Decimal("0.01"),
     )
     currency = serializers.ChoiceField(choices=Product.Currency.choices)
     quantity = serializers.IntegerField(min_value=0)
@@ -396,7 +396,7 @@ class ProductUpdateSerializer(serializers.Serializer):
     price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
-        min_value=Decimal("0.00"),
+        min_value=Decimal("0.01"),
         required=False,
     )
     currency = serializers.ChoiceField(

@@ -15,7 +15,7 @@ from accounts.tokens import issue_tokens_for_user
 from catalog.models import Category, Product
 from locations.models import District, Governorate
 from orders.models import Order, OrderItem
-from stores.models import Store, StoreBlockedUser
+from stores.models import Store, StoreBlockedUser, StoreEmployee
 
 from .models import Conversation
 
@@ -49,12 +49,25 @@ class MessagingV05MediaOrdersTests(APITestCase):
             district=self.district,
             password="StrongPassword123!",
         )
+        self.order_staff = User.objects.create_user(
+            email="msg-v05-ordstaff@example.com",
+            full_name="موظف طلبات",
+            district=self.district,
+            password="StrongPassword123!",
+        )
         self.store = Store.objects.create(
             owner=self.owner,
             name="متجر عدن",
             district=self.district,
             status=Store.Status.APPROVED,
             is_active=True,
+        )
+        StoreEmployee.objects.create(
+            store=self.store,
+            user=self.order_staff,
+            employment_status=StoreEmployee.EmploymentStatus.ACTIVE,
+            permissions=["manage_orders"],
+            invited_by=self.owner,
         )
         self.category = Category.objects.create(name="بهارات", is_active=True)
         self.product = Product.objects.create(
@@ -148,6 +161,21 @@ class MessagingV05MediaOrdersTests(APITestCase):
         self.assertEqual(
             self.client.get(orders_url).status_code,
             status.HTTP_403_FORBIDDEN,
+        )
+
+        # موظف بصلاحية manage_orders يفتح محادثة من مسار المتجر /stores/<id>/conversations
+        self._auth(self.order_staff)
+        staff_conv_resp = self.client.post(
+            reverse(
+                "store-conversation-list",
+                kwargs={"store_id": self.store.id},
+            ),
+            {"customer_id": self.customer.id, "order_id": self.order.id},
+            format="json",
+        )
+        self.assertIn(
+            staff_conv_resp.status_code,
+            {status.HTTP_200_OK, status.HTTP_201_CREATED},
         )
 
         # منع المتجر من بدء محادثة مع عميل محظور

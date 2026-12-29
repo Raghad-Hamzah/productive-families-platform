@@ -1423,6 +1423,7 @@ class AdminStoreReviewView(APIView):
                     ),
                     related_object_type="Store",
                     related_object_id=store.id,
+                    actor=request.user,
                 )
             elif new_status in {Store.Status.REJECTED, Store.Status.SUSPENDED}:
                 title = (
@@ -1442,6 +1443,7 @@ class AdminStoreReviewView(APIView):
                     body=body,
                     related_object_type="Store",
                     related_object_id=store.id,
+                    actor=request.user,
                 )
 
         return Response(
@@ -1565,6 +1567,7 @@ class AdminVerificationDocumentReviewView(APIView):
                 body=doc_body,
                 related_object_type="VerificationDocument",
                 related_object_id=document.id,
+                actor=request.user,
             )
 
         return Response(

@@ -58,6 +58,17 @@ class NotificationsV05AdminAndDedupeTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
 
     def test_notification_deduplication_and_admin_send_endpoint(self):
+        # منع إرسال إشعار للمستخدم عن فعله الشخصي
+        self.assertIsNone(
+            create_notification(
+                recipient=self.merchant,
+                notification_type=Notification.NotificationType.ADMIN_NOTICE,
+                title="إشعار ذاتي",
+                body="لن يرسل",
+                actor=self.merchant,
+            )
+        )
+
         # منع التكرار السريع لنفس الإشعار
         n1 = create_notification(
             recipient=self.merchant,

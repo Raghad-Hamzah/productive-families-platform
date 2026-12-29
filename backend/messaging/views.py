@@ -25,6 +25,7 @@ from .models import Conversation, ConversationMessage
 from .permissions import (
     can_access_conversation,
     can_reply_store_conversations,
+    can_start_store_conversation,
 )
 from .serializers import (
     ConversationCreateSerializer,
@@ -45,10 +46,16 @@ def _get_or_create_store_side_conversation(
     store,
     customer_id,
     order_id=None,
+    allow_manage_orders=False,
 ):
-    if not can_reply_store_conversations(request.user, store):
+    allowed = (
+        can_start_store_conversation(request.user, store)
+        if allow_manage_orders
+        else can_reply_store_conversations(request.user, store)
+    )
+    if not allowed:
         raise PermissionDenied(
-            "فقط مالك المتجر أو الموظف المصرح بـ reply_to_conversations يمكنه بدء محادثة مع العميل."
+            "ليس لديك صلاحية بدء محادثة من طرف هذا المتجر."
         )
 
     target_customer = User.objects.filter(
@@ -312,6 +319,7 @@ class StoreConversationListView(generics.ListCreateAPIView):
             store=store,
             customer_id=serializer.validated_data["customer_id"],
             order_id=serializer.validated_data.get("order_id"),
+            allow_manage_orders=True,
         )
         return Response(
             ConversationSerializer(
@@ -423,6 +431,7 @@ class ConversationMessageListCreateView(generics.ListCreateAPIView):
                         body=f"{conversation.customer.full_name}: {preview}",
                         related_object_type="Conversation",
                         related_object_id=conversation.id,
+                        actor=request.user,
                     )
             else:
                 create_notification(
@@ -432,6 +441,7 @@ class ConversationMessageListCreateView(generics.ListCreateAPIView):
                     body=preview,
                     related_object_type="Conversation",
                     related_object_id=conversation.id,
+                    actor=request.user,
                 )
 
         reloaded = ConversationMessage.objects.select_related(
@@ -493,6 +503,8 @@ class ConversationOrderListView(APIView):
                         img_url = request.build_absolute_uri(raw)
                 serialized_items.append(
                     {
+                        "order_id": order.id,
+                        "status": order.status,
                         "product_id": item.product_id,
                         "product_name": item.product_name_snapshot,
                         "product_image": img_url,

@@ -115,11 +115,17 @@ class SecurityAndBusinessV05Tests(APITestCase):
 
         orders_resp = self.client.get(
             reverse("admin-order-list"),
-            {"currency": "SAR"},
+            {
+                "currency": "SAR",
+                "date_from": timezone.localdate().isoformat(),
+                "date_to": timezone.localdate().isoformat(),
+            },
         )
         self.assertEqual(orders_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(orders_resp.data["count"], 1)
         self.assertEqual(orders_resp.data["results"][0]["order_number"], "ORD-ADM-1")
+        self.assertEqual(orders_resp.data["summary"]["total_orders"], 1)
+        self.assertEqual(orders_resp.data["summary"]["pending_count"], 1)
 
         prods_resp = self.client.get(
             reverse("admin-product-list"),
@@ -128,6 +134,8 @@ class SecurityAndBusinessV05Tests(APITestCase):
         self.assertEqual(prods_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(prods_resp.data["count"], 1)
         self.assertEqual(prods_resp.data["results"][0]["id"], self.product.id)
+        self.assertEqual(prods_resp.data["results"][0]["comments_count"], 0)
+        self.assertEqual(prods_resp.data["results"][0]["favorites_count"], 0)
 
         emps_resp = self.client.get(
             reverse("admin-store-employee-list"),

@@ -28,9 +28,13 @@ def create_notification(
     body,
     related_object_type="",
     related_object_id=None,
+    actor=None,
 ):
-    """Create a notification while respecting user NotificationPreference settings."""
+    """Create a notification while respecting NotificationPreference, self-action, and dedupe guards."""
     if recipient is None or not getattr(recipient, "is_active", True):
+        return None
+
+    if actor is not None and getattr(actor, "id", None) == recipient.id:
         return None
 
     pref_field = NOTIFICATION_PREFERENCE_MAP.get(notification_type)

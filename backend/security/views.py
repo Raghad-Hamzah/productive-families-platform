@@ -3,8 +3,10 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
@@ -1084,12 +1086,14 @@ class AdminUserStatusUpdateView(APIView):
 
 @extend_schema(
     tags=["Admin Operations"],
-    summary="عرض طلبات المنصة للإدارة مع التصفية (يتطلب صلاحية إدارية + 2FA)",
+    summary="عرض طلبات المنصة للإدارة مع التصفية والإحصائيات (يتطلب صلاحية إدارية + 2FA)",
     parameters=[
         OpenApiParameter(name="status", type=str, required=False),
         OpenApiParameter(name="currency", type=str, required=False),
         OpenApiParameter(name="store_id", type=int, required=False),
         OpenApiParameter(name="search", type=str, required=False),
+        OpenApiParameter(name="date_from", type=str, required=False),
+        OpenApiParameter(name="date_to", type=str, required=False),
     ],
     responses={200: AdminOrderSummarySerializer(many=True)},
 )
@@ -1132,6 +1136,24 @@ class AdminOrderListView(generics.ListAPIView):
                 )
             queryset = queryset.filter(store_id=int(store_id))
 
+        date_from_raw = self.request.query_params.get("date_from", "").strip()
+        if date_from_raw:
+            date_from = parse_date(date_from_raw)
+            if date_from is None:
+                raise serializers.ValidationError(
+                    {"date_from": "تنسيق تاريخ البداية غير صالح (YYYY-MM-DD)."}
+                )
+            queryset = queryset.filter(created_at__date__gte=date_from)
+
+        date_to_raw = self.request.query_params.get("date_to", "").strip()
+        if date_to_raw:
+            date_to = parse_date(date_to_raw)
+            if date_to is None:
+                raise serializers.ValidationError(
+                    {"date_to": "تنسيق تاريخ النهاية غير صالح (YYYY-MM-DD)."}
+                )
+            queryset = queryset.filter(created_at__date__lte=date_to)
+
         search = self.request.query_params.get("search", "").strip()
         if search:
             queryset = queryset.filter(
@@ -1143,10 +1165,44 @@ class AdminOrderListView(generics.ListAPIView):
 
         return queryset.order_by("-created_at", "-id")
 
+    def list(self, request, *args, **kwargs):
+        from orders.models import Order
+
+        queryset = self.filter_queryset(self.get_queryset())
+        summary = {
+            "total_orders": queryset.count(),
+            "pending_count": queryset.filter(status=Order.Status.PENDING).count(),
+            "accepted_count": queryset.filter(status=Order.Status.ACCEPTED).count(),
+            "preparing_count": queryset.filter(
+                status=Order.Status.PREPARING
+            ).count(),
+            "ready_count": queryset.filter(status=Order.Status.READY).count(),
+            "completed_count": queryset.filter(
+                status=Order.Status.COMPLETED
+            ).count(),
+            "rejected_count": queryset.filter(
+                status=Order.Status.REJECTED
+            ).count(),
+            "cancelled_count": queryset.filter(
+                status=Order.Status.CANCELLED
+            ).count(),
+        }
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            response = self.get_paginated_response(serializer.data)
+            response.data["summary"] = summary
+            return response
+
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(
+            {"summary": summary, "results": serializer.data}
+        )
+
 
 @extend_schema(
     tags=["Admin Operations"],
-    summary="عرض جميع منتجات المنصة للإدارة مع التصفية (يتطلب صلاحية إدارية + 2FA)",
+    summary="عرض جميع منتجات المنصة للإدارة مع التصفية وعدّادات التفاعل (يتطلب صلاحية إدارية + 2FA)",
     parameters=[
         OpenApiParameter(name="search", type=str, required=False),
         OpenApiParameter(name="store_id", type=int, required=False),
@@ -1161,22 +1217,60 @@ class AdminProductListView(generics.ListAPIView):
     def get_serializer_class(self):
         from catalog.serializers import ProductSerializer
 
-        return ProductSerializer
+        class AdminProductSerializer(ProductSerializer):
+            comments_count = serializers.IntegerField(
+                source="_comments_count",
+                read_only=True,
+                default=0,
+            )
+            favorites_count = serializers.IntegerField(
+                source="_favorites_count",
+                read_only=True,
+                default=0,
+            )
+
+            class Meta(ProductSerializer.Meta):
+                fields = ProductSerializer.Meta.fields + [
+                    "comments_count",
+                    "favorites_count",
+                ]
+
+        return AdminProductSerializer
 
     def get_queryset(self):
         from catalog.models import Product
         from catalog.search_utils import rank_queryset_by_text
         from catalog.views import _with_product_social_annotations
+        from interactions.models import ProductComment, ProductFavorite
 
         _require_admin_with_2fa(self.request)
-        queryset = _with_product_social_annotations(
-            Product.objects.select_related(
-                "store__district__governorate",
-                "category",
+        comments_subquery = (
+            ProductComment.objects.filter(product_id=OuterRef("pk"))
+            .order_by()
+            .values("product_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
+        favorites_subquery = (
+            ProductFavorite.objects.filter(product_id=OuterRef("pk"))
+            .order_by()
+            .values("product_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
+        queryset = (
+            _with_product_social_annotations(
+                Product.objects.select_related(
+                    "store__district__governorate",
+                    "category",
+                )
+                .prefetch_related("images")
+                .all(),
+                user=self.request.user,
+            ).annotate(
+                _comments_count=Coalesce(Subquery(comments_subquery), 0),
+                _favorites_count=Coalesce(Subquery(favorites_subquery), 0),
             )
-            .prefetch_related("images")
-            .all(),
-            user=self.request.user,
         )
 
         store_id = self.request.query_params.get("store_id", "").strip()

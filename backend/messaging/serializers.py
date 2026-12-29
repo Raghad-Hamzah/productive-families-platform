@@ -199,6 +199,8 @@ class ConversationMessageCreateSerializer(serializers.Serializer):
 
 
 class ConversationOrderItemSummarySerializer(serializers.Serializer):
+    order_id = serializers.IntegerField()
+    status = serializers.CharField()
     product_id = serializers.IntegerField(allow_null=True)
     product_name = serializers.CharField()
     product_image = serializers.URLField(allow_null=True)
