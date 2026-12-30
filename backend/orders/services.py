@@ -286,7 +286,6 @@ def resolve_delivery_address_snapshot(address_data):
         )
     snapshot = {
         "recipient_name": " ".join(address_data["recipient_name"].split()),
-        "phone": address_data["phone"].strip(),
         "governorate_id": district.governorate_id,
         "governorate_name": district.governorate.name,
         "district_id": district.id,

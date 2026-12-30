@@ -2,6 +2,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from stores.models import RandomUploadPath
+
 
 class Conversation(models.Model):
     class Status(models.TextChoices):
@@ -60,6 +62,7 @@ class Conversation(models.Model):
 class ConversationMessage(models.Model):
     class MessageType(models.TextChoices):
         TEXT = "text", "Text"
+        IMAGE = "image", "Image"
 
     conversation = models.ForeignKey(
         Conversation,
@@ -71,7 +74,12 @@ class ConversationMessage(models.Model):
         on_delete=models.PROTECT,
         related_name="conversation_messages",
     )
-    body = models.TextField()
+    body = models.TextField(blank=True, default="")
+    image = models.ImageField(
+        upload_to=RandomUploadPath("messages/images"),
+        null=True,
+        blank=True,
+    )
     message_type = models.CharField(
         max_length=10,
         choices=MessageType.choices,

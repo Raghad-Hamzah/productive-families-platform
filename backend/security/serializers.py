@@ -681,6 +681,7 @@ class AdminUserListSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "full_name",
+            "username",
             "email",
             "phone",
             "district_name",
@@ -712,3 +713,63 @@ class AdminUserListSerializer(serializers.ModelSerializer):
             .order_by("permission_code")
             .values_list("permission_code", flat=True)
         )
+
+
+class AdminUserStatusUpdateSerializer(serializers.Serializer):
+    is_active = serializers.BooleanField(required=True)
+
+
+class AdminOrderSummarySerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    order_number = serializers.CharField(read_only=True)
+    store_id = serializers.IntegerField(read_only=True)
+    store_name = serializers.CharField(source="store.name", read_only=True)
+    customer_id = serializers.IntegerField(read_only=True)
+    customer_name = serializers.CharField(
+        source="customer.full_name",
+        read_only=True,
+    )
+    customer_email = serializers.EmailField(
+        source="customer.email",
+        read_only=True,
+    )
+    status = serializers.CharField(read_only=True)
+    currency = serializers.CharField(read_only=True)
+    total_amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+    )
+    payment_method = serializers.CharField(read_only=True)
+    items_count = serializers.SerializerMethodField()
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_items_count(self, obj):
+        return obj.items.count()
+
+
+class AdminStoreEmployeeListSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    store_id = serializers.IntegerField(read_only=True)
+    store_name = serializers.CharField(source="store.name", read_only=True)
+    user_id = serializers.IntegerField(read_only=True)
+    user_name = serializers.CharField(
+        source="user.full_name",
+        read_only=True,
+    )
+    user_email = serializers.EmailField(source="user.email", read_only=True)
+    user_username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+        allow_null=True,
+    )
+    employment_status = serializers.CharField(read_only=True)
+    permissions = serializers.ListField(
+        child=serializers.CharField(),
+        read_only=True,
+    )
+    invited_by_id = serializers.IntegerField(read_only=True, allow_null=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)

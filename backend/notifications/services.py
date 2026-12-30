@@ -1,3 +1,7 @@
+from datetime import timedelta
+
+from django.utils import timezone
+
 from stores.models import StoreEmployee
 
 from .models import Notification, NotificationPreference
@@ -24,9 +28,13 @@ def create_notification(
     body,
     related_object_type="",
     related_object_id=None,
+    actor=None,
 ):
-    """Create a notification while respecting user NotificationPreference settings."""
+    """Create a notification while respecting NotificationPreference, self-action, and dedupe guards."""
     if recipient is None or not getattr(recipient, "is_active", True):
+        return None
+
+    if actor is not None and getattr(actor, "id", None) == recipient.id:
         return None
 
     pref_field = NOTIFICATION_PREFERENCE_MAP.get(notification_type)
@@ -36,6 +44,19 @@ def create_notification(
         ).first()
         if preference is not None and not getattr(preference, pref_field, True):
             return None
+
+    dedupe_cutoff = timezone.now() - timedelta(seconds=60)
+    existing = Notification.objects.filter(
+        recipient=recipient,
+        notification_type=notification_type,
+        title=title,
+        body=body,
+        related_object_type=related_object_type or "",
+        related_object_id=related_object_id,
+        created_at__gte=dedupe_cutoff,
+    ).first()
+    if existing is not None:
+        return existing
 
     return Notification.objects.create(
         recipient=recipient,

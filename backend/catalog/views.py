@@ -28,9 +28,10 @@ from rest_framework.views import APIView
 from audit.services import record_audit_log
 from interactions.models import ProductLike
 from locations.models import District
+from orders.models import Order, OrderItem
 from security.permissions import has_admin_permission_with_2fa
 from stores.activity import record_store_activity
-from stores.models import Store
+from stores.models import Store, StoreBlockedUser, VerificationDocument
 from stores.views import _parse_positive_int_query_param
 
 from .ai_gateway import (
@@ -44,6 +45,7 @@ from .permissions import (
     get_manageable_product_store_ids,
     get_public_products_queryset_filter,
 )
+from .search_utils import rank_queryset_by_text, score_text_match
 from .serializers import (
     CategorySerializer,
     CategoryWriteSerializer,
@@ -57,6 +59,8 @@ from .serializers import (
     ProductImageUploadResponseSerializer,
     ProductSerializer,
     ProductUpdateSerializer,
+    SearchSuggestionsResponseSerializer,
+    _build_media_url,
 )
 from .thumbnails import sanitize_product_image
 
@@ -120,11 +124,27 @@ def _with_product_social_annotations(queryset, user=None):
                     product_id=OuterRef("pk"),
                     user_id=user.id,
                 )
-            )
+            ),
+            _can_comment=(
+                Exists(
+                    OrderItem.objects.filter(
+                        product_id=OuterRef("pk"),
+                        order__customer_id=user.id,
+                        order__status=Order.Status.COMPLETED,
+                    )
+                )
+                & ~Exists(
+                    StoreBlockedUser.objects.filter(
+                        store_id=OuterRef("store_id"),
+                        user_id=user.id,
+                    )
+                )
+            ),
         )
     else:
         annotated = annotated.annotate(
-            _is_liked=Value(False, output_field=BooleanField())
+            _is_liked=Value(False, output_field=BooleanField()),
+            _can_comment=Value(False, output_field=BooleanField()),
         )
     return annotated
 
@@ -196,10 +216,16 @@ def _apply_product_filters(queryset, request):
             )
         queryset = queryset.filter(currency=currency)
 
-    search = request.query_params.get("search", "").strip()
+    search = (
+        request.query_params.get("search")
+        or request.query_params.get("q")
+        or ""
+    ).strip()
     if search:
-        queryset = queryset.filter(
-            Q(name__icontains=search) | Q(description__icontains=search)
+        queryset = rank_queryset_by_text(
+            queryset,
+            search,
+            field_names=("name", "description"),
         )
 
     return queryset
@@ -364,7 +390,13 @@ class ProductListCreateView(generics.ListCreateAPIView):
             user=self.request.user,
         )
         queryset = _apply_product_filters(queryset, self.request)
-        return queryset.order_by("-created_at")
+        if not (
+            self.request.query_params.get("search")
+            or self.request.query_params.get("q")
+            or ""
+        ).strip():
+            return queryset.order_by("-created_at")
+        return queryset
 
     @extend_schema(
         tags=["Products"],
@@ -833,11 +865,6 @@ class ProductSearchView(generics.ListAPIView):
             or self.request.query_params.get("search")
             or ""
         ).strip()
-        if query_text:
-            queryset = queryset.filter(
-                Q(name__icontains=query_text)
-                | Q(description__icontains=query_text)
-            )
 
         category_id = _parse_positive_int_query_param(
             self.request,
@@ -906,6 +933,7 @@ class ProductSearchView(generics.ListAPIView):
             queryset = queryset.filter(price__lte=max_price)
 
         user = self.request.user
+        geo_tie_breaker = None
         if user and user.is_authenticated and user.district_id:
             user_governorate_id = (
                 District.objects.filter(pk=user.district_id)
@@ -922,15 +950,151 @@ class ProductSearchView(generics.ListAPIView):
                         then=Value(1),
                     )
                 )
-            return queryset.annotate(
+            queryset = queryset.annotate(
                 geo_rank=Case(
                     *when_clauses,
                     default=Value(2),
                     output_field=IntegerField(),
                 )
-            ).order_by("geo_rank", "-created_at", "-id")
+            )
+            if query_text:
+                geo_tie_breaker = dict(
+                    queryset.values_list("id", "geo_rank")
+                )
+            else:
+                return queryset.order_by("geo_rank", "-created_at", "-id")
+
+        if query_text:
+            return rank_queryset_by_text(
+                queryset,
+                query_text,
+                field_names=("name", "description"),
+                tie_breaker_map=geo_tie_breaker,
+            )
 
         return queryset.order_by("-created_at", "-id")
+
+
+class SearchSuggestionsView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Search"],
+        summary="اقتراحات البحث الذكية الفورية أثناء الكتابة (منتجات ومتاجر)",
+        parameters=[
+            OpenApiParameter(name="q", type=str, required=False),
+            OpenApiParameter(name="search", type=str, required=False),
+        ],
+        responses={200: SearchSuggestionsResponseSerializer},
+    )
+    def get(self, request):
+        query_text = (
+            request.query_params.get("q")
+            or request.query_params.get("search")
+            or ""
+        ).strip()
+        if not query_text:
+            return Response(
+                {
+                    "query": "",
+                    "products": [],
+                    "stores": [],
+                    "suggestions": [],
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        product_candidates = (
+            Product.objects.filter(
+                store__status=Store.Status.APPROVED,
+                store__is_active=True,
+                category__is_active=True,
+                is_active=True,
+                availability_status=Product.AvailabilityStatus.ACTIVE,
+            )
+            .select_related("store")
+            .prefetch_related("images")
+        )
+        scored_products = []
+        for product in product_candidates:
+            score = score_text_match(
+                query_text,
+                product.name,
+                product.description,
+                product.store.name,
+            )
+            if score > 0:
+                scored_products.append((score, product))
+        scored_products.sort(key=lambda item: (-item[0], -item[1].id))
+        top_products = [item[1] for item in scored_products[:5]]
+
+        product_suggestions = []
+        for prod in top_products:
+            primary_img = next(
+                (img for img in prod.images.all() if img.is_primary),
+                next(iter(prod.images.all()), None),
+            )
+            product_suggestions.append(
+                {
+                    "id": prod.id,
+                    "type": "product",
+                    "name": prod.name,
+                    "price": f"{prod.price:.2f}",
+                    "currency": prod.currency,
+                    "image": (
+                        _build_media_url(request, primary_img.thumbnail or primary_img.image)
+                        if primary_img is not None
+                        else None
+                    ),
+                    "store_id": prod.store_id,
+                    "store_name": prod.store.name,
+                }
+            )
+
+        store_candidates = Store.objects.filter(
+            status=Store.Status.APPROVED,
+            is_active=True,
+        ).prefetch_related("verification_documents")
+        scored_stores = []
+        clean_query = query_text.lstrip("@")
+        for st in store_candidates:
+            score = score_text_match(
+                clean_query,
+                st.name,
+                st.description,
+                st.username or "",
+            )
+            if score > 0:
+                scored_stores.append((score, st))
+        scored_stores.sort(key=lambda item: (-item[0], -item[1].id))
+        top_stores = [item[1] for item in scored_stores[:5]]
+
+        store_suggestions = []
+        for st in top_stores:
+            is_verified = any(
+                doc.status == VerificationDocument.Status.APPROVED
+                for doc in st.verification_documents.all()
+            )
+            store_suggestions.append(
+                {
+                    "id": st.id,
+                    "type": "store",
+                    "name": st.name,
+                    "username": st.username,
+                    "logo": _build_media_url(request, st.logo),
+                    "is_verified_store": is_verified,
+                }
+            )
+
+        return Response(
+            {
+                "query": query_text,
+                "products": product_suggestions,
+                "stores": store_suggestions,
+                "suggestions": product_suggestions + store_suggestions,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class ImageSearchView(APIView):

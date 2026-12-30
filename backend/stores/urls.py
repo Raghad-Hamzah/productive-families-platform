@@ -21,6 +21,7 @@ from .views import (
     StoreFollowerRemoveView,
     StoreListCreateView,
     StoreMapListView,
+    StorePaymentAccountCheckoutListView,
     StorePaymentAccountDetailView,
     StorePaymentAccountListCreateView,
     StoreVerificationDocumentDetailView,
@@ -37,6 +38,11 @@ urlpatterns = [
         "stores/<int:store_id>/payment-accounts",
         StorePaymentAccountListCreateView.as_view(),
         name="store-payment-accounts",
+    ),
+    path(
+        "stores/<int:store_id>/payment-accounts/checkout",
+        StorePaymentAccountCheckoutListView.as_view(),
+        name="store-payment-accounts-checkout",
     ),
     path(
         "stores/<int:store_id>/payment-accounts/<int:account_id>",

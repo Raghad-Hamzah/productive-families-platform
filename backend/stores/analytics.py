@@ -1055,7 +1055,7 @@ def _build_platform_fallback_insights(metrics):
     if active_products > 0 and active_offers == 0:
         recommendations.append(
             {
-                "recommendation": "تنشيط العروض الموسمية في المنصة.",
+                "recommendation": "تنشيط عروض المناسبات الخاصة والمواسم في المنصة.",
                 "reason": "لا توجد عروض فعالة حالياً.",
                 "priority": "medium",
                 "based_on": ["active_products", "active_offers"],

@@ -1,6 +1,8 @@
 from django.urls import path
 
 from .views import (
+    AdminOfferListView,
+    AdminOrderListView,
     AdminPasswordChangeView,
     AdminPasswordResetRequestView,
     AdminPasswordResetView,
@@ -9,6 +11,8 @@ from .views import (
     AdminPasswordVerifyView,
     AdminPlatformAnalyticsMetricsView,
     AdminPlatformAnalyticsView,
+    AdminProductListView,
+    AdminStoreEmployeeListView,
     AdminSupervisorPermissionDetailUpdateView,
     AdminSupervisorPermissionListCreateView,
     AdminTwoFactorChallengeView,
@@ -16,6 +20,7 @@ from .views import (
     AdminTwoFactorSetupView,
     AdminTwoFactorVerifyView,
     AdminUserListView,
+    AdminUserStatusUpdateView,
 )
 
 urlpatterns = [
@@ -93,5 +98,30 @@ urlpatterns = [
         "admin/users",
         AdminUserListView.as_view(),
         name="admin-user-list",
+    ),
+    path(
+        "admin/users/<int:user_id>",
+        AdminUserStatusUpdateView.as_view(),
+        name="admin-user-status-update",
+    ),
+    path(
+        "admin/orders",
+        AdminOrderListView.as_view(),
+        name="admin-order-list",
+    ),
+    path(
+        "admin/products",
+        AdminProductListView.as_view(),
+        name="admin-product-list",
+    ),
+    path(
+        "admin/offers",
+        AdminOfferListView.as_view(),
+        name="admin-offer-list",
+    ),
+    path(
+        "admin/store-employees",
+        AdminStoreEmployeeListView.as_view(),
+        name="admin-store-employee-list",
     ),
 ]

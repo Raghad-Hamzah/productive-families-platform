@@ -88,9 +88,9 @@ def _validate_offer_business_rules(product, attrs, instance=None):
         raise serializers.ValidationError(
             {"original_price": "السعر الأصلي يجب أن يكون أكبر من صفر."}
         )
-    if discount_price is None or discount_price < Decimal("0.00"):
+    if discount_price is None or discount_price <= Decimal("0.00"):
         raise serializers.ValidationError(
-            {"discount_price": "سعر العرض لا يمكن أن يكون سالباً."}
+            {"discount_price": "سعر العرض يجب أن يكون أكبر من صفر."}
         )
     if discount_price >= original_price:
         raise serializers.ValidationError(
@@ -537,7 +537,7 @@ class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
                 active_qs = active_qs.exclude(pk=self.instance.pk)
             if active_qs.exists():
                 raise ConflictError(
-                    "توجد حملة موسمية فعالة حالياً بالفعل؛ يُسمح بحملة فعالة واحدة فقط."
+                    "توجد حملة مناسبات خاصة ومواسم فعالة حالياً بالفعل؛ يُسمح بحملة فعالة واحدة فقط."
                 )
 
         return attrs
@@ -555,7 +555,7 @@ class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
                 return SeasonalCampaign.objects.create(**validated_data)
         except IntegrityError as exc:
             raise ConflictError(
-                "توجد حملة موسمية فعالة حالياً أو تعارضت بيانات الحملة."
+                "توجد حملة مناسبات خاصة ومواسم فعالة حالياً أو تعارضت بيانات الحملة."
             ) from exc
 
     def update(self, instance, validated_data):
@@ -576,7 +576,7 @@ class SeasonalCampaignWriteSerializer(serializers.ModelSerializer):
                 instance.save()
         except IntegrityError as exc:
             raise ConflictError(
-                "توجد حملة موسمية فعالة حالياً أو تعارضت بيانات الحملة."
+                "توجد حملة مناسبات خاصة ومواسم فعالة حالياً أو تعارضت بيانات الحملة."
             ) from exc
         return instance
 

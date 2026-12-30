@@ -3,8 +3,10 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
@@ -33,6 +35,7 @@ from .permissions import (
     is_two_factor_verified_for_request,
 )
 from .serializers import (
+    AdminOrderSummarySerializer,
     AdminPasswordAuthResponseSerializer,
     AdminPasswordChangeResponseSerializer,
     AdminPasswordChangeSerializer,
@@ -45,7 +48,9 @@ from .serializers import (
     AdminPlatformAnalyticsResponseSerializer,
     AdminPlatformMetricsFlatResponseSerializer,
     AdminPlatformMetricsSerializer,
+    AdminStoreEmployeeListSerializer,
     AdminUserListSerializer,
+    AdminUserStatusUpdateSerializer,
     SupervisorPermissionCreateSerializer,
     SupervisorPermissionSerializer,
     SupervisorPermissionUpdateSerializer,
@@ -988,7 +993,7 @@ class AdminPlatformAnalyticsMetricsView(APIView):
             name="search",
             type=str,
             required=False,
-            description="بحث بالاسم الكامل أو البريد الإلكتروني",
+            description="بحث بالاسم الكامل أو اسم المستخدم أو البريد الإلكتروني",
         ),
     ],
     responses={200: AdminUserListSerializer(many=True)},
@@ -1014,7 +1019,433 @@ class AdminUserListView(generics.ListAPIView):
         )
         search = self.request.query_params.get("search", "").strip()
         if search:
+            clean_search = search.lstrip("@")
             queryset = queryset.filter(
-                Q(full_name__icontains=search) | Q(email__icontains=search)
+                Q(full_name__icontains=search)
+                | Q(email__icontains=search)
+                | Q(username__icontains=clean_search)
             )
+        return queryset.order_by("-created_at", "-id")
+
+
+class AdminUserStatusUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["Admin Permissions"],
+        summary="تفعيل أو تعطيل حساب مستخدم من الإدارة (manage_users + 2FA + AuditLog)",
+        request=AdminUserStatusUpdateSerializer,
+        responses={200: AdminUserListSerializer},
+    )
+    def patch(self, request, user_id):
+        if not has_admin_permission_with_2fa(request, "manage_users"):
+            raise PermissionDenied(
+                "يتطلب هذا المسار صلاحية manage_users مع إتمام التحقق من لوحة الإدارة."
+            )
+
+        target_user = get_object_or_404(User, pk=user_id)
+        serializer = AdminUserStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_active = serializer.validated_data["is_active"]
+
+        if target_user.id == request.user.id and not new_active:
+            raise serializers.ValidationError(
+                {"is_active": "لا يمكنك تعطيل حسابك الشخصي."}
+            )
+        if target_user.is_superuser and not new_active:
+            raise PermissionDenied(
+                "لا يمكن تعطيل حساب المدير الرئيسي."
+            )
+
+        previous_active = target_user.is_active
+        with transaction.atomic():
+            target_user.is_active = new_active
+            target_user.save(update_fields=["is_active", "updated_at"])
+            record_audit_log(
+                actor=request.user,
+                action="user_updated",
+                target_type="User",
+                target_id=target_user.id,
+                metadata={
+                    "previous_is_active": previous_active,
+                    "new_is_active": new_active,
+                },
+                request=request,
+            )
+
+        reloaded = (
+            User.objects.select_related("district", "admin_panel_security")
+            .prefetch_related("supervisor_permissions")
+            .get(pk=target_user.pk)
+        )
+        return Response(
+            AdminUserListSerializer(reloaded).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+@extend_schema(
+    tags=["Admin Operations"],
+    summary="عرض طلبات المنصة للإدارة مع التصفية والإحصائيات (يتطلب صلاحية إدارية + 2FA)",
+    parameters=[
+        OpenApiParameter(name="status", type=str, required=False),
+        OpenApiParameter(name="currency", type=str, required=False),
+        OpenApiParameter(name="store_id", type=int, required=False),
+        OpenApiParameter(name="search", type=str, required=False),
+        OpenApiParameter(name="date_from", type=str, required=False),
+        OpenApiParameter(name="date_to", type=str, required=False),
+    ],
+    responses={200: AdminOrderSummarySerializer(many=True)},
+)
+class AdminOrderListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = AdminOrderSummarySerializer
+
+    def get_queryset(self):
+        from orders.models import Order
+
+        _require_admin_with_2fa(self.request)
+        queryset = (
+            Order.objects.select_related("store", "customer")
+            .prefetch_related("items")
+            .all()
+        )
+        status_filter = self.request.query_params.get("status", "").strip()
+        if status_filter:
+            if status_filter not in set(Order.Status.values):
+                raise serializers.ValidationError(
+                    {"status": "حالة الطلب المحددة غير صالحة."}
+                )
+            queryset = queryset.filter(status=status_filter)
+
+        currency = (
+            self.request.query_params.get("currency", "").strip().upper()
+        )
+        if currency:
+            if currency not in {"SAR", "YER"}:
+                raise serializers.ValidationError(
+                    {"currency": "العملة غير معتمدة."}
+                )
+            queryset = queryset.filter(currency=currency)
+
+        store_id = self.request.query_params.get("store_id", "").strip()
+        if store_id:
+            if not store_id.isdigit() or int(store_id) < 1:
+                raise serializers.ValidationError(
+                    {"store_id": "معرف المتجر غير صالح."}
+                )
+            queryset = queryset.filter(store_id=int(store_id))
+
+        date_from_raw = self.request.query_params.get("date_from", "").strip()
+        if date_from_raw:
+            date_from = parse_date(date_from_raw)
+            if date_from is None:
+                raise serializers.ValidationError(
+                    {"date_from": "تنسيق تاريخ البداية غير صالح (YYYY-MM-DD)."}
+                )
+            queryset = queryset.filter(created_at__date__gte=date_from)
+
+        date_to_raw = self.request.query_params.get("date_to", "").strip()
+        if date_to_raw:
+            date_to = parse_date(date_to_raw)
+            if date_to is None:
+                raise serializers.ValidationError(
+                    {"date_to": "تنسيق تاريخ النهاية غير صالح (YYYY-MM-DD)."}
+                )
+            queryset = queryset.filter(created_at__date__lte=date_to)
+
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(order_number__icontains=search)
+                | Q(store__name__icontains=search)
+                | Q(customer__full_name__icontains=search)
+                | Q(customer__email__icontains=search)
+            )
+
+        return queryset.order_by("-created_at", "-id")
+
+    def list(self, request, *args, **kwargs):
+        from orders.models import Order
+
+        queryset = self.filter_queryset(self.get_queryset())
+        summary = {
+            "total_orders": queryset.count(),
+            "pending_count": queryset.filter(status=Order.Status.PENDING).count(),
+            "accepted_count": queryset.filter(status=Order.Status.ACCEPTED).count(),
+            "preparing_count": queryset.filter(
+                status=Order.Status.PREPARING
+            ).count(),
+            "ready_count": queryset.filter(status=Order.Status.READY).count(),
+            "completed_count": queryset.filter(
+                status=Order.Status.COMPLETED
+            ).count(),
+            "rejected_count": queryset.filter(
+                status=Order.Status.REJECTED
+            ).count(),
+            "cancelled_count": queryset.filter(
+                status=Order.Status.CANCELLED
+            ).count(),
+        }
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            response = self.get_paginated_response(serializer.data)
+            response.data["summary"] = summary
+            return response
+
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(
+            {"summary": summary, "results": serializer.data}
+        )
+
+
+@extend_schema(
+    tags=["Admin Operations"],
+    summary="عرض جميع منتجات المنصة للإدارة مع التصفية وعدّادات التفاعل (يتطلب صلاحية إدارية + 2FA)",
+    parameters=[
+        OpenApiParameter(name="search", type=str, required=False),
+        OpenApiParameter(name="store_id", type=int, required=False),
+        OpenApiParameter(name="category_id", type=int, required=False),
+        OpenApiParameter(name="currency", type=str, required=False),
+        OpenApiParameter(name="availability_status", type=str, required=False),
+    ],
+)
+class AdminProductListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        from catalog.serializers import ProductSerializer
+
+        class AdminProductSerializer(ProductSerializer):
+            comments_count = serializers.IntegerField(
+                source="_comments_count",
+                read_only=True,
+                default=0,
+            )
+            favorites_count = serializers.IntegerField(
+                source="_favorites_count",
+                read_only=True,
+                default=0,
+            )
+
+            class Meta(ProductSerializer.Meta):
+                fields = ProductSerializer.Meta.fields + [
+                    "comments_count",
+                    "favorites_count",
+                ]
+
+        return AdminProductSerializer
+
+    def get_queryset(self):
+        from catalog.models import Product
+        from catalog.search_utils import rank_queryset_by_text
+        from catalog.views import _with_product_social_annotations
+        from interactions.models import ProductComment, ProductFavorite
+
+        _require_admin_with_2fa(self.request)
+        comments_subquery = (
+            ProductComment.objects.filter(product_id=OuterRef("pk"))
+            .order_by()
+            .values("product_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
+        favorites_subquery = (
+            ProductFavorite.objects.filter(product_id=OuterRef("pk"))
+            .order_by()
+            .values("product_id")
+            .annotate(total=Count("id"))
+            .values("total")[:1]
+        )
+        queryset = (
+            _with_product_social_annotations(
+                Product.objects.select_related(
+                    "store__district__governorate",
+                    "category",
+                )
+                .prefetch_related("images")
+                .all(),
+                user=self.request.user,
+            ).annotate(
+                _comments_count=Coalesce(Subquery(comments_subquery), 0),
+                _favorites_count=Coalesce(Subquery(favorites_subquery), 0),
+            )
+        )
+
+        store_id = self.request.query_params.get("store_id", "").strip()
+        if store_id:
+            if not store_id.isdigit() or int(store_id) < 1:
+                raise serializers.ValidationError(
+                    {"store_id": "معرف المتجر غير صالح."}
+                )
+            queryset = queryset.filter(store_id=int(store_id))
+
+        category_id = self.request.query_params.get("category_id", "").strip()
+        if category_id:
+            if not category_id.isdigit() or int(category_id) < 1:
+                raise serializers.ValidationError(
+                    {"category_id": "معرف التصنيف غير صالح."}
+                )
+            queryset = queryset.filter(category_id=int(category_id))
+
+        currency = (
+            self.request.query_params.get("currency", "").strip().upper()
+        )
+        if currency:
+            if currency not in set(Product.Currency.values):
+                raise serializers.ValidationError(
+                    {"currency": "العملة غير معتمدة."}
+                )
+            queryset = queryset.filter(currency=currency)
+
+        availability = self.request.query_params.get(
+            "availability_status", ""
+        ).strip()
+        if availability:
+            if availability not in set(Product.AvailabilityStatus.values):
+                raise serializers.ValidationError(
+                    {"availability_status": "حالة التوفر غير صالحة."}
+                )
+            queryset = queryset.filter(availability_status=availability)
+
+        search = (
+            self.request.query_params.get("search")
+            or self.request.query_params.get("q")
+            or ""
+        ).strip()
+        if search:
+            return rank_queryset_by_text(
+                queryset,
+                search,
+                field_names=("name", "description"),
+            )
+
+        return queryset.order_by("-created_at", "-id")
+
+
+@extend_schema(
+    tags=["Admin Operations"],
+    summary="عرض جميع موظفي المتاجر للإدارة (يتطلب صلاحية إدارية + 2FA)",
+    parameters=[
+        OpenApiParameter(name="store_id", type=int, required=False),
+        OpenApiParameter(name="employment_status", type=str, required=False),
+        OpenApiParameter(name="search", type=str, required=False),
+    ],
+    responses={200: AdminStoreEmployeeListSerializer(many=True)},
+)
+class AdminStoreEmployeeListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = AdminStoreEmployeeListSerializer
+
+    def get_queryset(self):
+        from stores.models import StoreEmployee
+
+        _require_admin_with_2fa(self.request)
+        queryset = StoreEmployee.objects.select_related("store", "user").all()
+
+        store_id = self.request.query_params.get("store_id", "").strip()
+        if store_id:
+            if not store_id.isdigit() or int(store_id) < 1:
+                raise serializers.ValidationError(
+                    {"store_id": "معرف المتجر غير صالح."}
+                )
+            queryset = queryset.filter(store_id=int(store_id))
+
+        emp_status = self.request.query_params.get(
+            "employment_status", ""
+        ).strip()
+        if emp_status:
+            if emp_status not in set(StoreEmployee.EmploymentStatus.values):
+                raise serializers.ValidationError(
+                    {"employment_status": "حالة التوظيف غير صالحة."}
+                )
+            queryset = queryset.filter(employment_status=emp_status)
+
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            clean_search = search.lstrip("@")
+            queryset = queryset.filter(
+                Q(user__full_name__icontains=search)
+                | Q(user__email__icontains=search)
+                | Q(user__username__icontains=clean_search)
+                | Q(store__name__icontains=search)
+            )
+
+        return queryset.order_by("-created_at", "-id")
+
+
+@extend_schema(
+    tags=["Admin Operations"],
+    summary="عرض جميع العروض الترويجية للإدارة بمختلف حالاتها (يتطلب صلاحية إدارية + 2FA)",
+    parameters=[
+        OpenApiParameter(name="status", type=str, required=False),
+        OpenApiParameter(name="store_id", type=int, required=False),
+        OpenApiParameter(name="currency", type=str, required=False),
+        OpenApiParameter(name="search", type=str, required=False),
+    ],
+)
+class AdminOfferListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        from promotions.serializers import OfferSerializer
+
+        return OfferSerializer
+
+    def get_queryset(self):
+        from promotions.models import Offer
+
+        _require_admin_with_2fa(self.request)
+        queryset = (
+            Offer.objects.select_related(
+                "product__store__district__governorate",
+                "product__category",
+            )
+            .prefetch_related(
+                "product__images",
+                "product__store__verification_documents",
+            )
+            .all()
+        )
+
+        status_filter = self.request.query_params.get("status", "").strip()
+        if status_filter:
+            if status_filter not in set(Offer.Status.values):
+                raise serializers.ValidationError(
+                    {"status": "حالة العرض المحددة غير صالحة."}
+                )
+            queryset = queryset.filter(status=status_filter)
+
+        store_id = self.request.query_params.get("store_id", "").strip()
+        if store_id:
+            if not store_id.isdigit() or int(store_id) < 1:
+                raise serializers.ValidationError(
+                    {"store_id": "معرف المتجر غير صالح."}
+                )
+            queryset = queryset.filter(product__store_id=int(store_id))
+
+        currency = (
+            self.request.query_params.get("currency", "").strip().upper()
+        )
+        if currency:
+            if currency not in {"SAR", "YER"}:
+                raise serializers.ValidationError(
+                    {"currency": "العملة غير معتمدة."}
+                )
+            queryset = queryset.filter(currency=currency)
+
+        search = (
+            self.request.query_params.get("search")
+            or self.request.query_params.get("q")
+            or ""
+        ).strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(product__name__icontains=search)
+                | Q(product__store__name__icontains=search)
+            )
+
         return queryset.order_by("-created_at", "-id")

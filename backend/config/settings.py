@@ -198,7 +198,7 @@ SIMPLE_JWT = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Productive Families Platform API",
     "DESCRIPTION": "Backend API for the Productive Families Platform.",
-    "VERSION": "0.4.0",
+    "VERSION": "0.5.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
     "COMPONENT_SPLIT_REQUEST": True,

@@ -91,8 +91,16 @@ class ProductCommentSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.BooleanField())
     def get_is_verified_buyer(self, obj):
-        # سيتم ربط التحقق الفعلي بسجلات OrderItem في الإصدار v0.5
-        return False
+        annotated = getattr(obj, "_is_verified_buyer", None)
+        if annotated is not None:
+            return bool(annotated)
+        from orders.models import Order, OrderItem
+
+        return OrderItem.objects.filter(
+            product_id=obj.product_id,
+            order__customer_id=obj.user_id,
+            order__status=Order.Status.COMPLETED,
+        ).exists()
 
 
 class ProductCommentCreateSerializer(serializers.Serializer):

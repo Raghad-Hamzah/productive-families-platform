@@ -232,6 +232,14 @@ class AdminStoreSerializer(StoreSerializer):
         )
 
 
+class StoreMapMatchedProductSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    price = serializers.CharField()
+    currency = serializers.CharField()
+    primary_image = serializers.URLField(allow_null=True)
+
+
 class StoreMapSerializer(serializers.ModelSerializer):
     governorate_id = serializers.IntegerField(
         source="district.governorate_id",
@@ -250,6 +258,8 @@ class StoreMapSerializer(serializers.ModelSerializer):
     is_verified_store = serializers.SerializerMethodField()
     followers_count = serializers.SerializerMethodField()
     likes_count = serializers.SerializerMethodField()
+    matched_product = serializers.SerializerMethodField()
+    matched_products = serializers.SerializerMethodField()
 
     class Meta:
         model = Store
@@ -269,7 +279,20 @@ class StoreMapSerializer(serializers.ModelSerializer):
             "is_verified_store",
             "followers_count",
             "likes_count",
+            "matched_product",
+            "matched_products",
         ]
+
+    @extend_schema_field(StoreMapMatchedProductSerializer(allow_null=True))
+    def get_matched_product(self, obj):
+        matched_map = self.context.get("matched_products_by_store") or {}
+        items = matched_map.get(obj.id) or []
+        return items[0] if items else None
+
+    @extend_schema_field(StoreMapMatchedProductSerializer(many=True))
+    def get_matched_products(self, obj):
+        matched_map = self.context.get("matched_products_by_store") or {}
+        return matched_map.get(obj.id) or []
 
     @extend_schema_field(serializers.CharField())
     def get_share_path(self, obj):
@@ -344,6 +367,11 @@ class StoreCreateSerializer(serializers.Serializer):
         allow_null=True,
     )
     show_on_map = serializers.BooleanField(required=False, default=False)
+    accepted_terms = serializers.BooleanField(
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
 
     def validate_name(self, value):
         cleaned = " ".join(value.split())
@@ -366,6 +394,18 @@ class StoreCreateSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         _reject_forbidden_fields(self.initial_data, FORBIDDEN_STORE_FIELDS)
+        if (
+            isinstance(self.initial_data, dict)
+            and "accepted_terms" in self.initial_data
+            and attrs.get("accepted_terms") is False
+        ):
+            raise serializers.ValidationError(
+                {
+                    "accepted_terms": (
+                        "يجب الموافقة على الشروط والأحكام لإنشاء المتجر."
+                    )
+                }
+            )
         attrs["district"] = _resolve_active_district(
             district_id=attrs["district_id"],
             governorate_id=attrs.get("governorate_id"),

@@ -8,6 +8,7 @@ from .views import (
     MeView,
     PasswordResetConfirmView,
     PasswordResetRequestView,
+    PublicUserProfileView,
     RegisterView,
     TokenRefreshDocView,
 )
@@ -37,5 +38,10 @@ urlpatterns = [
         "auth/change-password",
         ChangePasswordView.as_view(),
         name="auth-change-password",
+    ),
+    path(
+        "users/<str:identifier>",
+        PublicUserProfileView.as_view(),
+        name="public-user-profile",
     ),
 ]

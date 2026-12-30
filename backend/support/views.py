@@ -210,6 +210,7 @@ class AdminSupportTicketUpdateView(APIView):
                 body=notif_body,
                 related_object_type="SupportTicket",
                 related_object_id=ticket.id,
+                actor=request.user,
             )
 
         reloaded = SupportTicket.objects.select_related(

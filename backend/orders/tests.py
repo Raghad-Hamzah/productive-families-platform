@@ -339,7 +339,6 @@ class CartAndOrdersAPITests(APITestCase):
     def _address_payload(self):
         return {
             "recipient_name": "أبرار",
-            "phone": "777000111",
             "governorate_id": self.gov.id,
             "district_id": self.district.id,
             "address_line": "شارع العدين",
@@ -354,6 +353,21 @@ class CartAndOrdersAPITests(APITestCase):
         self._auth(self.customer)
 
         # إضافة منتجين من نفس المتجر بعملتين مختلفتين + منتج من متجر ثانٍ
+        # والتحقق من مسار حسابات التحويل النشطة للعميل عند الدفع
+        checkout_accounts_url = reverse(
+            "store-payment-accounts-checkout",
+            kwargs={"store_id": self.store_a.id},
+        )
+        accounts_resp = self.client.get(checkout_accounts_url)
+        self.assertEqual(accounts_resp.status_code, status.HTTP_200_OK)
+        accounts_items = (
+            accounts_resp.data["results"]
+            if isinstance(accounts_resp.data, dict)
+            else accounts_resp.data
+        )
+        self.assertEqual(len(accounts_items), 1)
+        self.assertIn("account_number", accounts_items[0])
+
         self.assertEqual(
             self.client.post(
                 add_url,

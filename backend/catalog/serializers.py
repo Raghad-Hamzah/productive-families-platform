@@ -151,6 +151,25 @@ class ProductSerializer(serializers.ModelSerializer):
         source="store.district.governorate.name",
         read_only=True,
     )
+    store_latitude = serializers.DecimalField(
+        source="store.latitude",
+        max_digits=9,
+        decimal_places=6,
+        read_only=True,
+        allow_null=True,
+    )
+    store_longitude = serializers.DecimalField(
+        source="store.longitude",
+        max_digits=9,
+        decimal_places=6,
+        read_only=True,
+        allow_null=True,
+    )
+    store_show_on_map = serializers.BooleanField(
+        source="store.show_on_map",
+        read_only=True,
+    )
+    store_has_map_location = serializers.SerializerMethodField()
     category_id = serializers.IntegerField(read_only=True)
     category_name = serializers.CharField(
         source="category.name",
@@ -160,6 +179,7 @@ class ProductSerializer(serializers.ModelSerializer):
     primary_thumbnail = serializers.SerializerMethodField()
     likes_count = serializers.SerializerMethodField()
     is_liked = serializers.SerializerMethodField()
+    can_comment = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
@@ -173,6 +193,10 @@ class ProductSerializer(serializers.ModelSerializer):
             "store_district_name",
             "store_governorate_id",
             "store_governorate_name",
+            "store_latitude",
+            "store_longitude",
+            "store_show_on_map",
+            "store_has_map_location",
             "category_id",
             "category_name",
             "name",
@@ -185,12 +209,21 @@ class ProductSerializer(serializers.ModelSerializer):
             "views_count",
             "likes_count",
             "is_liked",
+            "can_comment",
             "is_active",
             "primary_image",
             "primary_thumbnail",
             "created_at",
             "updated_at",
         ]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_store_has_map_location(self, obj):
+        return bool(
+            obj.store.show_on_map
+            and obj.store.latitude is not None
+            and obj.store.longitude is not None
+        )
 
     @extend_schema_field(serializers.BooleanField())
     def get_store_is_verified(self, obj):
@@ -243,6 +276,29 @@ class ProductSerializer(serializers.ModelSerializer):
             return obj.likes.filter(user_id=user.id).exists()
         return False
 
+    @extend_schema_field(serializers.BooleanField())
+    def get_can_comment(self, obj):
+        annotated = getattr(obj, "_can_comment", None)
+        if annotated is not None:
+            return bool(annotated)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not user.is_authenticated:
+            return False
+        from orders.models import Order, OrderItem
+        from stores.models import StoreBlockedUser
+
+        if StoreBlockedUser.objects.filter(
+            store_id=obj.store_id,
+            user_id=user.id,
+        ).exists():
+            return False
+        return OrderItem.objects.filter(
+            product_id=obj.id,
+            order__customer_id=user.id,
+            order__status=Order.Status.COMPLETED,
+        ).exists()
+
 
 class ProductCreateSerializer(serializers.Serializer):
     store_id = serializers.IntegerField(min_value=1)
@@ -256,7 +312,7 @@ class ProductCreateSerializer(serializers.Serializer):
     price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
-        min_value=Decimal("0.00"),
+        min_value=Decimal("0.01"),
     )
     currency = serializers.ChoiceField(choices=Product.Currency.choices)
     quantity = serializers.IntegerField(min_value=0)
@@ -340,7 +396,7 @@ class ProductUpdateSerializer(serializers.Serializer):
     price = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
-        min_value=Decimal("0.00"),
+        min_value=Decimal("0.01"),
         required=False,
     )
     currency = serializers.ChoiceField(
@@ -618,3 +674,30 @@ class ImageSearchResultItemSerializer(ProductSerializer):
 class ImageSearchResponseSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     results = ImageSearchResultItemSerializer(many=True)
+
+
+class SearchSuggestionProductSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    type = serializers.CharField()
+    name = serializers.CharField()
+    price = serializers.CharField()
+    currency = serializers.CharField()
+    image = serializers.URLField(allow_null=True)
+    store_id = serializers.IntegerField()
+    store_name = serializers.CharField()
+
+
+class SearchSuggestionStoreSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    type = serializers.CharField()
+    name = serializers.CharField()
+    username = serializers.CharField(allow_null=True)
+    logo = serializers.URLField(allow_null=True)
+    is_verified_store = serializers.BooleanField()
+
+
+class SearchSuggestionsResponseSerializer(serializers.Serializer):
+    query = serializers.CharField()
+    products = SearchSuggestionProductSerializer(many=True)
+    stores = SearchSuggestionStoreSerializer(many=True)
+    suggestions = serializers.ListField(child=serializers.DictField())

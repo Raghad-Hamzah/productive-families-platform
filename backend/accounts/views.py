@@ -2,6 +2,7 @@ from django.contrib.auth.models import update_last_login
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
+from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException, AuthenticationFailed
@@ -13,7 +14,11 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from security.models import TwoFactorAuth
 from security.services import verify_totp_code
 
-from .models import PasswordResetOTP, User
+from .models import (
+    PasswordResetOTP,
+    User,
+    normalize_and_validate_user_username,
+)
 from .serializers import (
     AuthTokenResponseSerializer,
     ChangePasswordSerializer,
@@ -25,6 +30,7 @@ from .serializers import (
     MeUpdateSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    PublicUserProfileSerializer,
     RegisterSerializer,
     UserSessionSerializer,
     _resolve_active_district,
@@ -424,4 +430,39 @@ class GoogleAuthView(APIView):
                 "user": UserSessionSerializer(new_user).data,
             },
             status=created_status,
+        )
+
+
+class PublicUserProfileView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["Auth"],
+        summary="عرض الملف الشخصي العام للمستخدم عبر المعرّف أو @username (بدون بيانات حساسة)",
+        responses={200: PublicUserProfileSerializer},
+    )
+    def get(self, request, identifier):
+        raw_identifier = (identifier or "").strip()
+        qs = User.objects.select_related("district__governorate").filter(
+            is_active=True
+        )
+        target_user = None
+        if raw_identifier.isdigit():
+            target_user = qs.filter(pk=int(raw_identifier)).first()
+        else:
+            try:
+                normalized = normalize_and_validate_user_username(
+                    raw_identifier
+                )
+            except DjangoValidationError:
+                normalized = None
+            if normalized is not None:
+                target_user = qs.filter(username=normalized).first()
+
+        if target_user is None:
+            raise Http404("المستخدم غير موجود.")
+
+        return Response(
+            PublicUserProfileSerializer(target_user).data,
+            status=status.HTTP_200_OK,
         )
