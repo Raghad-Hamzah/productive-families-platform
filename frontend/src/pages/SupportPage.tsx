@@ -62,9 +62,13 @@ export function SupportPage() {
     retry: false,
   });
 
-  const adminNotices = (adminNoticesQuery.data ?? []).filter(
-    (n) => (n.notification_type ?? '').toLowerCase() === 'admin_notice',
-  );
+  const adminNotices = (adminNoticesQuery.data ?? []).filter((n) => {
+    if ((n.notification_type ?? '').toLowerCase() !== 'admin_notice') {
+      return false;
+    }
+    const ctx = (n.context ?? '').toLowerCase();
+    return !ctx || ctx === 'support' || ctx === 'general';
+  });
 
   const createMutation = useMutation({
     mutationFn: () =>

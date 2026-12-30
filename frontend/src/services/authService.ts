@@ -53,7 +53,7 @@ export type LoginRequest = {
 export type UpdateMeRequest = {
   full_name?: string;
   district_id?: number;
-  username?: string;
+  username?: string | null;
 };
 
 export type PublicUserProfile = {
@@ -497,6 +497,13 @@ export async function updateMe(
 
   if (payload.district_id !== undefined) {
     body.district_id = payload.district_id;
+  }
+
+  if (payload.username !== undefined) {
+    body.username =
+      payload.username === null
+        ? null
+        : payload.username.trim().replace(/^@/, '') || null;
   }
 
   const response = await apiClient<unknown>('/api/v1/auth/me', {

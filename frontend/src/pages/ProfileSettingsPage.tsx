@@ -219,10 +219,10 @@ function ProfileEditForm({
     }
 
     const cleanedUsername = username.trim().replace(/^@/, '');
-    if (cleanedUsername && !/^[a-zA-Z0-9_]{3,30}$/.test(cleanedUsername)) {
+    if (cleanedUsername && !/^[a-zA-Z0-9_.]{3,50}$/.test(cleanedUsername)) {
       setFieldErrors({
         username:
-          'اسم المستخدم يجب أن يكون من 3 إلى 30 حرفًا (أحرف إنجليزية وأرقام و_ فقط).',
+          'اسم المستخدم يجب أن يكون من 3 إلى 50 حرفًا (أحرف إنجليزية وأرقام و_ و. فقط).',
       });
       return;
     }
@@ -230,15 +230,20 @@ function ProfileEditForm({
     setFieldErrors({});
 
     try {
+      const hadUsername = Boolean(activeProfile.username?.trim());
       const updated = await updateMutation.mutateAsync({
         full_name: parsed.data.full_name,
         district_id: parsed.data.district_id,
-        ...(cleanedUsername ? { username: cleanedUsername } : {}),
+        ...(cleanedUsername
+          ? { username: cleanedUsername }
+          : hadUsername
+            ? { username: null }
+            : {}),
       });
 
       onUpdated(updated);
       setFullName(updated.fullName);
-      setUsername(updated.username ?? cleanedUsername);
+      setUsername(updated.username ?? '');
       setGovernorateId(updated.governorateId ?? governorateId);
       setDistrictId(updated.districtId);
       setSuccessMessage('تم تحديث بيانات الملف الشخصي بنجاح.');

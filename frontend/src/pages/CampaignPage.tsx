@@ -101,7 +101,7 @@ export function CampaignPage() {
           </div>
           <EmptyState
             title="لا توجد حملة مناسبات ومواسم نشطة حاليًا"
-            description="تابعينا في المواسم القادمة لاكتشاف أبرز التشكيلات الموسمية."
+            description="تابعينا في المواسم القادمة لاكتشاف أبرز تشكيلات حملات المناسبات الخاصة والمواسم."
           />
           <div className="nataj-empty-action-row">
             <Link to="/products" className="btn-primary">

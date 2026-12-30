@@ -76,7 +76,7 @@ export function RamadanCampaignBand({
   title,
   checked,
   onToggle,
-  subtitle = 'عند تفعيل هذا الخيار سيظهر المنتج ضمن صفحة الحملة الموسمية النشطة.',
+  subtitle = 'عند تفعيل هذا الخيار سيظهر المنتج ضمن صفحة حملات المناسبات الخاصة والمواسم النشطة.',
   greenSwitch = false,
 }: RamadanCampaignBandProps) {
   return (

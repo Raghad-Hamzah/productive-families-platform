@@ -29,6 +29,31 @@ export type ConversationMessage = {
   created_at: string;
 };
 
+export type ConversationOrderItem = {
+  id: number;
+  product_id: number;
+  product_name: string;
+  product_image?: string | null;
+  quantity: number;
+  unit_price?: string;
+  line_total?: string;
+};
+
+export type ConversationOrderRecord = {
+  id: number;
+  order_id: number;
+  order_number: string;
+  status: string;
+  product_name: string;
+  product_image?: string | null;
+  items: ConversationOrderItem[];
+  store_id?: number;
+  customer_id?: number;
+  currency?: 'YER' | 'SAR';
+  total_amount?: string;
+  created_at?: string;
+};
+
 type RawRecord = Record<string, unknown>;
 
 function normalizeConversation(input: unknown): ConversationItem {
@@ -163,6 +188,78 @@ export async function listConversationMessages(
       ? data.results
       : [];
   return list.map(normalizeMessage);
+}
+
+function normalizeConversationOrder(input: unknown): ConversationOrderRecord {
+  const raw = (typeof input === 'object' && input !== null ? input : {}) as RawRecord;
+  const rawItems = Array.isArray(raw.items) ? raw.items : [];
+  const items: ConversationOrderItem[] = rawItems.map((entry, idx) => {
+    const item = (typeof entry === 'object' && entry !== null ? entry : {}) as RawRecord;
+    return {
+      id: Number(item.id ?? idx + 1),
+      product_id: Number(item.product_id ?? item.product ?? 0),
+      product_name: String(item.product_name ?? 'منتج'),
+      product_image:
+        typeof item.product_image === 'string'
+          ? item.product_image
+          : typeof item.image === 'string'
+            ? item.image
+            : null,
+      quantity: Number(item.quantity ?? 1) || 1,
+      unit_price: item.unit_price != null ? String(item.unit_price) : undefined,
+      line_total: item.line_total != null ? String(item.line_total) : undefined,
+    };
+  });
+
+  const resolvedId = Number(raw.order_id ?? raw.id ?? 0);
+  const firstItem = items[0];
+  const productName = String(
+    raw.product_name ?? firstItem?.product_name ?? 'منتج',
+  );
+  const productImage =
+    typeof raw.product_image === 'string'
+      ? raw.product_image
+      : (firstItem?.product_image ?? null);
+
+  return {
+    id: resolvedId,
+    order_id: resolvedId,
+    order_number: String(raw.order_number ?? `#${resolvedId}`),
+    status: String(raw.status ?? 'pending'),
+    product_name: productName,
+    product_image: productImage,
+    items:
+      items.length > 0
+        ? items
+        : [
+            {
+              id: 1,
+              product_id: Number(raw.product_id ?? 0),
+              product_name: productName,
+              product_image: productImage,
+              quantity: Number(raw.quantity ?? 1) || 1,
+            },
+          ],
+    store_id: typeof raw.store_id === 'number' ? raw.store_id : undefined,
+    customer_id: typeof raw.customer_id === 'number' ? raw.customer_id : undefined,
+    currency: raw.currency === 'SAR' ? 'SAR' : 'YER',
+    total_amount: raw.total_amount != null ? String(raw.total_amount) : undefined,
+    created_at: typeof raw.created_at === 'string' ? raw.created_at : undefined,
+  };
+}
+
+export async function listConversationOrders(
+  conversationId: number,
+): Promise<ConversationOrderRecord[]> {
+  const data = await apiClient<PaginatedResponse<unknown> | unknown[]>(
+    `/api/v1/conversations/${conversationId}/orders`,
+  );
+  const list = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.results)
+      ? data.results
+      : [];
+  return list.map(normalizeConversationOrder);
 }
 
 export async function sendConversationMessage(

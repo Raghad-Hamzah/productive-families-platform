@@ -6,6 +6,7 @@ export type NotificationItem = {
   title: string;
   body: string;
   notification_type?: string;
+  context?: string | null;
   is_read: boolean;
   related_object_type?: string | null;
   related_object_id?: number | null;
@@ -25,6 +26,12 @@ type RawRecord = Record<string, unknown>;
 
 function normalizeNotification(input: unknown): NotificationItem {
   const raw = (typeof input === 'object' && input !== null ? input : {}) as RawRecord;
+  const meta =
+    typeof raw.metadata === 'object' && raw.metadata !== null
+      ? (raw.metadata as RawRecord)
+      : null;
+  const rawContext = raw.context ?? meta?.context;
+  const rawStoreId = raw.store_id ?? meta?.store_id;
   return {
     id: Number(raw.id ?? 0),
     title: String(raw.title ?? 'إشعار جديد'),
@@ -33,6 +40,10 @@ function normalizeNotification(input: unknown): NotificationItem {
       typeof raw.notification_type === 'string'
         ? raw.notification_type
         : undefined,
+    context:
+      typeof rawContext === 'string' && rawContext.trim()
+        ? rawContext.trim().toLowerCase()
+        : null,
     is_read: Boolean(raw.is_read),
     related_object_type:
       typeof raw.related_object_type === 'string'
@@ -42,7 +53,12 @@ function normalizeNotification(input: unknown): NotificationItem {
       typeof raw.related_object_id === 'number'
         ? raw.related_object_id
         : null,
-    store_id: typeof raw.store_id === 'number' ? raw.store_id : null,
+    store_id:
+      typeof rawStoreId === 'number'
+        ? rawStoreId
+        : typeof rawStoreId === 'string' && /^\d+$/.test(rawStoreId)
+          ? Number(rawStoreId)
+          : null,
     created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
   };
 }

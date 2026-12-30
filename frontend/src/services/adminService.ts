@@ -500,6 +500,22 @@ export async function listAdminUsers(
   });
 }
 
+export async function updateAdminUserStatus(
+  userId: number,
+  isActive: boolean,
+): Promise<{ id: number; is_active: boolean }> {
+  const response = await apiClient<unknown>(`/api/v1/admin/users/${userId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_active: isActive }),
+  });
+  const raw = unwrapObject(response);
+  return {
+    id: typeof raw.id === 'number' ? raw.id : userId,
+    is_active:
+      raw.is_active === undefined ? isActive : Boolean(raw.is_active),
+  };
+}
+
 export async function setupAdminPassword(
   password: string,
 ): Promise<TwoFactorVerifyResponse> {
@@ -821,9 +837,8 @@ export async function listAdminProducts(
 }
 
 export async function listAdminOffers(): Promise<AdminOfferSummary[]> {
-  try {
-    const response = await apiClient<unknown>('/api/v1/offers');
-    return unwrapList<unknown>(response).map((entry) => {
+  const parseList = (res: unknown): AdminOfferSummary[] =>
+    unwrapList<unknown>(res).map((entry) => {
       const raw = unwrapObject(entry);
       return {
         id: Number(raw.id ?? 0),
@@ -836,8 +851,14 @@ export async function listAdminOffers(): Promise<AdminOfferSummary[]> {
         ends_at: String(raw.ends_at ?? ''),
       };
     });
+  try {
+    return parseList(await apiClient<unknown>('/api/v1/admin/offers'));
   } catch {
-    return [];
+    try {
+      return parseList(await apiClient<unknown>('/api/v1/offers'));
+    } catch {
+      return [];
+    }
   }
 }
 

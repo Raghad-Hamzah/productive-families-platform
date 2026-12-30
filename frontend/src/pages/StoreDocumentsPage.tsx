@@ -99,11 +99,13 @@ export function StoreDocumentsPage() {
     retry: false,
   });
 
-  const verificationNotices = (adminNoticesQuery.data ?? []).filter(
-    (n) =>
-      (n.notification_type ?? '').toLowerCase() === 'admin_notice' &&
-      (!n.store_id || n.store_id === activeStoreId),
-  );
+  const verificationNotices = (adminNoticesQuery.data ?? []).filter((n) => {
+    if ((n.notification_type ?? '').toLowerCase() !== 'admin_notice') {
+      return false;
+    }
+    const ctx = (n.context ?? '').toLowerCase();
+    return ctx === 'verification' && n.store_id === activeStoreId;
+  });
 
   const uploadDocMutation = useMutation({
     mutationFn: (payload: Parameters<typeof uploadVerificationDocument>[1]) =>

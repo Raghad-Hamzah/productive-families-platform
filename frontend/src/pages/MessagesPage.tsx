@@ -27,19 +27,18 @@ import { LoadingState } from '../components/LoadingState';
 import {
   blockStoreCustomerById,
   listConversationMessages,
+  listConversationOrders,
   listCustomerConversations,
   listStoreConversations,
   markConversationRead,
   sendConversationMessage,
   unblockStoreCustomerById,
   type ConversationItem,
+  type ConversationOrderRecord,
 } from '../services/messagingService';
 import {
   cancelOrder,
-  listMyOrders,
-  listStoreOrders,
   updateStoreOrderStatus,
-  type OrderRecord,
 } from '../services/ordersService';
 import { extractSubmissionError } from '../utils/formErrors';
 import { useActiveStore } from './useActiveStore';
@@ -131,7 +130,8 @@ export function MessagesPage({ mode }: { mode: 'customer' | 'store' }) {
   const [sendError, setSendError] = useState<string | null>(null);
   const [blockModalOpen, setBlockModalOpen] = useState(false);
   const [ordersDrawerOpen, setOrdersDrawerOpen] = useState(false);
-  const [rejectOrderTarget, setRejectOrderTarget] = useState<OrderRecord | null>(null);
+  const [rejectOrderTarget, setRejectOrderTarget] =
+    useState<ConversationOrderRecord | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [lightboxImage, setLightboxImage] = useState<{ url: string; alt: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -186,13 +186,9 @@ export function MessagesPage({ mode }: { mode: 'customer' | 'store' }) {
   });
 
   const relatedOrdersQuery = useQuery({
-    queryKey:
-      mode === 'store'
-        ? ['orders', 'store', activeStoreId, 'chat-drawer']
-        : ['orders', 'customer', 'chat-drawer'],
-    queryFn: () =>
-      mode === 'store' ? listStoreOrders(activeStoreId!) : listMyOrders(),
-    enabled: ordersDrawerOpen && Boolean(selectedConv),
+    queryKey: ['orders', 'conversation', selectedConv?.id ?? 0],
+    queryFn: () => listConversationOrders(selectedConv!.id),
+    enabled: ordersDrawerOpen && Boolean(selectedConv?.id),
     retry: false,
   });
 
@@ -310,13 +306,7 @@ export function MessagesPage({ mode }: { mode: 'customer' | 'store' }) {
     sendMutation.mutate();
   }
 
-  const drawerOrders = (relatedOrdersQuery.data ?? []).filter((ord) => {
-    if (!selectedConv) return false;
-    if (mode === 'store') {
-      return !selectedConv.customer_id || ord.customer_id === selectedConv.customer_id;
-    }
-    return ord.store_id === selectedConv.store_id;
-  });
+  const drawerOrders = relatedOrdersQuery.data ?? [];
 
   const messages = messagesQuery.data ?? [];
   const activePeerName = selectedConv
@@ -545,8 +535,12 @@ export function MessagesPage({ mode }: { mode: 'customer' | 'store' }) {
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
                         <img
-                          src={firstItem?.product_image || '/images/hero-banner.jpg'}
-                          alt={firstItem?.product_name || 'منتج'}
+                          src={
+                            ord.product_image ||
+                            firstItem?.product_image ||
+                            '/images/hero-banner.jpg'
+                          }
+                          alt={ord.product_name || firstItem?.product_name || 'منتج'}
                           style={{
                             width: '40px',
                             height: '40px',
@@ -556,7 +550,7 @@ export function MessagesPage({ mode }: { mode: 'customer' | 'store' }) {
                           }}
                         />
                         <strong style={{ fontSize: '0.88rem', color: '#2f4329' }}>
-                          {firstItem?.product_name || 'منتج'}
+                          {ord.product_name || firstItem?.product_name || 'منتج'}
                         </strong>
                       </div>
 
