@@ -137,6 +137,28 @@ class SecurityAndBusinessV05Tests(APITestCase):
         self.assertEqual(prods_resp.data["results"][0]["comments_count"], 0)
         self.assertEqual(prods_resp.data["results"][0]["favorites_count"], 0)
 
+        # عرض جميع العروض للإدارة بما فيها المسودة والمنتهية
+        now = timezone.now()
+        Offer.objects.create(
+            product=self.product,
+            title="عرض مسودة للإدارة",
+            original_price=Decimal("100.00"),
+            discount_price=Decimal("80.00"),
+            currency="SAR",
+            starts_at=now - timedelta(days=5),
+            ends_at=now - timedelta(days=1),
+            status=Offer.Status.DRAFT,
+        )
+        all_offers_resp = self.client.get(reverse("admin-offer-list"))
+        self.assertEqual(all_offers_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(all_offers_resp.data["count"], 1)
+        self.assertEqual(all_offers_resp.data["results"][0]["status"], Offer.Status.DRAFT)
+        draft_filtered = self.client.get(
+            reverse("admin-offer-list"),
+            {"status": Offer.Status.DRAFT, "store_id": self.store.id},
+        )
+        self.assertEqual(draft_filtered.data["count"], 1)
+
         emps_resp = self.client.get(
             reverse("admin-store-employee-list"),
             {"search": "@staff_v05"},

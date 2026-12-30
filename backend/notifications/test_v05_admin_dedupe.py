@@ -112,16 +112,61 @@ class NotificationsV05AdminAndDedupeTests(APITestCase):
             send_url,
             {
                 "store_id": self.store.id,
+                "context": "verification",
                 "title": "تنبيه توثيق المتجر",
                 "body": "يرجى تحديث الوثيقة المرفوعة.",
-                "related_object_type": "VerificationDocument",
-                "related_object_id": 99,
             },
             format="json",
         )
         self.assertEqual(ok_resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(ok_resp.data["sent_count"], 1)
         self.assertEqual(ok_resp.data["recipient_ids"], [self.merchant.id])
+        self.assertEqual(
+            ok_resp.data["notifications"][0]["context"],
+            "verification",
+        )
+        self.assertEqual(
+            ok_resp.data["notifications"][0]["store_id"],
+            self.store.id,
+        )
+
+        # إرسال تنبيه بسياق الدعم لنفس المتجر والتأكد من فصله عند استعراض إشعارات التاجر
+        support_resp = self.client.post(
+            send_url,
+            {
+                "store_id": self.store.id,
+                "context": "support",
+                "title": "تنبيه دعم المتجر",
+                "body": "يرجى مراجعة تذكرة الدعم.",
+            },
+            format="json",
+        )
+        self.assertEqual(support_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            support_resp.data["notifications"][0]["context"],
+            "support",
+        )
+        self.assertEqual(
+            support_resp.data["notifications"][0]["store_id"],
+            self.store.id,
+        )
+
+        self._auth(self.merchant, verified=False)
+        notif_list = self.client.get(reverse("notification-list"))
+        self.assertEqual(notif_list.status_code, status.HTTP_200_OK)
+        admin_items = [
+            item
+            for item in notif_list.data["results"]
+            if item["notification_type"] == "admin_notice"
+        ]
+        self.assertEqual(
+            {item["context"] for item in admin_items},
+            {"verification", "support", "general"},
+        )
+        self.assertTrue(
+            all(item["store_id"] == self.store.id for item in admin_items)
+        )
+
         self.assertTrue(
             AuditLog.objects.filter(
                 actor=self.superuser,

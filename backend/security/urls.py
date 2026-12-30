@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import (
+    AdminOfferListView,
     AdminOrderListView,
     AdminPasswordChangeView,
     AdminPasswordResetRequestView,
@@ -112,6 +113,11 @@ urlpatterns = [
         "admin/products",
         AdminProductListView.as_view(),
         name="admin-product-list",
+    ),
+    path(
+        "admin/offers",
+        AdminOfferListView.as_view(),
+        name="admin-offer-list",
     ),
     path(
         "admin/store-employees",

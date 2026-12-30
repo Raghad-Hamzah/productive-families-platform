@@ -1373,3 +1373,79 @@ class AdminStoreEmployeeListView(generics.ListAPIView):
             )
 
         return queryset.order_by("-created_at", "-id")
+
+
+@extend_schema(
+    tags=["Admin Operations"],
+    summary="عرض جميع العروض الترويجية للإدارة بمختلف حالاتها (يتطلب صلاحية إدارية + 2FA)",
+    parameters=[
+        OpenApiParameter(name="status", type=str, required=False),
+        OpenApiParameter(name="store_id", type=int, required=False),
+        OpenApiParameter(name="currency", type=str, required=False),
+        OpenApiParameter(name="search", type=str, required=False),
+    ],
+)
+class AdminOfferListView(generics.ListAPIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_serializer_class(self):
+        from promotions.serializers import OfferSerializer
+
+        return OfferSerializer
+
+    def get_queryset(self):
+        from promotions.models import Offer
+
+        _require_admin_with_2fa(self.request)
+        queryset = (
+            Offer.objects.select_related(
+                "product__store__district__governorate",
+                "product__category",
+            )
+            .prefetch_related(
+                "product__images",
+                "product__store__verification_documents",
+            )
+            .all()
+        )
+
+        status_filter = self.request.query_params.get("status", "").strip()
+        if status_filter:
+            if status_filter not in set(Offer.Status.values):
+                raise serializers.ValidationError(
+                    {"status": "حالة العرض المحددة غير صالحة."}
+                )
+            queryset = queryset.filter(status=status_filter)
+
+        store_id = self.request.query_params.get("store_id", "").strip()
+        if store_id:
+            if not store_id.isdigit() or int(store_id) < 1:
+                raise serializers.ValidationError(
+                    {"store_id": "معرف المتجر غير صالح."}
+                )
+            queryset = queryset.filter(product__store_id=int(store_id))
+
+        currency = (
+            self.request.query_params.get("currency", "").strip().upper()
+        )
+        if currency:
+            if currency not in {"SAR", "YER"}:
+                raise serializers.ValidationError(
+                    {"currency": "العملة غير معتمدة."}
+                )
+            queryset = queryset.filter(currency=currency)
+
+        search = (
+            self.request.query_params.get("search")
+            or self.request.query_params.get("q")
+            or ""
+        ).strip()
+        if search:
+            queryset = queryset.filter(
+                Q(title__icontains=search)
+                | Q(description__icontains=search)
+                | Q(product__name__icontains=search)
+                | Q(product__store__name__icontains=search)
+            )
+
+        return queryset.order_by("-created_at", "-id")

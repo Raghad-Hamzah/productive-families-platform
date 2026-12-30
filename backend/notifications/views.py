@@ -240,6 +240,22 @@ class AdminNotificationSendView(APIView):
             for member in get_store_notification_recipients(target_store):
                 recipients[member.id] = member
 
+        resolved_type = (data.get("related_object_type") or "").strip()
+        resolved_id = data.get("related_object_id")
+        context_val = data.get("context")
+
+        if context_val and not resolved_type:
+            resolved_type = f"admin_notice:{context_val}"
+        elif (
+            not resolved_type
+            and data["notification_type"] == Notification.NotificationType.ADMIN_NOTICE
+            and target_store_id is not None
+        ):
+            resolved_type = "admin_notice:general"
+
+        if resolved_id is None and target_store_id is not None:
+            resolved_id = target_store_id
+
         created_notifications = []
         with transaction.atomic():
             for recipient in recipients.values():
@@ -248,8 +264,8 @@ class AdminNotificationSendView(APIView):
                     notification_type=data["notification_type"],
                     title=data["title"],
                     body=data["body"],
-                    related_object_type=data.get("related_object_type", ""),
-                    related_object_id=data.get("related_object_id"),
+                    related_object_type=resolved_type,
+                    related_object_id=resolved_id,
                 )
                 if notif is not None:
                     created_notifications.append(notif)
@@ -262,6 +278,8 @@ class AdminNotificationSendView(APIView):
                 metadata={
                     "title": data["title"],
                     "notification_type": data["notification_type"],
+                    "context": context_val,
+                    "store_id": target_store_id,
                     "recipient_ids": list(recipients.keys()),
                 },
                 request=request,
