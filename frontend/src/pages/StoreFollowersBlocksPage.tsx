@@ -2,12 +2,18 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { ActionConfirmModal } from '../components/ActionConfirmModal';
-import { BlockUserIcon, FollowPersonIcon } from '../components/AppIcons';
+import {
+  BlockUserIcon,
+  ChatIcon,
+  FollowPersonIcon,
+  HeartIcon,
+} from '../components/AppIcons';
 import { BackButton } from '../components/BackButton';
 import { BotanicalCornerDecor } from '../components/BotanicalDecor';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { listMyProducts } from '../services/catalogService';
 import {
   blockStoreUser,
   listStoreBlocks,
@@ -27,9 +33,9 @@ export function StoreFollowersBlocksPage() {
   const queryClient = useQueryClient();
   const { isOwner } = useActiveStore();
 
-  const [activeTab, setActiveTab] = useState<'followers' | 'blocked'>(
-    'followers',
-  );
+  const [activeTab, setActiveTab] = useState<
+    'followers' | 'blocked' | 'likes' | 'comments'
+  >('followers');
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [followerToRemove, setFollowerToRemove] =
@@ -48,6 +54,16 @@ export function StoreFollowersBlocksPage() {
     queryKey: ['store-blocks', activeStoreId],
     queryFn: () => listStoreBlocks(activeStoreId),
     enabled: Number.isInteger(activeStoreId) && activeStoreId > 0 && isOwner,
+  });
+
+  const storeProductsQuery = useQuery({
+    queryKey: ['catalog', 'store-products', activeStoreId, 'engagement'],
+    queryFn: () => listMyProducts({ store_id: activeStoreId }),
+    enabled:
+      Number.isInteger(activeStoreId) &&
+      activeStoreId > 0 &&
+      (activeTab === 'likes' || activeTab === 'comments'),
+    retry: false,
   });
 
   const removeFollowerMutation = useMutation({
@@ -133,16 +149,36 @@ export function StoreFollowersBlocksPage() {
         <div className="nataj-subpage-title-bar">
           <div className="nataj-product-card-meta">
             <FollowPersonIcon size={26} />
-            <h1>المتابعون والمحظورون</h1>
+            <h1>تفاعل المتجر</h1>
           </div>
           <BackButton to={`/store/${activeStoreId}`} />
         </div>
 
         <div
           role="tablist"
-          aria-label="تبويبات المتابعين والمحظورين"
+          aria-label="تبويبات تفاعل المتجر"
           className="nataj-status-tabs-row"
         >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'likes'}
+            className={`nataj-status-tab-btn${activeTab === 'likes' ? ' is-active' : ''}`}
+            onClick={() => setActiveTab('likes')}
+          >
+            <HeartIcon size={16} />
+            <span>الإعجابات</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'comments'}
+            className={`nataj-status-tab-btn${activeTab === 'comments' ? ' is-active' : ''}`}
+            onClick={() => setActiveTab('comments')}
+          >
+            <ChatIcon size={16} />
+            <span>التعليقات</span>
+          </button>
           <button
             type="button"
             role="tab"
@@ -161,7 +197,7 @@ export function StoreFollowersBlocksPage() {
             onClick={() => setActiveTab('blocked')}
           >
             <BlockUserIcon size={16} />
-            <span>قائمة المحظورين ({blockedUsers.length})</span>
+            <span>المحظورون ({blockedUsers.length})</span>
           </button>
         </div>
 
@@ -177,7 +213,64 @@ export function StoreFollowersBlocksPage() {
           </div>
         ) : null}
 
-        {activeTab === 'followers' ? (
+        {activeTab === 'likes' ? (
+          storeProductsQuery.isPending ? (
+            <LoadingState label="جارٍ تحميل إعجابات منتجات المتجر..." />
+          ) : (storeProductsQuery.data?.results ?? []).length === 0 ? (
+            <EmptyState
+              title="لا توجد منتجات بعد"
+              description="أضف منتجات لمتجرك لتظهر إحصائيات الإعجابات هنا."
+            />
+          ) : (
+            <div className="nataj-emp-cards-col">
+              {(storeProductsQuery.data?.results ?? [])
+                .slice()
+                .sort((a, b) => (b.likes_count ?? 0) - (a.likes_count ?? 0))
+                .map((prod) => (
+                  <article key={prod.id} className="nataj-user-row-card">
+                    <div className="nataj-user-row-info">
+                      <strong>{prod.name}</strong>
+                      <span>عدد الإعجابات: {prod.likes_count ?? 0}</span>
+                    </div>
+                    <Link
+                      to={`/products/${prod.id}`}
+                      className="nataj-sage-pill"
+                      style={{ padding: '0.3rem 0.75rem', fontSize: '0.84rem' }}
+                    >
+                      عرض المنتج
+                    </Link>
+                  </article>
+                ))}
+            </div>
+          )
+        ) : activeTab === 'comments' ? (
+          storeProductsQuery.isPending ? (
+            <LoadingState label="جارٍ تحميل منتجات المتجر لاستعراض التعليقات..." />
+          ) : (storeProductsQuery.data?.results ?? []).length === 0 ? (
+            <EmptyState
+              title="لا توجد منتجات بعد"
+              description="عند إضافة تعليقات المشترين على منتجاتك يمكنك متابعتها من هنا."
+            />
+          ) : (
+            <div className="nataj-emp-cards-col">
+              {(storeProductsQuery.data?.results ?? []).map((prod) => (
+                <article key={prod.id} className="nataj-user-row-card">
+                  <div className="nataj-user-row-info">
+                    <strong>{prod.name}</strong>
+                    <span>متابعة وإدارة تعليقات المشترين على هذا المنتج</span>
+                  </div>
+                  <Link
+                    to={`/products/${prod.id}`}
+                    className="nataj-olive-pill"
+                    style={{ padding: '0.3rem 0.75rem', fontSize: '0.84rem' }}
+                  >
+                    فتح التعليقات
+                  </Link>
+                </article>
+              ))}
+            </div>
+          )
+        ) : activeTab === 'followers' ? (
           followersQuery.isPending ? (
             <LoadingState label="جاري تحميل قائمة المتابعين..." />
           ) : followersQuery.isError ? (

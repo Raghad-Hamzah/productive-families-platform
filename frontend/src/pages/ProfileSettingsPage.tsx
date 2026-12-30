@@ -37,41 +37,80 @@ import {
 } from '../utils/formErrors';
 
 export function ProfileSettingsPage() {
-  const settingsItems = [
+  const { profile, user } = useAuth();
+  const publicProfilePath = profile?.username
+    ? `/users/@${profile.username.replace(/^@/, '')}`
+    : user?.id
+      ? `/users/${user.id}`
+      : '/profile';
+
+  const settingsGroups = [
     {
-      to: '/profile/settings/edit',
-      title: 'تعديل بيانات الحساب',
-      description: 'تحديث الاسم الكامل والمحافظة والمديرية الخاصة بحسابك',
-      icon: <PencilIcon size={22} />,
-      danger: false,
+      heading: 'الملف الشخصي والهوية',
+      items: [
+        {
+          to: '/profile/settings/edit',
+          title: 'تعديل بيانات الحساب',
+          description: 'تحديث الاسم الكامل واسم المستخدم الاختياري (@username) والمحافظة والمديرية',
+          icon: <PencilIcon size={22} />,
+          danger: false,
+        },
+        {
+          to: publicProfilePath,
+          title: 'معاينة بروفايلي العام',
+          description: 'استعراض بطاقة حسابك كما تظهر للمستخدمين والمتاجر',
+          icon: <UserIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/profile/settings/notifications',
-      title: 'إعدادات الإشعارات',
-      description: 'إدارة تنبيهات العروض والمتاجر والطلبات',
-      icon: <BellIcon size={22} />,
-      danger: false,
+      heading: 'الأمان وتسجيل الدخول',
+      items: [
+        {
+          to: '/profile/settings/privacy',
+          title: 'الخصوصية والأمان',
+          description: 'تغيير كلمة المرور ومراجعة حالة أمان حسابك',
+          icon: <LockIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/profile/settings/privacy',
-      title: 'الخصوصية والأمان',
-      description: 'تغيير كلمة المرور وإدارة أمان حسابك',
-      icon: <LockIcon size={22} />,
-      danger: false,
+      heading: 'التفضيلات والتنبيهات',
+      items: [
+        {
+          to: '/profile/settings/notifications',
+          title: 'إعدادات الإشعارات',
+          description: 'إدارة تنبيهات الطلبات والرسائل والعروض وحملات المناسبات الخاصة والمواسم',
+          icon: <BellIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/support',
-      title: 'الدعم والمساعدة',
-      description: 'الأسئلة الشائعة وإرسال تذاكر الدعم ومتابعتها',
-      icon: <SupportIcon size={22} />,
-      danger: false,
+      heading: 'الدعم والمساعدة',
+      items: [
+        {
+          to: '/support',
+          title: 'الدعم والمساعدة',
+          description: 'الأسئلة الشائعة وتذاكر الدعم وبطاقات إشعارات الإدارة',
+          icon: <SupportIcon size={22} />,
+          danger: false,
+        },
+      ],
     },
     {
-      to: '/profile/settings/logout',
-      title: 'تسجيل الخروج',
-      description: 'إنهاء الجلسة الحالية والخروج من حسابك بأمان',
-      icon: <LogoutIcon size={22} />,
-      danger: true,
+      heading: 'الجلسة',
+      items: [
+        {
+          to: '/profile/settings/logout',
+          title: 'تسجيل الخروج',
+          description: 'إنهاء الجلسة الحالية والخروج من حسابك بأمان',
+          icon: <LogoutIcon size={22} />,
+          danger: true,
+        },
+      ],
     },
   ];
 
@@ -94,25 +133,42 @@ export function ProfileSettingsPage() {
 
         <nav
           aria-label="قائمة الإعدادات"
-          className="nataj-settings-rows-list"
+          className="nataj-commerce-stack"
+          style={{ gap: '1.15rem' }}
         >
-          {settingsItems.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={`nataj-settings-row-item${item.danger ? ' is-danger' : ''}`}
-            >
-              <span className="nataj-settings-row-icon" aria-hidden="true">
-                {item.icon}
-              </span>
-              <span className="nataj-settings-row-copy">
-                <strong>{item.title}</strong>
-                <span>{item.description}</span>
-              </span>
-              <span className="nataj-settings-row-arrow" aria-hidden="true">
-                <ChevronLeftIcon size={20} />
-              </span>
-            </Link>
+          {settingsGroups.map((group) => (
+            <section key={group.heading} aria-label={group.heading}>
+              <h2
+                style={{
+                  margin: '0 0 0.5rem',
+                  fontSize: '0.88rem',
+                  color: '#5b6157',
+                  fontWeight: 800,
+                }}
+              >
+                {group.heading}
+              </h2>
+              <div className="nataj-settings-rows-list">
+                {group.items.map((item) => (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`nataj-settings-row-item${item.danger ? ' is-danger' : ''}`}
+                  >
+                    <span className="nataj-settings-row-icon" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                    <span className="nataj-settings-row-copy">
+                      <strong>{item.title}</strong>
+                      <span>{item.description}</span>
+                    </span>
+                    <span className="nataj-settings-row-arrow" aria-hidden="true">
+                      <ChevronLeftIcon size={20} />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
           ))}
         </nav>
       </div>
@@ -129,6 +185,7 @@ function ProfileEditForm({
 }) {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState(activeProfile.fullName);
+  const [username, setUsername] = useState(activeProfile.username ?? '');
   const [governorateId, setGovernorateId] = useState(
     activeProfile.governorateId ?? 0,
   );
@@ -161,16 +218,32 @@ function ProfileEditForm({
       return;
     }
 
+    const cleanedUsername = username.trim().replace(/^@/, '');
+    if (cleanedUsername && !/^[a-zA-Z0-9_.]{3,50}$/.test(cleanedUsername)) {
+      setFieldErrors({
+        username:
+          'اسم المستخدم يجب أن يكون من 3 إلى 50 حرفًا (أحرف إنجليزية وأرقام و_ و. فقط).',
+      });
+      return;
+    }
+
     setFieldErrors({});
 
     try {
+      const hadUsername = Boolean(activeProfile.username?.trim());
       const updated = await updateMutation.mutateAsync({
         full_name: parsed.data.full_name,
         district_id: parsed.data.district_id,
+        ...(cleanedUsername
+          ? { username: cleanedUsername }
+          : hadUsername
+            ? { username: null }
+            : {}),
       });
 
       onUpdated(updated);
       setFullName(updated.fullName);
+      setUsername(updated.username ?? '');
       setGovernorateId(updated.governorateId ?? governorateId);
       setDistrictId(updated.districtId);
       setSuccessMessage('تم تحديث بيانات الملف الشخصي بنجاح.');
@@ -229,6 +302,28 @@ function ProfileEditForm({
                 disabled
                 readOnly
               />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="profile_username">اسم المستخدم (اختياري)</label>
+              <div className="pill-input-wrap">
+                <span className="pill-input-icon">@</span>
+                <input
+                  id="profile_username"
+                  name="username"
+                  type="text"
+                  dir="ltr"
+                  placeholder="مثال: sara_ye"
+                  value={username}
+                  disabled={updateMutation.isPending}
+                  onChange={(event) => setUsername(event.target.value)}
+                />
+              </div>
+              {fieldErrors.username ? (
+                <span className="field-error" role="alert">
+                  {fieldErrors.username}
+                </span>
+              ) : null}
             </div>
 
             <div className="form-field">
@@ -358,8 +453,8 @@ const NOTIFICATION_PREF_LABELS: Array<{
   },
   {
     key: 'offers_and_campaigns',
-    title: 'العروض والحملات الموسمية',
-    desc: 'تنبيهات الخصومات الجديدة والحملات الموسمية النشطة',
+    title: 'العروض وحملات المناسبات الخاصة والمواسم',
+    desc: 'تنبيهات الخصومات الجديدة وحملات المناسبات الخاصة والمواسم النشطة',
   },
   {
     key: 'product_comments',

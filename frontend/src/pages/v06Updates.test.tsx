@@ -246,7 +246,9 @@ describe('v0.6 UI fixes, clean analytics, Google auth & store support chat', () 
 
     expect(await screen.findByText('نمو طلبات المتجر')).toBeTruthy();
     expect(screen.queryByText(/إجمالي المبيعات/)).toBeNull();
-    expect(screen.queryByText('توصية لا تظهر هنا')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'نظرة عامة والتوصيات الذكية' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'أداء المنتجات والعروض' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'تفاعل الجمهور والطلبات' })).toBeTruthy();
 
     cleanup();
 
@@ -267,5 +269,69 @@ describe('v0.6 UI fixes, clean analytics, Google auth & store support chat', () 
       );
       expect(postCalls.length).toBe(1);
     });
+  });
+
+  it('يعرض نظرة عامة كصفحة افتراضية للوحة الإدارة والقائمة الجانبية الكاملة للمتجر', async () => {
+    tokenStorage.setAccess('admin-token');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/me')) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 1,
+            email: 'admin@lamma.local',
+            full_name: 'مدير النظام',
+            district_id: 1,
+            is_superuser: true,
+            admin_permissions: [],
+            owned_store_ids: [15],
+            employee_stores: [],
+            admin_two_factor_verified: true,
+            admin_password_verified: true,
+            has_admin_password: true,
+          }),
+        );
+      }
+      if (url.endsWith('/api/v1/admin/analytics')) {
+        return Promise.resolve(
+          jsonResponse({
+            summary: { total_users: 10, total_stores: 4, total_products: 20, total_orders: 5 },
+          }),
+        );
+      }
+      if (url.endsWith('/api/v1/stores/15')) {
+        return Promise.resolve(
+          jsonResponse({
+            id: 15,
+            name: 'مطبخ أم سارة',
+            owner_id: 1,
+            status: 'approved',
+            district_id: 1,
+            is_active: true,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse([]));
+    });
+
+    renderApp('/admin');
+
+    expect(
+      await screen.findByRole('heading', { name: 'نظرة عامة على المنصة' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'إدارة الطلبات' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /الإشعارات/ })).toBeTruthy();
+    expect(screen.getByText('الإعلانات')).toBeTruthy();
+
+    cleanup();
+
+    renderApp('/store/15');
+    expect(await screen.findByText('لوحة المتجر: مطبخ أم سارة')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'لوحة التحكم (نظرة عامة)' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'إعدادات المتجر' })).toBeTruthy();
+    expect(screen.queryByText('حذف المتجر')).toBeNull();
   });
 });

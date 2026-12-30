@@ -216,7 +216,7 @@ export async function getAdminStoreSupportChatMessages(
 ): Promise<StoreSupportChatMessage[]> {
   const data = await apiClient<
     PaginatedResponse<unknown> | { messages?: unknown[] } | unknown[]
-  >(`/api/v1/admin/support/store-chats/${storeId}`);
+  >(`/api/v1/admin/support/store-chats/${storeId}/messages`);
   const list = Array.isArray(data)
     ? data
     : Array.isArray((data as { messages?: unknown[] })?.messages)
@@ -233,7 +233,7 @@ export async function sendAdminStoreSupportChatReply(
 ): Promise<StoreSupportChatMessage> {
   const trimmed = body.trim();
   const data = await apiClient<unknown>(
-    `/api/v1/admin/support/store-chats/${storeId}`,
+    `/api/v1/admin/support/store-chats/${storeId}/messages`,
     {
       method: 'POST',
       body: JSON.stringify({ body: trimmed, message: trimmed }),

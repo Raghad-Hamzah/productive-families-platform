@@ -31,6 +31,16 @@ import {
 import { AdminAnalyticsSection } from './AdminAnalyticsSection';
 import { AdminCampaignsSection } from './AdminCampaignsSection';
 import { AdminLocationsSection } from './AdminLocationsSection';
+import {
+  AdminNotificationsSection,
+  AdminOffersSection,
+  AdminOrdersSection,
+  AdminOverviewSection,
+  AdminProductEngagementSection,
+  AdminProductsSection,
+  AdminStoreEmployeesSection,
+  AdminStoreEngagementSection,
+} from './AdminPanelSections';
 import { AdminReportsSection } from './AdminReportsSection';
 import { AdminSettingsSection } from './AdminSettingsSection';
 import { AdminSupportSection } from './AdminSupportSection';
@@ -82,15 +92,27 @@ import { STORE_STATUS_LABELS } from './storeLabels';
 import './storeManagement.css';
 
 type AdminTab =
-  | 'stores'
-  | 'documents'
+  | 'overview'
+  | 'profile_security'
+  | 'products'
+  | 'offers'
   | 'categories'
-  | 'reports'
-  | 'support'
-  | 'locations'
+  | 'product_engagement'
+  | 'stores'
+  | 'store_requests'
+  | 'documents'
+  | 'store_engagement'
   | 'campaigns'
+  | 'orders'
+  | 'users'
   | 'supervisors'
+  | 'store_employees'
   | 'audit'
+  | 'reports'
+  | 'merchant_chats'
+  | 'support'
+  | 'notifications'
+  | 'locations'
   | 'analytics'
   | 'settings';
 
@@ -145,8 +167,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   archive_product: 'أرشفة منتج',
   delete_product_comment: 'حذف تعليق',
   review_product_report: 'مراجعة بلاغ',
-  create_seasonal_campaign: 'إنشاء حملة موسمية',
-  update_seasonal_campaign: 'تعديل حملة موسمية',
+  create_seasonal_campaign: 'إنشاء حملة مناسبات ومواسم',
+  update_seasonal_campaign: 'تعديل حملة مناسبات ومواسم',
   setup_admin_password: 'إعداد كلمة مرور الإدارة',
   verify_admin_password_success: 'تحقق ناجح من كلمة مرور الإدارة',
   verify_admin_password_failed: 'محاولة فاشلة لكلمة مرور الإدارة',
@@ -182,8 +204,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   category_created: 'إضافة تصنيف',
   category_updated: 'تعديل تصنيف',
   report_reviewed: 'مراجعة بلاغ',
-  campaign_created: 'إنشاء حملة موسمية',
-  campaign_updated: 'تعديل حملة موسمية',
+  campaign_created: 'إنشاء حملة مناسبات ومواسم',
+  campaign_updated: 'تعديل حملة مناسبات ومواسم',
   comment_deleted: 'حذف تعليق',
   product_archived: 'أرشفة منتج',
 };
@@ -872,12 +894,21 @@ export function AdminDashboardPage() {
     isSuperuser || permissions.includes('view_platform_analytics');
 
   const availableTabs: AdminTab[] = [
-    ...(canManageStores ? (['stores', 'locations'] as const) : []),
+    'overview',
+    'profile_security',
+    ...(canManageProducts
+      ? (['products', 'offers', 'categories', 'product_engagement'] as const)
+      : []),
+    ...(canManageStores
+      ? (['stores', 'store_requests', 'store_engagement', 'orders', 'locations'] as const)
+      : []),
     ...(canManageDocs ? (['documents'] as const) : []),
-    ...(canManageProducts ? (['categories'] as const) : []),
-    ...(canManageReports ? (['reports', 'support'] as const) : []),
     ...(canManageCampaigns ? (['campaigns'] as const) : []),
-    ...(isSuperuser ? (['supervisors', 'audit'] as const) : []),
+    ...(isSuperuser
+      ? (['users', 'supervisors', 'store_employees', 'audit'] as const)
+      : []),
+    ...(canManageReports ? (['reports', 'merchant_chats', 'support'] as const) : []),
+    'notifications',
     ...(canViewAnalytics ? (['analytics'] as const) : []),
     'settings',
   ];
@@ -886,7 +917,7 @@ export function AdminDashboardPage() {
   const activeTab: AdminTab =
     tabFromUrl && availableTabs.includes(tabFromUrl)
       ? tabFromUrl
-      : (availableTabs[0] ?? 'stores');
+      : (availableTabs[0] ?? 'overview');
 
   const [storeStatusFilter, setStoreStatusFilter] = useState<StoreStatus | ''>(
     'pending',
@@ -1300,9 +1331,9 @@ export function AdminDashboardPage() {
               <MegaphoneIcon size={30} />
             </span>
             <div>
-              <h1>إدارة الحملات الموسمية</h1>
+              <h1>إدارة حملات المناسبات الخاصة والمواسم</h1>
               <p className="nataj-admin-heading-sub is-dark">
-                عرض وإدارة الحملات الموسمية (حملة واحدة نشطة فقط في كل وقت)
+                عرض وإدارة حملات المناسبات الخاصة والمواسم (حملة واحدة نشطة فقط في كل وقت)
               </p>
             </div>
           </div>
@@ -1317,6 +1348,174 @@ export function AdminDashboardPage() {
               <h1>إدارة التصنيفات</h1>
               <p className="nataj-admin-heading-sub">
                 إضافة وتعديل وتنظيم تصنيفات المنتجات في المنصة
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'overview' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <BarChartIcon size={30} />
+            </span>
+            <div>
+              <h1>نظرة عامة على المنصة</h1>
+              <p className="nataj-admin-heading-sub">
+                مؤشرات الأداء الرئيسية ونمو المستخدمين والمتاجر والطلبات والتوصيات الذكية
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'profile_security' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <ShieldCheckIcon size={30} />
+            </span>
+            <div>
+              <h1>الملف الشخصي وأمان المشرف</h1>
+              <p className="nataj-admin-heading-sub">
+                إدارة كلمة المرور الإدارية والتحقق الثنائي 2FA لحسابك
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'products' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <TagIcon size={30} />
+            </span>
+            <div>
+              <h1>إدارة منتجات المنصة</h1>
+              <p className="nataj-admin-heading-sub">
+                استعراض ومراقبة منتجات الأسر المنتجة وحالتها ومخزونها
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'offers' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <TagIcon size={30} />
+            </span>
+            <div>
+              <h1>العروض الترويجية</h1>
+              <p className="nataj-admin-heading-sub">
+                متابعة العروض والخصومات النشطة في المنصة بالريال اليمني والسعودي
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'product_engagement' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <BarChartIcon size={30} />
+            </span>
+            <div>
+              <h1>تفاعل المنتجات</h1>
+              <p className="nataj-admin-heading-sub">
+                مؤشرات الإعجابات والتعليقات والمفضلة على منتجات المنصة
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'store_requests' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <ClipboardOrdersIcon size={30} />
+            </span>
+            <div>
+              <h1>طلبات فتح المتاجر</h1>
+              <p className="nataj-admin-heading-sub">
+                مراجعة طلبات تسجيل متاجر الأسر المنتجة الجديدة واعتمادها
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'store_engagement' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <BarChartIcon size={30} />
+            </span>
+            <div>
+              <h1>تفاعل المتاجر</h1>
+              <p className="nataj-admin-heading-sub">
+                المتابعات وترتيب أعلى المتاجر تفاعلًا وطلبًا على المنصة
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'orders' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <ClipboardOrdersIcon size={30} />
+            </span>
+            <div>
+              <h1>إدارة الطلبات</h1>
+              <p className="nataj-admin-heading-sub">
+                متابعة طلبات المنصة وحالاتها بالريال اليمني (YER) والسعودي (SAR)
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'users' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <UserIcon size={30} />
+            </span>
+            <div>
+              <h1>إدارة المستخدمين</h1>
+              <p className="nataj-admin-heading-sub">
+                البحث بالاسم أو @username أو البريد ومعاينة الحسابات والترقية لمشرف
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'store_employees' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <GroupIcon size={30} />
+            </span>
+            <div>
+              <h1>موظفو المتاجر والدعوات</h1>
+              <p className="nataj-admin-heading-sub">
+                متابعة موظفي الأسر المنتجة ودعوات الانضمام النشطة والمعلّقة
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'merchant_chats' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <SupportIcon size={30} />
+            </span>
+            <div>
+              <h1>مراسلة التجار</h1>
+              <p className="nataj-admin-heading-sub">
+                محادثات الدعم المباشر مع متاجر الأسر المنتجة
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : activeTab === 'notifications' ? (
+        <header className="nataj-admin-stitch-heading">
+          <div className="nataj-admin-heading-main">
+            <span className="nataj-admin-heading-icon">
+              <MegaphoneIcon size={30} />
+            </span>
+            <div>
+              <h1>إشعارات الإدارة والرسائل الموجّهة</h1>
+              <p className="nataj-admin-heading-sub">
+                متابعة إشعارات النظام وإرسال بطاقات إشعار رسمية (ADMIN_NOTICE)
               </p>
             </div>
           </div>
@@ -1416,7 +1615,7 @@ export function AdminDashboardPage() {
         </div>
       ) : null}
 
-      {activeTab === 'stores' && canManageStores ? (
+      {(activeTab === 'stores' || activeTab === 'store_requests') && canManageStores ? (
         <section aria-label="ملخص الحالة الحية" className="nataj-admin-kpi-grid">
           <article className="nataj-kpi-card nataj-kpi-sage">
             <span className="nataj-kpi-corner-icon">
@@ -1494,7 +1693,7 @@ export function AdminDashboardPage() {
         </section>
       ) : null}
 
-      {activeTab === 'stores' && canManageStores ? (
+      {(activeTab === 'stores' || activeTab === 'store_requests') && canManageStores ? (
         <>
           <div className="nataj-admin-white-filters">
             <AdminDateFilterPopover
@@ -2489,12 +2688,70 @@ export function AdminDashboardPage() {
         </>
       ) : null}
 
+      {activeTab === 'overview' ? <AdminOverviewSection /> : null}
+
+      {activeTab === 'profile_security' ? (
+        <AdminSettingsSection onBanner={setAdminActionBanner} />
+      ) : null}
+
+      {activeTab === 'products' && canManageProducts ? (
+        <AdminProductsSection />
+      ) : null}
+
+      {activeTab === 'offers' && canManageProducts ? (
+        <AdminOffersSection />
+      ) : null}
+
+      {activeTab === 'product_engagement' && canManageProducts ? (
+        <AdminProductEngagementSection />
+      ) : null}
+
+      {activeTab === 'store_engagement' && canManageStores ? (
+        <AdminStoreEngagementSection />
+      ) : null}
+
+      {activeTab === 'orders' && (isSuperuser || canManageStores) ? (
+        <AdminOrdersSection />
+      ) : null}
+
+      {activeTab === 'users' && isSuperuser ? (
+        <AdminUsersPromoteSection
+          permissionLabels={ADMIN_PERMISSION_LABELS}
+          onPromoted={async (email) => {
+            await queryClient.invalidateQueries({
+              queryKey: ['admin', 'supervisor-permissions'],
+            });
+            setAdminActionBanner(`تمت ترقية ${email} بنجاح.`);
+          }}
+        />
+      ) : null}
+
+      {activeTab === 'store_employees' && isSuperuser ? (
+        <AdminStoreEmployeesSection />
+      ) : null}
+
+      {activeTab === 'notifications' ? (
+        <AdminNotificationsSection onBanner={setAdminActionBanner} />
+      ) : null}
+
       {activeTab === 'reports' && canManageReports ? (
         <AdminReportsSection onBanner={setAdminActionBanner} />
       ) : null}
 
+      {activeTab === 'merchant_chats' && canManageReports ? (
+        <AdminSupportSection
+          key="merchant-chats"
+          initialSubTab="store_chats"
+          onBanner={setAdminActionBanner}
+        />
+      ) : null}
+
       {activeTab === 'support' && canManageReports ? (
-        <AdminSupportSection onBanner={setAdminActionBanner} />
+        <AdminSupportSection
+          key="support-tickets"
+          initialSubTab="tickets"
+          onBanner={setAdminActionBanner}
+        />
       ) : null}
 
       {activeTab === 'locations' && canManageStores ? (

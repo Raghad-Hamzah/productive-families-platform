@@ -793,7 +793,112 @@ export function StoreDetailsEditPage() {
         />
 
         <StorePaymentAccountsSection storeId={store.id} />
+
+        <StoreDisableDangerZone
+          storeId={store.id}
+          storeName={store.name}
+          isActive={store.is_active}
+          onUpdated={async () => {
+            await queryClient.invalidateQueries({
+              queryKey: ['stores', 'detail', store.id],
+            });
+            await queryClient.invalidateQueries({
+              queryKey: ['stores', 'my'],
+            });
+          }}
+        />
       </main>
     </div>
+  );
+}
+
+function StoreDisableDangerZone({
+  storeId,
+  storeName,
+  isActive,
+  onUpdated,
+}: {
+  storeId: number;
+  storeName: string;
+  isActive: boolean;
+  onUpdated: () => Promise<void>;
+}) {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const toggleMutation = useMutation({
+    mutationFn: (nextActive: boolean) =>
+      updateStore(storeId, { is_active: nextActive }),
+    onSuccess: async (_res, nextActive) => {
+      setModalOpen(false);
+      setErrMsg(null);
+      await onUpdated();
+      setNotice(
+        nextActive
+          ? 'تم إعادة تفعيل المتجر وإظهاره للعملاء بنجاح.'
+          : 'تم تعطيل المتجر وإخفاؤه مؤقتًا دون حذف بياناته.',
+      );
+    },
+    onError: (error) => {
+      setErrMsg(
+        extractSubmissionError(error, 'تعذر تحديث حالة المتجر حاليًا.').message,
+      );
+    },
+  });
+
+  return (
+    <section
+      className="dashboard-card"
+      style={{
+        marginTop: '1.5rem',
+        border: '1px solid #ecc6c6',
+        backgroundColor: '#fffafa',
+      }}
+      aria-label="تعطيل أو إعادة تفعيل المتجر مؤقتًا"
+    >
+      <h2 style={{ margin: '0 0 0.35rem', color: '#8f2222', fontSize: '1.08rem' }}>
+        {isActive ? 'تعطيل المتجر مؤقتًا' : 'إعادة تفعيل المتجر'}
+      </h2>
+      <p style={{ margin: '0 0 0.85rem', color: '#5b6157', fontSize: '0.9rem' }}>
+        {isActive
+          ? 'يمكنك إخفاء المتجر ومنتجاته مؤقتًا عن العملاء دون حذف أي بيانات أو طلبات سابقة.'
+          : 'المتجر معطّل مؤقتًا حاليًا ولا يظهر للعملاء. يمكنك إعادة تفعيله في أي وقت.'}
+      </p>
+
+      {notice ? (
+        <div className="form-banner-success" role="status" style={{ marginBottom: '0.75rem' }}>
+          {notice}
+        </div>
+      ) : null}
+
+      <button
+        type="button"
+        className={isActive ? 'btn-secondary' : 'nataj-olive-pill'}
+        style={isActive ? { color: '#a62b2b', borderColor: '#e2a3a3' } : undefined}
+        onClick={() => {
+          setErrMsg(null);
+          setModalOpen(true);
+        }}
+      >
+        {isActive ? 'تعطيل المتجر مؤقتًا' : 'إعادة تفعيل المتجر'}
+      </button>
+
+      <ActionConfirmModal
+        isOpen={modalOpen}
+        title={isActive ? 'تعطيل المتجر' : 'إعادة تفعيل المتجر'}
+        description={
+          isActive
+            ? `هل أنت متأكد من تعطيل متجر «${storeName}» مؤقتًا؟ سيُخفى المتجر عن العملاء دون حذف بياناته.`
+            : `هل تريد إعادة تفعيل متجر «${storeName}» وإظهاره للعملاء؟`
+        }
+        confirmLabel={isActive ? 'تأكيد التعطيل' : 'تأكيد التفعيل'}
+        danger={isActive}
+        isPending={toggleMutation.isPending}
+        errorMessage={errMsg}
+        onClose={() => setModalOpen(false)}
+        onConfirm={() => toggleMutation.mutate(!isActive)}
+      />
+    </section>
   );
 }

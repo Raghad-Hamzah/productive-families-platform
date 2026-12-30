@@ -27,6 +27,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { verificationDocumentUploadSchema } from '../schemas/storeManagementSchemas';
+import { listNotifications } from '../services/notificationsService';
 import {
   deleteVerificationDocument,
   fetchProtectedDocumentBlob,
@@ -89,6 +90,21 @@ export function StoreDocumentsPage() {
     queryKey: ['store-documents', activeStoreId],
     queryFn: () => listVerificationDocuments(activeStoreId!),
     enabled: Boolean(activeStoreId && isOwner),
+  });
+
+  const adminNoticesQuery = useQuery({
+    queryKey: ['notifications', 'admin-notices', 'documents', activeStoreId],
+    queryFn: listNotifications,
+    enabled: Boolean(activeStoreId && isOwner),
+    retry: false,
+  });
+
+  const verificationNotices = (adminNoticesQuery.data ?? []).filter((n) => {
+    if ((n.notification_type ?? '').toLowerCase() !== 'admin_notice') {
+      return false;
+    }
+    const ctx = (n.context ?? '').toLowerCase();
+    return ctx === 'verification' && n.store_id === activeStoreId;
   });
 
   const uploadDocMutation = useMutation({
@@ -295,6 +311,37 @@ export function StoreDocumentsPage() {
             <ChevronLeftIcon size={24} />
           </Link>
         </header>
+
+        {verificationNotices.length > 0 ? (
+          <section
+            aria-label="تنبيهات إدارة التوثيق"
+            style={{
+              marginBottom: '1rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+            }}
+          >
+            {verificationNotices.map((notice) => (
+              <article
+                key={notice.id}
+                style={{
+                  padding: '0.75rem 1rem',
+                  borderRadius: '14px',
+                  backgroundColor: '#fdf6e7',
+                  border: '1px solid #e5cf9b',
+                }}
+              >
+                <strong style={{ color: '#7a4d0e', display: 'block' }}>
+                  تنبيه إداري: {notice.title}
+                </strong>
+                <p style={{ margin: '0.2rem 0 0', fontSize: '0.88rem', color: '#4c4637' }}>
+                  {notice.body}
+                </p>
+              </article>
+            ))}
+          </section>
+        ) : null}
 
         {docSuccessMessage ? (
           <div className="form-banner-success" role="status">

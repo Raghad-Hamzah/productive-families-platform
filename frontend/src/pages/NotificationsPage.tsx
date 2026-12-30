@@ -58,7 +58,10 @@ export function NotificationsPage() {
     },
   });
 
-  const items = notifsQuery.data ?? [];
+  const rawItems = notifsQuery.data ?? [];
+  const items = Array.from(
+    new Map(rawItems.map((n) => [n.id, n])).values(),
+  );
   const hasUnread = items.some((n) => !n.is_read);
 
   async function handleOpenNotification(notif: NotificationItem) {

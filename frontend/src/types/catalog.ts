@@ -34,6 +34,10 @@ export type Product = {
   store_district_name: string;
   store_governorate_id: number;
   store_governorate_name: string;
+  store_latitude?: string | number | null;
+  store_longitude?: string | number | null;
+  can_comment?: boolean;
+  has_purchased?: boolean;
   category_id: number;
   category_name: string;
   name: string;

@@ -1,0 +1,464 @@
+/* ==========================================================
+   تصميم واجهة المحادثات — مطابق 100% للهوية البصرية لمنصة نتاج
+   ========================================================== */
+
+.nataj-chat-app-page {
+  min-height: calc(100vh - 76px);
+  padding: 1.1rem 1.25rem 1.75rem;
+  background: #f5f2e9;
+}
+
+.nataj-chat-frame {
+  max-width: 1220px;
+  margin: 0 auto;
+  height: calc(100vh - 112px);
+  min-height: 580px;
+  background: #f7f5ee;
+  border: 1px solid #e2dfd3;
+  border-radius: 22px;
+  box-shadow: 0 14px 36px rgba(42, 58, 36, 0.08);
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  overflow: hidden;
+  direction: rtl;
+}
+
+/* ---------- العمود الأيمن: قائمة المحادثات ---------- */
+.nataj-chat-sidebar {
+  background: #f8f6ef;
+  border-left: 1px solid #e4e0d4;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.nataj-chat-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 1.1rem 1rem 0.75rem;
+  color: #2c442b;
+}
+
+.nataj-chat-sidebar-head h1 {
+  margin: 0;
+  font-size: 1.28rem;
+  font-weight: 800;
+  color: #2c442b;
+}
+
+.nataj-chat-search-wrap {
+  padding: 0 0.95rem 0.85rem;
+}
+
+.nataj-chat-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #fbfaf6;
+  border: 1px solid #e3dfd2;
+  border-radius: 999px;
+  padding: 0.48rem 0.9rem;
+  color: #6b7266;
+}
+
+.nataj-chat-search-pill input {
+  border: none;
+  background: transparent;
+  outline: none;
+  width: 100%;
+  font-family: inherit;
+  font-size: 0.88rem;
+  color: #2c442b;
+}
+
+.nataj-chat-search-pill input::placeholder {
+  color: #8b9186;
+}
+
+.nataj-chat-threads-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.15rem 0.65rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  position: relative;
+  z-index: 2;
+}
+
+.nataj-chat-thread-row {
+  width: 100%;
+  border: 1px solid transparent;
+  border-bottom-color: #ebe7dc;
+  background: transparent;
+  border-radius: 0;
+  padding: 0.72rem 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+  text-align: right;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.nataj-chat-thread-row:hover {
+  background: #f0eee5;
+  border-radius: 14px;
+}
+
+.nataj-chat-thread-row.is-active {
+  background: #e3eddc;
+  border: 1px solid #cde0c2;
+  border-radius: 16px;
+}
+
+.nataj-chat-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #efeae0;
+  border: 1.5px solid #dad4c5;
+  color: #2e5a36;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 1rem;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.nataj-chat-avatar.is-sm {
+  width: 36px;
+  height: 36px;
+  font-size: 0.86rem;
+}
+
+.nataj-chat-thread-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.nataj-chat-thread-name {
+  display: block;
+  color: #253824;
+  font-size: 0.93rem;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nataj-chat-thread-preview {
+  display: block;
+  margin-top: 0.18rem;
+  color: #6b7266;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nataj-chat-thread-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.nataj-chat-thread-time {
+  font-size: 0.76rem;
+  color: #6f766a;
+  font-weight: 600;
+}
+
+.nataj-chat-unread-dot {
+  min-width: 21px;
+  height: 21px;
+  border-radius: 999px;
+  background: #2e5f39;
+  color: #ffffff;
+  font-size: 0.73rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+/* ---------- العمود الأيسر: ساحة المحادثة ---------- */
+.nataj-chat-stage {
+  display: flex;
+  flex-direction: column;
+  background: #f6f4ec;
+  position: relative;
+  overflow: hidden;
+}
+
+.nataj-chat-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1.25rem;
+  background: #f9f7f1;
+  border-bottom: 1px solid #e4e0d4;
+  position: relative;
+  z-index: 4;
+}
+
+.nataj-chat-peer-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.nataj-chat-peer-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #253824;
+}
+
+.nataj-chat-online-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: #5b6557;
+  margin-top: 0.1rem;
+}
+
+.nataj-chat-online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4e9a51;
+  display: inline-block;
+}
+
+.nataj-chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.nataj-chat-back-chevron {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #2c442b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nataj-chat-back-chevron:hover {
+  background: #ece8dc;
+}
+
+/* ---------- منطقة الرسائل ---------- */
+.nataj-chat-canvas {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.15rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  position: relative;
+  z-index: 2;
+}
+
+.nataj-chat-date-divider {
+  align-self: center;
+  background: #e7e1d2;
+  color: #4b5246;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.28rem 1.05rem;
+  border-radius: 999px;
+  margin: 0.25rem 0;
+}
+
+.nataj-chat-msg-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.55rem;
+  max-width: 78%;
+}
+
+.nataj-chat-msg-row.is-mine {
+  align-self: flex-start;
+  flex-direction: row;
+}
+
+.nataj-chat-msg-row.is-other {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.nataj-chat-bubble-v2 {
+  padding: 0.72rem 1.05rem 0.55rem;
+  font-size: 0.96rem;
+  line-height: 1.55;
+  color: #253624;
+  min-width: 145px;
+  position: relative;
+}
+
+.nataj-chat-bubble-v2.is-mine {
+  background: #dde8d3;
+  border: 1px solid #c9dac0;
+  border-radius: 18px 4px 18px 18px;
+}
+
+.nataj-chat-bubble-v2.is-other {
+  background: #fbfaf7;
+  border: 1px solid #e6e2d6;
+  border-radius: 4px 18px 18px 18px;
+  box-shadow: 0 2px 8px rgba(42, 58, 36, 0.04);
+}
+
+.nataj-chat-bubble-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  margin-top: 0.28rem;
+  font-size: 0.72rem;
+  color: #6b7467;
+}
+
+.nataj-chat-ticks {
+  color: #2e7d4f;
+  font-weight: 800;
+  letter-spacing: -1.5px;
+}
+
+/* ---------- شريط الإرسال السفلي ---------- */
+.nataj-chat-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1.15rem;
+  background: #f5f2e9;
+  border-top: 1px solid #e4e0d4;
+  position: relative;
+  z-index: 4;
+}
+
+.nataj-chat-cam-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid #ded9cb;
+  background: #fbfaf6;
+  color: #2e5a36;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.nataj-chat-cam-btn:hover:not(:disabled) {
+  background: #edf3e8;
+}
+
+.nataj-chat-input-pill {
+  flex: 1;
+  background: #fdfcf9;
+  border: 1px solid #ded9cb;
+  border-radius: 999px;
+  padding: 0.65rem 1.15rem;
+  font-family: inherit;
+  font-size: 0.94rem;
+  color: #253824;
+  outline: none;
+}
+
+.nataj-chat-input-pill:focus {
+  border-color: #6b8f5e;
+}
+
+.nataj-chat-send-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  background: #2e5a36;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.nataj-chat-send-circle:hover:not(:disabled) {
+  background: #23472a;
+}
+
+.nataj-chat-send-circle:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ---------- الزخرفة النباتية الخفيفة ---------- */
+.nataj-chat-leaf-decor {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.28;
+  z-index: 1;
+}
+
+.nataj-chat-leaf-decor.is-sidebar-bottom {
+  bottom: -12px;
+  left: -10px;
+  width: 150px;
+}
+
+.nataj-chat-leaf-decor.is-stage-left {
+  top: 72px;
+  left: -14px;
+  width: 145px;
+}
+
+.nataj-chat-leaf-decor.is-stage-bottom-left {
+  bottom: 72px;
+  left: -10px;
+  width: 120px;
+}
+
+@media (max-width: 860px) {
+  .nataj-chat-app-page {
+    padding: 0.5rem;
+  }
+
+  .nataj-chat-frame {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: calc(100vh - 90px);
+  }
+
+  .nataj-chat-sidebar {
+    border-left: none;
+    border-bottom: 1px solid #e4e0d4;
+    max-height: 290px;
+  }
+
+  .nataj-chat-stage {
+    min-height: 480px;
+  }
+}

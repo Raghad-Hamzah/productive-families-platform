@@ -11,6 +11,7 @@ import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { SmartSearchAutocomplete } from '../components/SmartSearchAutocomplete';
 import { StoreListRow } from '../components/StoreListRow';
 import {
   followStore,
@@ -30,6 +31,7 @@ export function StoresListPage() {
 
   const initialSearch = searchParams.get('search') ?? '';
   const [searchInput, setSearchInput] = useState(initialSearch);
+  const [acOpen, setAcOpen] = useState(false);
   const [appliedSearch, setAppliedSearch] = useState(initialSearch);
   const [selectedGovernorateId, setSelectedGovernorateId] = useState<number>(0);
   const [isMoreGovOpen, setIsMoreGovOpen] = useState(false);
@@ -160,6 +162,7 @@ export function StoresListPage() {
           <div className="nataj-stores-search-row">
             <form
               className="nataj-stores-searchbar"
+              style={{ position: 'relative' }}
               onSubmit={handleSearchSubmit}
             >
               <button
@@ -172,9 +175,20 @@ export function StoresListPage() {
               <input
                 type="search"
                 value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="ابحث عن متجر..."
+                onFocus={() => setAcOpen(true)}
+                onBlur={() => window.setTimeout(() => setAcOpen(false), 180)}
+                onChange={(event) => {
+                  setSearchInput(event.target.value);
+                  setAcOpen(true);
+                }}
+                placeholder="ابحث عن متجر أو @username..."
                 aria-label="ابحث عن متجر"
+              />
+              <SmartSearchAutocomplete
+                query={searchInput}
+                open={acOpen}
+                includeProducts={false}
+                onClose={() => setAcOpen(false)}
               />
             </form>
 

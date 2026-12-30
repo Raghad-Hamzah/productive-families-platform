@@ -42,6 +42,7 @@ export type RegisterRequest = {
   full_name: string;
   password: string;
   district_id: number;
+  username?: string;
 };
 
 export type LoginRequest = {
@@ -52,6 +53,17 @@ export type LoginRequest = {
 export type UpdateMeRequest = {
   full_name?: string;
   district_id?: number;
+  username?: string | null;
+};
+
+export type PublicUserProfile = {
+  id: number;
+  full_name: string;
+  username?: string | null;
+  governorate_name?: string | null;
+  district_name?: string | null;
+  account_role: string;
+  date_joined?: string | null;
 };
 
 export type OwnedStoreSummary = {
@@ -63,6 +75,7 @@ export type OwnedStoreSummary = {
 export type AuthMeProfile = {
   id: number;
   email: string;
+  username?: string;
   fullName: string;
   districtId: number;
   districtName?: string;
@@ -486,6 +499,13 @@ export async function updateMe(
     body.district_id = payload.district_id;
   }
 
+  if (payload.username !== undefined) {
+    body.username =
+      payload.username === null
+        ? null
+        : payload.username.trim().replace(/^@/, '') || null;
+  }
+
   const response = await apiClient<unknown>('/api/v1/auth/me', {
     method: 'PATCH',
     body: JSON.stringify(body),
@@ -582,4 +602,29 @@ export async function changePassword(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export async function getPublicUserProfile(
+  identifier: string,
+): Promise<PublicUserProfile> {
+  const response = await apiClient<unknown>(
+    `/api/v1/users/${encodeURIComponent(identifier)}`,
+  );
+  const raw = unwrapDataPayload<Record<string, unknown>>(response);
+  return {
+    id: Number(raw?.id ?? 0),
+    full_name: String(raw?.full_name ?? raw?.name ?? 'مستخدم نتاج'),
+    username: typeof raw?.username === 'string' ? raw.username : null,
+    governorate_name:
+      typeof raw?.governorate_name === 'string' ? raw.governorate_name : null,
+    district_name:
+      typeof raw?.district_name === 'string' ? raw.district_name : null,
+    account_role: String(raw?.account_role ?? raw?.role ?? 'customer'),
+    date_joined:
+      typeof raw?.date_joined === 'string'
+        ? raw.date_joined
+        : typeof raw?.created_at === 'string'
+          ? raw.created_at
+          : null,
+  };
 }

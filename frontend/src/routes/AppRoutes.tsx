@@ -15,6 +15,7 @@ import { EmployeeStoresPage } from '../pages/EmployeeStoresPage';
 import { FavoritesPage } from '../pages/FavoritesPage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { LoginPage } from '../pages/LoginPage';
+import { MerchantTermsPage } from '../pages/MerchantTermsPage';
 import { MessagesPage } from '../pages/MessagesPage';
 import { MyStoresPage } from '../pages/MyStoresPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
@@ -33,6 +34,7 @@ import {
   ProfilePrivacySettingsPage,
   ProfileSettingsPage,
 } from '../pages/ProfileSettingsPage';
+import { PublicUserProfilePage } from '../pages/PublicUserProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { SearchPage } from '../pages/SearchPage';
 import { StoreAnalyticsPage } from '../pages/StoreAnalyticsPage';
@@ -78,6 +80,9 @@ export function AppRoutes() {
         <Route path="/coordinator" element={<CoordinatorPage />} />
         <Route path="/cart" element={<CartPage />} />
         <Route path="/support" element={<SupportPage />} />
+        <Route path="/terms/merchant" element={<MerchantTermsPage />} />
+        <Route path="/users/@:username" element={<PublicUserProfilePage />} />
+        <Route path="/users/:userId" element={<PublicUserProfilePage />} />
       </Route>
 
       <Route element={<RequireAuth />}>

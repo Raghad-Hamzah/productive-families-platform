@@ -115,8 +115,8 @@ const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   update_store: 'تحديث بيانات المتجر',
   invite_employee: 'دعوة موظف',
   update_employee: 'تحديث صلاحيات موظف',
-  add_campaign_product: 'إضافة منتج لحملة موسمية',
-  remove_campaign_product: 'إزالة منتج من حملة موسمية',
+  add_campaign_product: 'إضافة منتج لحملة مناسبات ومواسم',
+  remove_campaign_product: 'إزالة منتج من حملة مناسبات ومواسم',
 };
 
 const ACTIVITY_TARGET_LABELS: Record<string, string> = {
@@ -126,7 +126,7 @@ const ACTIVITY_TARGET_LABELS: Record<string, string> = {
   order: 'طلب',
   verificationdocument: 'وثيقة تحقق',
   storeemployee: 'موظف',
-  campaign: 'حملة موسمية',
+  campaign: 'حملة مناسبات ومواسم',
 };
 
 function formatActivityDate(iso: string): string {

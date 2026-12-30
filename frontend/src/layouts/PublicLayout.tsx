@@ -78,7 +78,7 @@ export function PublicLayout() {
               className="nataj-brand-link"
               aria-label="نتاج الرئيسية"
             >
-              <NatajBrandMark size={48} />
+              <NatajBrandMark size={48} variant="header" />
             </Link>
 
             <span className="nataj-header-divider" aria-hidden="true" />
@@ -165,6 +165,24 @@ export function PublicLayout() {
               <HeartIcon size={23} />
             </NavLink>
 
+            <span className="nataj-header-divider" aria-hidden="true" />
+
+            <NavLink
+              to="/cart"
+              className={({ isActive }) =>
+                `nataj-icon-action nataj-header-badge-wrap${isActive ? ' active' : ''}`
+              }
+              title="سلة التسوق"
+              aria-label="سلة التسوق"
+            >
+              <CartIcon size={24} />
+              {totalItemsCount > 0 ? (
+                <span className="nataj-header-count-badge">
+                  {totalItemsCount > 99 ? '99+' : totalItemsCount}
+                </span>
+              ) : null}
+            </NavLink>
+
             {isAuthenticated ? (
               <>
                 <span className="nataj-header-divider" aria-hidden="true" />
@@ -193,24 +211,6 @@ export function PublicLayout() {
                   {unreadNotifsCount > 0 ? (
                     <span className="nataj-header-count-badge">
                       {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
-                    </span>
-                  ) : null}
-                </NavLink>
-
-                <span className="nataj-header-divider" aria-hidden="true" />
-
-                <NavLink
-                  to="/cart"
-                  className={({ isActive }) =>
-                    `nataj-icon-action nataj-header-badge-wrap${isActive ? ' active' : ''}`
-                  }
-                  title="سلة التسوق"
-                  aria-label="سلة التسوق"
-                >
-                  <CartIcon size={24} />
-                  {totalItemsCount > 0 ? (
-                    <span className="nataj-header-count-badge">
-                      {totalItemsCount > 99 ? '99+' : totalItemsCount}
                     </span>
                   ) : null}
                 </NavLink>

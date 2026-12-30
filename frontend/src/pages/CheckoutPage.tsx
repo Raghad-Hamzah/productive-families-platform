@@ -20,7 +20,9 @@ import {
   PAYMENT_METHOD_LABELS,
   type OrderPaymentMethod,
 } from '../services/ordersService';
+import { listPublicOffers } from '../services/promotionsService';
 import { listStorePaymentAccounts } from '../services/storeManagementService';
+import { getStoreById } from '../services/storesService';
 import type { Currency } from '../types/common';
 import { extractSubmissionError } from '../utils/formErrors';
 import './commercePages.css';
@@ -57,6 +59,31 @@ export function CheckoutPage() {
     enabled: isDirect && directProductId > 0,
   });
 
+  const directStoreQuery = useQuery({
+    queryKey: ['stores', 'detail', directProductQuery.data?.store_id],
+    queryFn: () => getStoreById(directProductQuery.data!.store_id),
+    enabled: isDirect && Boolean(directProductQuery.data?.store_id),
+    retry: false,
+  });
+
+  const directOffersQuery = useQuery({
+    queryKey: ['promotions', 'public-offers', 'checkout', directProductQuery.data?.store_id],
+    queryFn: () => listPublicOffers({ store_id: directProductQuery.data?.store_id }),
+    enabled: isDirect && Boolean(directProductQuery.data?.store_id),
+    retry: false,
+  });
+
+  const activeDirectOffer = isDirect && directProductQuery.data
+    ? (directOffersQuery.data?.results ?? []).find(
+        (offer) =>
+          offer.product_id === directProductQuery.data!.id &&
+          offer.status === 'active',
+      ) ?? null
+    : null;
+  const directUnitPrice = activeDirectOffer
+    ? activeDirectOffer.discount_price
+    : (directProductQuery.data?.price ?? '0');
+
   const targetGroup = !isDirect
     ? cart.groups.find(
         (g) =>
@@ -78,11 +105,19 @@ export function CheckoutPage() {
       ? 0
       : (targetGroup?.store_id ?? 0);
 
+  const directStoreSupportsBank = directStoreQuery.data
+    ? Boolean(directStoreQuery.data.has_bank_transfer)
+    : true;
+
   const rawSupportedMethods: OrderPaymentMethod[] = isDirect
     ? directProductQuery.data?.payment_options === 'both'
-      ? ['cash_on_delivery', 'bank_transfer']
+      ? directStoreSupportsBank
+        ? ['cash_on_delivery', 'bank_transfer']
+        : ['cash_on_delivery']
       : directProductQuery.data?.payment_options === 'bank_transfer'
-        ? ['bank_transfer']
+        ? directStoreSupportsBank
+          ? ['bank_transfer']
+          : ['cash_on_delivery']
         : ['cash_on_delivery']
     : isAllGroups && cart.groups.length > 0
       ? (['cash_on_delivery', 'bank_transfer'] as OrderPaymentMethod[]).filter(
@@ -110,7 +145,6 @@ export function CheckoutPage() {
   const [recipientName, setRecipientName] = useState<string>(
     profile?.fullName ?? user?.name ?? '',
   );
-  const [phone, setPhone] = useState('');
   const [addressLine, setAddressLine] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>(
     supportedMethods[0] ?? 'cash_on_delivery',
@@ -141,7 +175,6 @@ export function CheckoutPage() {
         ...(governorateId > 0 ? { governorate_id: governorateId } : {}),
         district_id: districtId,
         recipient_name: recipientName.trim(),
-        phone: phone.trim(),
         address_line: addressLine.trim(),
       };
 
@@ -206,10 +239,6 @@ export function CheckoutPage() {
     }
     if (!recipientName.trim()) {
       setSubmitError('يرجى إدخال اسم المستلم.');
-      return;
-    }
-    if (!phone.trim()) {
-      setSubmitError('يرجى إدخال رقم جوال المستلم.');
       return;
     }
     if (districtId <= 0) {
@@ -317,20 +346,6 @@ export function CheckoutPage() {
                   className="nataj-pill-input"
                   value={recipientName}
                   onChange={(e) => setRecipientName(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="form-field">
-                <label htmlFor="checkout_phone">رقم الجوال</label>
-                <input
-                  id="checkout_phone"
-                  type="tel"
-                  dir="ltr"
-                  className="nataj-pill-input"
-                  placeholder="77XXXXXXX"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
                   required
                 />
               </div>
@@ -515,9 +530,24 @@ export function CheckoutPage() {
                     </span>
                     <span className="nataj-cart-item-price">
                       {formatAmount(
-                        (Number(directProd.price) || 0) * directQuantity,
+                        (Number(directUnitPrice) || 0) * directQuantity,
                       )}{' '}
                       {formatCurrencyArabic(directProd.currency)}
+                      {activeDirectOffer ? (
+                        <span
+                          style={{
+                            marginInlineStart: '0.45rem',
+                            textDecoration: 'line-through',
+                            color: '#7a8076',
+                            fontSize: '0.82rem',
+                          }}
+                        >
+                          {formatAmount(
+                            (Number(activeDirectOffer.original_price) || 0) *
+                              directQuantity,
+                          )}
+                        </span>
+                      ) : null}
                     </span>
                   </div>
                 </div>
@@ -525,7 +555,7 @@ export function CheckoutPage() {
                   <strong>الإجمالي النهائي</strong>
                   <strong style={{ color: '#1f4d1e', fontSize: '1.15rem' }}>
                     {formatAmount(
-                      (Number(directProd.price) || 0) * directQuantity,
+                      (Number(directUnitPrice) || 0) * directQuantity,
                     )}{' '}
                     {formatCurrencyArabic(directProd.currency)}
                   </strong>

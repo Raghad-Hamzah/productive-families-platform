@@ -26,6 +26,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { LocationFilterPopover } from '../components/LocationFilterPopover';
 import { ProductCard } from '../components/ProductCard';
+import { SmartSearchAutocomplete } from '../components/SmartSearchAutocomplete';
 import {
   imageSearchSchema,
   productSearchFilterSchema,
@@ -106,6 +107,7 @@ export function SearchPage() {
       : submittedQuery;
 
   const [priceOpen, setPriceOpen] = useState(false);
+  const [acOpen, setAcOpen] = useState(false);
   const [draftCurrency, setDraftCurrency] = useState<Currency | ''>(
     appliedPrice.currency ?? '',
   );
@@ -378,15 +380,24 @@ export function SearchPage() {
             <input
               type="search"
               aria-label="ابحث عن منتج"
-              placeholder="ابحث عن منتج..."
+              placeholder="ابحث عن منتج أو متجر..."
               className="nataj-pill-search-input"
               value={queryInput}
-              onChange={(event) =>
+              onFocus={() => setAcOpen(true)}
+              onBlur={() => window.setTimeout(() => setAcOpen(false), 180)}
+              onChange={(event) => {
                 setQueryInputState({
                   syncedWith: submittedQuery,
                   value: event.target.value,
-                })
-              }
+                });
+                setAcOpen(true);
+              }}
+            />
+
+            <SmartSearchAutocomplete
+              query={queryInput}
+              open={acOpen}
+              onClose={() => setAcOpen(false)}
             />
 
             <button

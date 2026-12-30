@@ -1,261 +1,84 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../app/useAuth';
-import { ActionConfirmModal } from '../components/ActionConfirmModal';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { LineAreaChart } from '../components/AnalyticsCharts';
 import {
-  BarChartIcon,
-  ChatIcon,
-  ChevronLeftIcon,
   ClipboardOrdersIcon,
-  FollowPersonIcon,
-  GroupIcon,
-  ShieldCheckIcon,
-  ShoppingBagIcon,
+  PlusBoxIcon,
   StoreIcon,
   SupportIcon,
-  TagIcon,
-  TrashIcon,
 } from '../components/AppIcons';
 import { BotanicalCorners } from '../components/BotanicalCorners';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
-import { updateStore } from '../services/storesService';
-import type { StoreEmployeePermission } from '../types/stores';
-import { extractSubmissionError } from '../utils/formErrors';
+import { getStoreAnalytics } from '../services/analyticsService';
 import {
   EMPLOYEE_PERMISSION_LABELS,
   STORE_STATUS_LABELS,
 } from './storeLabels';
 import { useActiveStore } from './useActiveStore';
 import './storeManagement.css';
-
-type DashboardMenuItem = {
-  id: string;
-  label: string;
-  icon: ReactNode;
-  onSelect: () => void;
-};
+import './analyticsPages.css';
 
 export function StoreDashboardPage() {
-  const { refreshSession } = useAuth();
-  const location = useLocation();
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const {
+    activeStoreId,
+    isOwner,
+    employeeAccess,
+    storeQuery,
+  } = useActiveStore();
 
-  const routeState =
-    (location.state as { successMessage?: string } | null) ?? null;
+  const employeePermissions = new Set(employeeAccess?.permissions ?? []);
 
-  const { activeStoreId, myStoresQuery, storeQuery, isOwner, employeeAccess } =
-    useActiveStore();
-
-  const [featureError, setFeatureError] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [disableModalOpen, setDisableModalOpen] = useState(false);
-  const [disableError, setDisableError] = useState<string | null>(null);
-  const [infoDialog, setInfoDialog] = useState<{
-    title: string;
-    description: string;
-    icon: ReactNode;
-  } | null>(null);
-
-  const toggleActiveMutation = useMutation({
-    mutationFn: (nextActive: boolean) =>
-      updateStore(activeStoreId!, { is_active: nextActive }),
+  const analyticsQuery = useQuery({
+    queryKey: ['stores', 'analytics', activeStoreId],
+    queryFn: () => getStoreAnalytics(activeStoreId!),
+    enabled: Boolean(activeStoreId),
+    retry: false,
   });
-
-  async function handleConfirmDisable() {
-    if (!activeStoreId) return;
-    setDisableError(null);
-
-    try {
-      await toggleActiveMutation.mutateAsync(false);
-      await queryClient.invalidateQueries({
-        queryKey: ['stores', 'detail', activeStoreId],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ['stores', 'my'],
-      });
-      await refreshSession();
-      setDisableModalOpen(false);
-      setStatusMessage(
-        'تم تعطيل المتجر وإخفاؤه مؤقتًا عن الزوار والعملاء. يمكنك إعادة تفعيله في أي وقت.',
-      );
-    } catch (error) {
-      setDisableError(
-        extractSubmissionError(error, 'تعذر تعطيل المتجر حاليًا.').message,
-      );
-    }
-  }
-
-  async function handleReactivateStore() {
-    if (!activeStoreId) return;
-    setStatusMessage(null);
-    setFeatureError(null);
-
-    try {
-      await toggleActiveMutation.mutateAsync(true);
-      await queryClient.invalidateQueries({
-        queryKey: ['stores', 'detail', activeStoreId],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ['stores', 'my'],
-      });
-      await refreshSession();
-      setStatusMessage('تمت إعادة تفعيل المتجر بنجاح.');
-    } catch (error) {
-      setFeatureError(
-        extractSubmissionError(error, 'تعذر إعادة تفعيل المتجر حاليًا.').message,
-      );
-    }
-  }
-
-  if (!activeStoreId && myStoresQuery.isPending) {
-    return <LoadingState label="جاري تحميل متاجرك..." />;
-  }
 
   if (!activeStoreId) {
     return (
-      <div className="nataj-botanical-page">
-        <BotanicalCorners />
-        <main className="nataj-page-container">
-          <section className="dashboard-card">
-            <EmptyState
-              title="لا يوجد متجر محدد لإدارته"
-              description="يمكنك تقديم طلب فتح متجر جديد أو مراجعة دعوات العمل الموجهة إليك."
-            />
-            <div className="profile-actions-row" style={{ marginTop: '1rem' }}>
-              <Link to="/stores/new" className="btn-primary">
-                فتح متجر جديد
-              </Link>
-              <Link to="/store/my-work" className="btn-secondary">
-                متاجر العمل والدعوات
-              </Link>
-            </div>
-          </section>
-        </main>
-      </div>
+      <section className="dashboard-card">
+        <EmptyState
+          title="لا يوجد متجر مرتبط بحسابك بعد"
+          description="أنشئي متجركِ الأول أو اقبلي دعوة عمل لتفعيل لوحة المتجر."
+        />
+        <div className="cta-row">
+          <Link to="/stores/new" className="btn-primary">
+            فتح متجر جديد
+          </Link>
+          <Link to="/store/my-work" className="btn-secondary">
+            دعوات العمل الخاصة بي
+          </Link>
+        </div>
+      </section>
     );
   }
 
-  if (storeQuery.isPending) {
-    return <LoadingState label="جاري تحميل لوحة المتجر..." />;
+  if (storeQuery.isLoading) {
+    return <LoadingState label="جارٍ تحميل لوحة تحكم المتجر..." />;
   }
 
   if (storeQuery.isError || !storeQuery.data) {
     return (
       <ErrorState
-        message={
-          storeQuery.error instanceof Error
-            ? storeQuery.error.message
-            : 'تعذر تحميل بيانات المتجر.'
-        }
+        message="تعذر تحميل بيانات المتجر حاليًا."
         onRetry={() => void storeQuery.refetch()}
       />
     );
   }
 
   const store = storeQuery.data;
-  const employeePermissions = new Set(employeeAccess?.permissions ?? []);
-
-  const ownerMenuItems: DashboardMenuItem[] = [
-    {
-      id: 'products',
-      label: 'المنتجات',
-      icon: <ShoppingBagIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/products`),
-    },
-    {
-      id: 'offers',
-      label: 'العروض',
-      icon: <TagIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/offers`),
-    },
-    {
-      id: 'orders',
-      label: 'الطلبات',
-      icon: <ClipboardOrdersIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/orders`),
-    },
-    {
-      id: 'messages',
-      label: 'المحادثات',
-      icon: <ChatIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/messages`),
-    },
-    {
-      id: 'details',
-      label: 'بيانات المتجر',
-      icon: <StoreIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/details`),
-    },
-    {
-      id: 'employees',
-      label: 'موظفو المتجر',
-      icon: <GroupIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/employees`),
-    },
-    {
-      id: 'followers',
-      label: 'المتابعون والمحظورون',
-      icon: <FollowPersonIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/followers`),
-    },
-    {
-      id: 'documents',
-      label: 'وثائق التحقق',
-      icon: <ShieldCheckIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/documents`),
-    },
-    {
-      id: 'analytics',
-      label: 'نشاطات المتجر',
-      icon: <BarChartIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/analytics`),
-    },
-    {
-      id: 'disable',
-      label: 'حذف المتجر',
-      icon: <TrashIcon size={24} />,
-      onSelect: () => {
-        setDisableError(null);
-        setDisableModalOpen(true);
-      },
-    },
-    {
-      id: 'support',
-      label: 'الدعم والمساعدة',
-      icon: <SupportIcon size={24} />,
-      onSelect: () => navigate(`/store/${store.id}/support`),
-    },
-  ];
-
-  const employeeMenuItems: DashboardMenuItem[] = [
-    ...(employeePermissions.has('manage_products') ? [ownerMenuItems[0]] : []),
-    ...(employeePermissions.has('manage_products') ||
-    employeePermissions.has('manage_campaign_products')
-      ? [ownerMenuItems[1]]
-      : []),
-    ...(employeePermissions.has('manage_orders') ? [ownerMenuItems[2]] : []),
-    ...(employeePermissions.has('reply_to_conversations')
-      ? [ownerMenuItems[3]]
-      : []),
-    ...(employeePermissions.has('view_analytics') ? [ownerMenuItems[8]] : []),
-    ownerMenuItems[10],
-  ];
-
-  const menuItems = isOwner ? ownerMenuItems : employeeMenuItems;
+  const stats = analyticsQuery.data;
 
   return (
     <div className="nataj-botanical-page">
       <BotanicalCorners />
 
-      <main className="nataj-page-container nataj-store-dash-inner">
+      <main className="nataj-page-container nataj-analytics-container">
         <header className="nataj-dash-header">
-          <div className="nataj-dash-header-spacer" aria-hidden="true" />
-
-          <div className="nataj-dash-title-center">
+          <div className="nataj-dash-title-center" style={{ textAlign: 'right' }}>
             <h1>لوحة تحكم المتجر</h1>
             <p className="nataj-dash-store-meta">
               <span>لوحة المتجر: {store.name}</span>
@@ -268,137 +91,86 @@ export function StoreDashboardPage() {
               </span>
             </p>
           </div>
-
-          <Link
-            to={store.is_active ? `/stores/${store.id}` : '/profile'}
-            className="nataj-round-back-btn"
-            aria-label="العودة"
-            title="العودة"
-          >
-            <ChevronLeftIcon size={24} />
-          </Link>
         </header>
 
-        {routeState?.successMessage ? (
-          <div className="form-banner-success" role="status">
-            {routeState.successMessage}
-          </div>
-        ) : null}
-
-        {statusMessage ? (
-          <div className="form-banner-success" role="status">
-            {statusMessage}
-          </div>
-        ) : null}
-
-        {featureError ? (
-          <div className="form-banner-error" role="alert">
-            {featureError}
-          </div>
-        ) : null}
-
-        {!store.is_active && isOwner ? (
-          <div className="form-banner-info" role="status">
-            <span>
-              هذا المتجر معطّل حاليًا ومخفي عن الزوار. يمكنك إعادة تفعيله في أي وقت.
-            </span>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={toggleActiveMutation.isPending}
-              onClick={() => void handleReactivateStore()}
-            >
-              {toggleActiveMutation.isPending ? 'جاري التفعيل...' : 'إعادة تفعيل المتجر'}
-            </button>
-          </div>
-        ) : null}
-
-        {store.status === 'pending' && isOwner ? (
-          <div className="form-banner-info" role="status">
-            <span>
-              متجرك حاليًا قيد المراجعة من الإدارة. يرجى التأكد من رفع وثائق التحقق المطلوبة لإتمام الاعتماد.
-            </span>
-            <Link to={`/store/${store.id}/documents`} className="btn-secondary">
-              وثائق التحقق
-            </Link>
-          </div>
-        ) : null}
-
         {!isOwner ? (
-          <section className="dashboard-card">
-            <h2>صلاحياتي في هذا المتجر</h2>
-            <p className="form-subtitle">
-              أنت تعمل في متجر «{store.name}» وفق الصلاحيات المخصصة لهذا المتجر فقط:
-            </p>
-
-            {employeeAccess && employeeAccess.permissions.length > 0 ? (
-              <div className="filter-chips">
-                {employeeAccess.permissions.map((perm) => (
-                  <span key={perm} className="role-pill">
-                    <TagIcon size={14} />
-                    <span>
-                      {EMPLOYEE_PERMISSION_LABELS[perm as StoreEmployeePermission] ??
-                        perm}
-                    </span>
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                title="لا توجد صلاحيات مفعلة حاليًا"
-                description="تواصل مع مالك المتجر لتفعيل صلاحياتك لهذا المتجر."
-              />
-            )}
+          <section className="nataj-employee-perms-box">
+            <strong>صلاحياتي في هذا المتجر</strong>
+            <div className="filter-chips">
+              {Array.from(employeePermissions).map((code) => (
+                <span key={code} className="status-badge approved">
+                  {EMPLOYEE_PERMISSION_LABELS[
+                    code as keyof typeof EMPLOYEE_PERMISSION_LABELS
+                  ] ?? code}
+                </span>
+              ))}
+            </div>
           </section>
         ) : null}
 
-        <section
-          aria-label="خيارات إدارة المتجر"
-          className="nataj-menu-card"
-        >
-          <nav aria-label="قائمة لوحة تحكم المتجر" className="nataj-menu-list">
-            {menuItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="nataj-menu-row"
-                onClick={item.onSelect}
-              >
-                <div className="nataj-menu-row-main">
-                  <span className="nataj-menu-icon-badge">{item.icon}</span>
-                  <span className="nataj-menu-row-label">{item.label}</span>
-                </div>
-                <span className="nataj-menu-chevron">
-                  <ChevronLeftIcon size={20} />
-                </span>
-              </button>
-            ))}
-          </nav>
+        {/* بطاقات KPIs سريعة */}
+        <section className="nataj-analytics-kpi-grid" aria-label="مؤشرات المتجر السريعة">
+          <article className="nataj-analytics-kpi-card">
+            <span>المنتجات النشطة</span>
+            <strong>{stats?.active_products ?? 0}</strong>
+          </article>
+          <article className="nataj-analytics-kpi-card">
+            <span>الطلبات قيد الانتظار</span>
+            <strong>{stats?.pending_orders ?? 0}</strong>
+          </article>
+          <article className="nataj-analytics-kpi-card">
+            <span>المتابعون</span>
+            <strong>{stats?.followers_count ?? store.followers_count ?? 0}</strong>
+          </article>
+          <article className="nataj-analytics-kpi-card">
+            <span>الإعجابات</span>
+            <strong>{stats?.likes_count ?? store.likes_count ?? 0}</strong>
+          </article>
         </section>
+
+        {/* اختصارات سريعة */}
+        <section
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '0.7rem',
+          }}
+          aria-label="اختصارات سريعة"
+        >
+          {(isOwner || employeePermissions.has('manage_products')) ? (
+            <Link
+              to={`/store/${store.id}/products/new`}
+              className="nataj-olive-pill"
+            >
+              <PlusBoxIcon size={18} />
+              <span>إضافة منتج جديد</span>
+            </Link>
+          ) : null}
+
+          {(isOwner || employeePermissions.has('manage_orders')) ? (
+            <Link
+              to={`/store/${store.id}/orders`}
+              className="nataj-sage-pill"
+            >
+              <ClipboardOrdersIcon size={18} />
+              <span>عرض الطلبات</span>
+            </Link>
+          ) : null}
+
+          <Link to={`/store/${store.id}/support`} className="nataj-sage-pill">
+            <SupportIcon size={18} />
+            <span>دعم الإدارة</span>
+          </Link>
+        </section>
+
+        {/* نبض المتجر خلال آخر 7 أيام */}
+        <LineAreaChart
+          title="نبض المتجر ونمو الطلبات خلال الفترة الأخيرة"
+          data={stats?.orders_trend ?? []}
+          primaryLabel="الطلبات"
+          emptyMessage="سيظهر منحنى نشاط المتجر بمجرد استلام الطلبات."
+        />
       </main>
-
-      <ActionConfirmModal
-        isOpen={disableModalOpen}
-        title="تعطيل المتجر"
-        icon={<StoreIcon size={22} />}
-        description="سيؤدي هذا الإجراء إلى تعطيل المتجر وإخفائه مؤقتًا عن الزوار والعملاء دون حذفه نهائيًا، ويمكنك إعادة تفعيله لاحقًا."
-        confirmLabel="تأكيد التعطيل"
-        cancelLabel="إلغاء"
-        isPending={toggleActiveMutation.isPending}
-        errorMessage={disableError}
-        onConfirm={() => void handleConfirmDisable()}
-        onClose={() => setDisableModalOpen(false)}
-      />
-
-      <ActionConfirmModal
-        isOpen={Boolean(infoDialog)}
-        title={infoDialog?.title ?? ''}
-        icon={infoDialog?.icon}
-        description={infoDialog?.description ?? ''}
-        infoOnly
-        cancelLabel="إغلاق"
-        onClose={() => setInfoDialog(null)}
-      />
     </div>
   );
 }

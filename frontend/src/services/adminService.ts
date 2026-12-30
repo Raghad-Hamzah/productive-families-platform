@@ -500,6 +500,22 @@ export async function listAdminUsers(
   });
 }
 
+export async function updateAdminUserStatus(
+  userId: number,
+  isActive: boolean,
+): Promise<{ id: number; is_active: boolean }> {
+  const response = await apiClient<unknown>(`/api/v1/admin/users/${userId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_active: isActive }),
+  });
+  const raw = unwrapObject(response);
+  return {
+    id: typeof raw.id === 'number' ? raw.id : userId,
+    is_active:
+      raw.is_active === undefined ? isActive : Boolean(raw.is_active),
+  };
+}
+
 export async function setupAdminPassword(
   password: string,
 ): Promise<TwoFactorVerifyResponse> {
@@ -710,4 +726,177 @@ export async function updateAdminDistrict(
         ? Boolean(payload.is_active)
         : Boolean(raw.is_active),
   };
+}
+
+
+export type AdminOrderSummary = {
+  id: number;
+  order_number: string;
+  store_name: string;
+  customer_name: string;
+  status: string;
+  currency: 'YER' | 'SAR';
+  total_amount: string;
+  payment_method: string;
+  created_at: string;
+};
+
+export type AdminProductSummary = {
+  id: number;
+  name: string;
+  store_name: string;
+  category_name: string;
+  price: string;
+  currency: 'YER' | 'SAR';
+  quantity: number;
+  availability_status: string;
+  is_active: boolean;
+  likes_count: number;
+};
+
+export type AdminOfferSummary = {
+  id: number;
+  title: string;
+  store_name: string;
+  original_price: string;
+  discount_price: string;
+  currency: 'YER' | 'SAR';
+  status: string;
+  ends_at: string;
+};
+
+export type AdminStoreEmployeeSummary = {
+  id: number;
+  store_name: string;
+  user_name: string;
+  user_email: string;
+  employment_status: string;
+  permissions: string[];
+};
+
+export async function listAdminOrders(params?: {
+  status?: string;
+  currency?: string;
+}): Promise<AdminOrderSummary[]> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.currency) qs.set('currency', params.currency);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  try {
+    const response = await apiClient<unknown>(`/api/v1/admin/orders${suffix}`);
+    return unwrapList<unknown>(response).map((entry) => {
+      const raw = unwrapObject(entry);
+      return {
+        id: Number(raw.id ?? 0),
+        order_number: String(raw.order_number ?? `#${raw.id ?? ''}`),
+        store_name: String(raw.store_name ?? 'متجر'),
+        customer_name: String(raw.customer_name ?? raw.recipient_name ?? 'عميل'),
+        status: String(raw.status ?? 'pending'),
+        currency: raw.currency === 'SAR' ? 'SAR' : 'YER',
+        total_amount: String(raw.total_amount ?? '0'),
+        payment_method: String(raw.payment_method ?? 'cash_on_delivery'),
+        created_at: String(raw.created_at ?? ''),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function listAdminProducts(
+  search?: string,
+): Promise<AdminProductSummary[]> {
+  const suffix = search?.trim()
+    ? `?search=${encodeURIComponent(search.trim())}`
+    : '';
+  const parseList = (res: unknown): AdminProductSummary[] =>
+    unwrapList<unknown>(res).map((entry) => {
+      const raw = unwrapObject(entry);
+      return {
+        id: Number(raw.id ?? 0),
+        name: String(raw.name ?? 'منتج'),
+        store_name: String(raw.store_name ?? 'متجر'),
+        category_name: String(raw.category_name ?? 'عام'),
+        price: String(raw.price ?? '0'),
+        currency: raw.currency === 'SAR' ? 'SAR' : 'YER',
+        quantity: Number(raw.quantity ?? 0) || 0,
+        availability_status: String(raw.availability_status ?? 'active'),
+        is_active: raw.is_active !== false,
+        likes_count: Number(raw.likes_count ?? 0) || 0,
+      };
+    });
+  try {
+    return parseList(await apiClient<unknown>(`/api/v1/admin/products${suffix}`));
+  } catch {
+    try {
+      return parseList(await apiClient<unknown>(`/api/v1/products${suffix}`));
+    } catch {
+      return [];
+    }
+  }
+}
+
+export async function listAdminOffers(): Promise<AdminOfferSummary[]> {
+  const parseList = (res: unknown): AdminOfferSummary[] =>
+    unwrapList<unknown>(res).map((entry) => {
+      const raw = unwrapObject(entry);
+      return {
+        id: Number(raw.id ?? 0),
+        title: String(raw.title ?? raw.product_name ?? 'عرض ترويجي'),
+        store_name: String(raw.store_name ?? 'متجر'),
+        original_price: String(raw.original_price ?? '0'),
+        discount_price: String(raw.discount_price ?? '0'),
+        currency: raw.currency === 'SAR' ? 'SAR' : 'YER',
+        status: String(raw.status ?? 'active'),
+        ends_at: String(raw.ends_at ?? ''),
+      };
+    });
+  try {
+    return parseList(await apiClient<unknown>('/api/v1/admin/offers'));
+  } catch {
+    try {
+      return parseList(await apiClient<unknown>('/api/v1/offers'));
+    } catch {
+      return [];
+    }
+  }
+}
+
+export async function listAdminStoreEmployees(): Promise<
+  AdminStoreEmployeeSummary[]
+> {
+  try {
+    const response = await apiClient<unknown>('/api/v1/admin/store-employees');
+    return unwrapList<unknown>(response).map((entry) => {
+      const raw = unwrapObject(entry);
+      return {
+        id: Number(raw.id ?? 0),
+        store_name: String(raw.store_name ?? 'متجر'),
+        user_name: String(raw.user_name ?? raw.full_name ?? 'موظف'),
+        user_email: String(raw.user_email ?? raw.email ?? ''),
+        employment_status: String(raw.employment_status ?? 'active'),
+        permissions: Array.isArray(raw.permissions)
+          ? raw.permissions.map(String)
+          : [],
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function sendAdminNotice(payload: {
+  user_id?: number;
+  store_id?: number;
+  title: string;
+  body: string;
+  context?: 'support' | 'verification' | 'general';
+}): Promise<void> {
+  await apiClient<unknown>('/api/v1/admin/notifications/send', {
+    method: 'POST',
+    body: JSON.stringify({
+      ...payload,
+      notification_type: 'admin_notice',
+    }),
+  });
 }

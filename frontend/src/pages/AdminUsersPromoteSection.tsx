@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { ActionConfirmModal } from '../components/ActionConfirmModal';
 import { CloseIcon, SearchIcon, ShieldCheckIcon } from '../components/AppIcons';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
@@ -8,6 +9,7 @@ import { ADMIN_PERMISSION_VALUES } from '../schemas/adminSchemas';
 import {
   grantSupervisorPermission,
   listAdminUsers,
+  updateAdminUserStatus,
   type AdminUserListItem,
 } from '../services/adminService';
 import type { AdminPermissionCode } from '../types/auth';
@@ -31,6 +33,10 @@ export function AdminUsersPromoteSection({
   const [initialAdminPassword, setInitialAdminPassword] = useState('');
   const [confirmInitialPassword, setConfirmInitialPassword] = useState('');
   const [promoteError, setPromoteError] = useState<string | null>(null);
+  const [statusTarget, setStatusTarget] = useState<AdminUserListItem | null>(
+    null,
+  );
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', searchInput.trim()],
@@ -72,6 +78,27 @@ export function AdminUsersPromoteSection({
       setPromoteError(
         extractSubmissionError(err, 'تعذر منح الصلاحية للمستخدم حاليًا.')
           .message,
+      );
+    },
+  });
+
+  const toggleStatusMutation = useMutation({
+    mutationFn: (vars: { userId: number; isActive: boolean; label: string }) =>
+      updateAdminUserStatus(vars.userId, vars.isActive),
+    onSuccess: async (_res, vars) => {
+      setStatusTarget(null);
+      setStatusError(null);
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      onPromoted(
+        vars.isActive
+          ? `تم تفعيل حساب ${vars.label} بنجاح.`
+          : `تم تعطيل حساب ${vars.label} بنجاح.`,
+      );
+    },
+    onError: (err) => {
+      setStatusTarget(null);
+      setStatusError(
+        extractSubmissionError(err, 'تعذر تحديث حالة الحساب حاليًا.').message,
       );
     },
   });
@@ -163,6 +190,16 @@ export function AdminUsersPromoteSection({
         </div>
       </div>
 
+      {statusError ? (
+        <div
+          className="form-banner-error"
+          role="alert"
+          style={{ margin: '0 1.25rem 0.75rem' }}
+        >
+          {statusError}
+        </div>
+      ) : null}
+
       {usersQuery.isPending ? (
         <LoadingState label="جارٍ تحميل مستخدمي المنصة..." />
       ) : usersQuery.isError ? (
@@ -214,24 +251,50 @@ export function AdminUsersPromoteSection({
                   </td>
                   <td className="text-center">
                     {!item.is_superuser ? (
-                      <button
-                        type="button"
-                        className="nataj-olive-pill"
-                        style={{ padding: '0.38rem 0.85rem', fontSize: '0.84rem' }}
-                        onClick={() => {
-                          setPromoteTarget(item);
-                          const existing = item.admin_permissions ?? [];
-                          setSelectedPermissions(
-                            existing.length > 0 ? existing : ['manage_stores'],
-                          );
-                          setInitialAdminPassword('');
-                          setConfirmInitialPassword('');
-                          setPromoteError(null);
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexWrap: 'wrap',
+                          gap: '0.45rem',
                         }}
                       >
-                        <ShieldCheckIcon size={15} />
-                        <span>ترقية لمشرف</span>
-                      </button>
+                        <button
+                          type="button"
+                          className="nataj-olive-pill"
+                          style={{ padding: '0.38rem 0.85rem', fontSize: '0.84rem' }}
+                          onClick={() => {
+                            setPromoteTarget(item);
+                            const existing = item.admin_permissions ?? [];
+                            setSelectedPermissions(
+                              existing.length > 0 ? existing : ['manage_stores'],
+                            );
+                            setInitialAdminPassword('');
+                            setConfirmInitialPassword('');
+                            setPromoteError(null);
+                          }}
+                        >
+                          <ShieldCheckIcon size={15} />
+                          <span>ترقية لمشرف</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{
+                            padding: '0.36rem 0.78rem',
+                            fontSize: '0.82rem',
+                            color: item.is_active ? '#a62b2b' : '#1f4d1e',
+                          }}
+                          disabled={toggleStatusMutation.isPending}
+                          onClick={() => {
+                            setStatusError(null);
+                            setStatusTarget(item);
+                          }}
+                        >
+                          {item.is_active ? 'تعطيل الحساب' : 'تفعيل الحساب'}
+                        </button>
+                      </div>
                     ) : (
                       <span style={{ color: '#6b7166', fontSize: '0.84rem' }}>
                         كامل الصلاحيات
@@ -386,6 +449,31 @@ export function AdminUsersPromoteSection({
           </div>
         </div>
       ) : null}
+      <ActionConfirmModal
+        isOpen={Boolean(statusTarget)}
+        title={
+          statusTarget?.is_active ? 'تعطيل حساب المستخدم' : 'تفعيل حساب المستخدم'
+        }
+        description={
+          statusTarget?.is_active
+            ? `هل أنت متأكد من تعطيل حساب «${statusTarget?.full_name || statusTarget?.email}»؟ لن يتمكن المستخدم من تسجيل الدخول حتى يتم تفعيل حسابه مرة أخرى.`
+            : `هل تريد إعادة تفعيل حساب «${statusTarget?.full_name || statusTarget?.email}» والسماح له بتسجيل الدخول؟`
+        }
+        confirmLabel={
+          statusTarget?.is_active ? 'نعم، تعطيل الحساب' : 'نعم، تفعيل الحساب'
+        }
+        danger={Boolean(statusTarget?.is_active)}
+        isPending={toggleStatusMutation.isPending}
+        onClose={() => setStatusTarget(null)}
+        onConfirm={() => {
+          if (!statusTarget) return;
+          toggleStatusMutation.mutate({
+            userId: statusTarget.id,
+            isActive: !statusTarget.is_active,
+            label: statusTarget.full_name || statusTarget.email,
+          });
+        }}
+      />
     </section>
   );
 }

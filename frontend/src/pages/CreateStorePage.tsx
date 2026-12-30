@@ -63,6 +63,8 @@ export function CreateStorePage() {
   const [accountName, setAccountName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [paymentDraftError, setPaymentDraftError] = useState<string | null>(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsError, setTermsError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -115,6 +117,12 @@ export function CreateStorePage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError(null);
+    setTermsError(null);
+
+    if (!acceptedTerms) {
+      setTermsError('يجب الإقرار بقراءة والموافقة على شروط وأحكام فتح المتجر قبل المتابعة.');
+      return;
+    }
 
     const parsed = storeFormSchema.safeParse({
       name,
@@ -568,6 +576,53 @@ export function CreateStorePage() {
                 />
               </div>
             </section>
+          </div>
+
+          <div
+            style={{
+              margin: '1rem 0 0.75rem',
+              padding: '0.85rem 1rem',
+              borderRadius: '14px',
+              backgroundColor: '#faf8f2',
+              border: termsError ? '1px solid #c53030' : '1px solid #dfd8c8',
+            }}
+          >
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.55rem',
+                cursor: 'pointer',
+                fontSize: '0.92rem',
+                fontWeight: 700,
+                color: '#2f4329',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => {
+                  setAcceptedTerms(e.target.checked);
+                  if (e.target.checked) setTermsError(null);
+                }}
+              />
+              <span>
+                أقرّ بقراءة والموافقة على{' '}
+                <Link
+                  to="/terms/merchant"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#2b6cb0', textDecoration: 'underline' }}
+                >
+                  شروط وأحكام فتح متجر في منصة نتاج
+                </Link>
+              </span>
+            </label>
+            {termsError ? (
+              <p className="field-error" role="alert" style={{ marginTop: '0.4rem' }}>
+                {termsError}
+              </p>
+            ) : null}
           </div>
 
           <div className="nataj-create-actions-row">

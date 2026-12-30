@@ -283,6 +283,8 @@ describe('Store pages (List, Details, Create)', () => {
       target: { value: '10' },
     });
 
+    fireEvent.click(screen.getByRole('checkbox'));
+
     fireEvent.click(
       screen.getByRole('button', { name: 'إرسال طلب فتح المتجر' }),
     );

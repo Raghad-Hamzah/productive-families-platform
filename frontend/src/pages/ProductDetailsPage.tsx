@@ -925,7 +925,16 @@ export function ProductDetailsPage() {
             )}
 
             {isAuthenticated ? (
-              <form className="nataj-comment-composer-wrap" onSubmit={handleCommentSubmit}>
+              product.can_comment === false || product.has_purchased === false ? (
+                <div
+                  className="form-banner-info"
+                  role="status"
+                  style={{ marginTop: '0.75rem', textAlign: 'center' }}
+                >
+                  يمكنك إضافة تعليق بعد شراء هذا المنتج وإكمال الطلب.
+                </div>
+              ) : (
+                <form className="nataj-comment-composer-wrap" onSubmit={handleCommentSubmit}>
                 {commentError ? (
                   <p role="alert" className="nataj-inline-error">
                     {commentError}
@@ -979,6 +988,7 @@ export function ProductDetailsPage() {
                   </button>
                 </div>
               </form>
+              )
             ) : (
               <div className="nataj-guest-sync-banner">
                 <p>سجّل دخولك لتتمكن من إضافة تعليق على هذا المنتج.</p>
