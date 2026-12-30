@@ -1,5 +1,10 @@
 import { useState } from 'react';
 
+const NATAJ_LOGO_HEADER_CANDIDATES = [
+  '/images/nataj-logo-header.png',
+  '/images/nataj-logo.png',
+];
+
 const NATAJ_LOGO_CANDIDATES = [
   '/images/nataj-logo.png',
   '/images/nataj-logo.jpg',
@@ -11,13 +16,17 @@ export function NatajBrandMark({
   size = 48,
   showWordmark = false,
   showTagline = false,
+  variant = 'default',
 }: {
   size?: number;
   showWordmark?: boolean;
   showTagline?: boolean;
+  variant?: 'default' | 'header';
 }) {
   const [candidateIndex, setCandidateIndex] = useState(0);
-  const currentSrc = NATAJ_LOGO_CANDIDATES[candidateIndex];
+  const candidates =
+    variant === 'header' ? NATAJ_LOGO_HEADER_CANDIDATES : NATAJ_LOGO_CANDIDATES;
+  const currentSrc = candidates[candidateIndex];
 
   return (
     <div className="nataj-brand-lockup">

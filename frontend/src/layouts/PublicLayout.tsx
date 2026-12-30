@@ -78,7 +78,7 @@ export function PublicLayout() {
               className="nataj-brand-link"
               aria-label="نتاج الرئيسية"
             >
-              <NatajBrandMark size={48} />
+              <NatajBrandMark size={48} variant="header" />
             </Link>
 
             <span className="nataj-header-divider" aria-hidden="true" />
